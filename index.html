@@ -1,0 +1,4625 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>match-me | Find Your People</title>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Inter:wght@400;500&display=swap"
+    rel="stylesheet">
+  <style>
+    /* Base styles that apply to all modules */
+    :root {
+      --warm-white: #f9f5eb;
+      --pure-white: #ffffff;
+      --text-black: #2d2d2d;
+      --primary-coral: #ff9e6d;
+      --secondary-mint: #a3d8c4;
+      --accent-pink: #fecdd3;
+      --border-black: #2d2d2d;
+      --shadow: 8px 8px 0px var(--border-black);
+      --shadow-pressed: 4px 4px 0px var(--border-black);
+      --border: 2px solid var(--border-black);
+      --radius: 4px;
+      --light-gray: #f0f0f0;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--warm-white);
+      color: var(--text-black);
+      line-height: 1.6;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4 {
+      font-family: 'Figtree', sans-serif;
+      font-weight: 700;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 40px 20px;
+    }
+
+    header {
+      background-color: var(--pure-white);
+      border-bottom: var(--border);
+      padding: 16px 0;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .header-content {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .logo {
+      font-family: 'Figtree', sans-serif;
+      font-weight: 700;
+      font-size: 1.8rem;
+      color: var(--text-black);
+    }
+
+    nav {
+      display: flex;
+      justify-content: center;
+      flex: 1;
+    }
+
+    nav ul {
+      display: flex;
+      list-style: none;
+      gap: 32px;
+      align-items: center;
+      margin: 0;
+      padding: 0;
+    }
+
+    nav a {
+      text-decoration: none;
+      color: var(--text-black);
+      font-weight: 500;
+      padding: 4px 0;
+      border: none;
+      background-color: transparent;
+      box-shadow: none;
+      position: relative;
+      transition: color 0.2s ease;
+    }
+
+    nav a:hover,
+    nav a.active {
+      background-color: transparent;
+      box-shadow: none;
+      transform: none;
+      color: var(--primary-coral);
+    }
+
+    nav a:hover::after,
+    nav a.active::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background-color: var(--primary-coral);
+    }
+
+    .admin-link {
+      display: none;
+    }
+
+    /* Profile Menu Styles */
+    .profile-menu {
+      position: relative;
+      display: none;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .profile-toggle {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+    }
+
+    .avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background-color: var(--secondary-mint);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 16px;
+      border: 1px solid var(--border-black);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      overflow: hidden;
+    }
+
+    .avatar:hover {
+      background-color: var(--primary-coral);
+    }
+
+    .username {
+      font-weight: 500;
+      color: var(--text-black);
+    }
+
+    .profile-dropdown {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      background-color: var(--pure-white);
+      border: 1px solid var(--border-black);
+      width: 160px;
+      z-index: 1000;
+      display: none;
+      margin-top: 8px;
+    }
+
+    .profile-dropdown.active {
+      display: block;
+    }
+
+    .profile-dropdown a {
+      display: block;
+      padding: 12px 16px;
+      text-decoration: none;
+      color: var(--text-black);
+      border-bottom: 1px solid #eee;
+    }
+
+    .profile-dropdown a:hover {
+      background-color: var(--primary-coral);
+      color: var(--text-black);
+    }
+
+    .profile-dropdown a:last-child {
+      border-bottom: none;
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 8px 16px;
+      border: var(--border);
+      background: var(--pure-white);
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      text-decoration: none;
+      color: var(--text-black);
+      transition: all 0.2s ease;
+    }
+
+    .btn:hover {
+      box-shadow: var(--shadow-pressed);
+      transform: translate(2px, 2px);
+    }
+
+    .btn-primary {
+      background: var(--primary-coral);
+    }
+
+    .btn-success {
+      background: var(--secondary-mint);
+    }
+
+    .btn-error {
+      background: var(--accent-pink);
+    }
+
+    .card {
+      background: var(--pure-white);
+      border: var(--border);
+      box-shadow: var(--shadow);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    .card-header {
+      padding-bottom: 16px;
+      margin-bottom: 16px;
+      border-bottom: var(--border);
+    }
+
+    .form-group {
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+
+    input,
+    textarea,
+    select {
+      width: 100%;
+      padding: 12px 16px;
+      border: var(--border);
+      font-family: 'Inter', sans-serif;
+    }
+
+    input:focus {
+      outline: none;
+      box-shadow: 0 0 0 2px var(--primary-coral);
+    }
+
+    .screen {
+      display: none;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    #toast-container {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 10000;
+    }
+
+    .toast {
+      background: var(--text-black);
+      color: var(--pure-white);
+      padding: 8px 12px;
+      border-radius: var(--radius);
+      border: var(--border);
+      box-shadow: var(--shadow);
+      opacity: 0;
+      animation: in 0.25s forwards, out 0.25s 2.5s forwards;
+    }
+
+    @keyframes in {
+      to {
+        opacity: 1;
+      }
+    }
+
+    @keyframes out {
+      to {
+        opacity: 0;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="container header-content">
+      <div class="logo">match-me</div>
+      <nav>
+        <ul>
+          <li><a href="#" class="nav-link" data-screen="recommendations">Discover</a></li>
+          <li><a href="#" class="nav-link" data-screen="connections">Connections</a></li>
+          <li><a href="#" class="nav-link" data-screen="chat-list">Messages</a></li>
+          <li><a href="#" class="nav-link admin-link" data-screen="admin">Admin</a></li>
+          <li><a href="#" id="auth-link" class="nav-link" data-screen="login">Login</a></li>
+        </ul>
+      </nav>
+      <div class="profile-menu">
+        <div class="profile-toggle">
+          <div class="avatar" id="user-avatar">ME</div>
+          <div class="username" id="username">Profile</div>
+        </div>
+        <div class="profile-dropdown">
+          <a href="#" data-screen="profile-view">Profile</a>
+          <a href="#" data-screen="settings">Settings</a>
+          <a href="#" id="logout-link">Logout</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="main-content">
+    <!-- Screens will be dynamically rendered here -->
+  </main>
+
+  <div id="toast-container"></div>
+
+  <script>
+    // Application state
+    const state = {
+      recommendations: [],
+      pending: { incoming: [], outgoing: [] },
+      connections: [],
+      profile: {
+        name: '',
+        bio: '',
+        location: '',
+        interests: [],
+        music: [],
+        food: [],
+        activities: [],
+        lookingFor: ''
+      },
+      isLoggedIn: false,
+      isAdmin: false,
+      activePreviewChat: null,
+      typingTimers: {},
+      currentScreen: 'login',
+      viewingUserId: null,
+      // Add proximity filter settings
+      proximityFilter: {
+        enabled: false,
+        maxDistance: 50, // miles/km
+        userLocation: null
+      }
+    };
+
+    // Updated seed users with Finnish cities and locations
+    const seedUsers = [
+      // Original 4 users with Finnish cities
+      { id: 1, name: 'Alex Boardgame', bio: 'Loves board games 🎲', messages: [], online: true, typing: false, responsePattern: [1000, 2000, 3000], location: { city: 'Helsinki', lat: 60.1699, lng: 24.9384 } },
+      { id: 2, name: 'Jules Music', bio: 'Into gigs & vinyl 🎵', messages: [], online: false, typing: false, responsePattern: [2000, 3000, 4000], location: { city: 'Espoo', lat: 60.2055, lng: 24.6559 } },
+      { id: 3, name: 'Markus Dev', bio: 'Tech/professional interests 💻', messages: [], online: true, typing: false, responsePattern: [1500, 2500, 3500], location: { city: 'Tampere', lat: 61.4978, lng: 23.7610 } },
+      { id: 4, name: 'Aisha Hiking', bio: 'Outdoor activities 🥾', messages: [], online: true, typing: false, responsePattern: [1200, 2200, 3200], location: { city: 'Vantaa', lat: 60.2934, lng: 25.0378 } },
+
+      // Additional users with Finnish cities
+      { id: 5, name: 'Taylor Swift', bio: 'Singer-songwriter 🎤', messages: [], online: true, typing: false, responsePattern: [1500, 2500, 3500], location: { city: 'Oulu', lat: 65.0121, lng: 25.4651 } },
+      { id: 6, name: 'Chris Hiking', bio: 'Mountain lover ⛰️', messages: [], online: false, typing: false, responsePattern: [1800, 2800, 3800], location: { city: 'Turku', lat: 60.4518, lng: 22.2666 } },
+      { id: 7, name: 'Sam Runner', bio: 'Marathon enthusiast 🏃‍♂️', messages: [], online: true, typing: false, responsePattern: [1000, 2000, 3000], location: { city: 'Jyväskylä', lat: 62.2415, lng: 25.7209 } },
+      { id: 8, name: 'Lisa Reader', bio: 'Book club organizer 📚', messages: [], online: false, typing: false, responsePattern: [1500, 2500, 3500], location: { city: 'Lahti', lat: 60.9827, lng: 25.6615 } },
+      { id: 9, name: 'Mike Chef', bio: 'Home cook & foodie 👨‍🍳', messages: [], online: true, typing: false, responsePattern: [1200, 2200, 3200], location: { city: 'Kuopio', lat: 62.8924, lng: 27.6770 } },
+      { id: 10, name: 'Sarah Artist', bio: 'Painter & illustrator 🎨', messages: [], online: true, typing: false, responsePattern: [1800, 2800, 3800], location: { city: 'Pori', lat: 61.4851, lng: 21.7974 } },
+      { id: 11, name: 'Tom Gardener', bio: 'Plant lover 🌱', messages: [], online: false, typing: false, responsePattern: [2000, 3000, 4000], location: { city: 'Lappeenranta', lat: 61.0586, lng: 28.1865 } },
+      { id: 12, name: 'Emma Traveler', bio: 'Adventure seeker ✈️', messages: [], online: true, typing: false, responsePattern: [1600, 2600, 3600], location: { city: 'Vaasa', lat: 63.0960, lng: 21.6158 } },
+      { id: 13, name: 'David Musician', bio: 'Guitarist & composer 🎸', messages: [], online: true, typing: false, responsePattern: [1400, 2400, 3400], location: { city: 'Kotka', lat: 60.4664, lng: 26.9459 } },
+      { id: 14, name: 'Rachel Yogi', bio: 'Yoga instructor 🧘‍♀️', messages: [], online: false, typing: false, responsePattern: [1700, 2700, 3700], location: { city: 'Joensuu', lat: 62.6010, lng: 29.7636 } },
+      { id: 15, name: 'Kevin Gamer', bio: 'Video game streamer 🎮', messages: [], online: true, typing: false, responsePattern: [1300, 2300, 3300], location: { city: 'Helsinki', lat: 60.1699, lng: 24.9384 } },
+      { id: 16, name: 'Olivia Dancer', bio: 'Contemporary dancer 💃', messages: [], online: true, typing: false, responsePattern: [1900, 2900, 3900], location: { city: 'Espoo', lat: 60.2055, lng: 24.6559 } },
+      { id: 17, name: 'Daniel Photographer', bio: 'Portrait photographer 📷', messages: [], online: false, typing: false, responsePattern: [1100, 2100, 3100], location: { city: 'Tampere', lat: 61.4978, lng: 23.7610 } },
+      { id: 18, name: 'Sophia Writer', bio: 'Poet & novelist ✍️', messages: [], online: true, typing: false, responsePattern: [1500, 2500, 3500], location: { city: 'Vantaa', lat: 60.2934, lng: 25.0378 } },
+      { id: 19, name: 'Brian Surfer', bio: 'Beach & wave rider 🏄‍♂️', messages: [], online: true, typing: false, responsePattern: [1200, 2200, 3200], location: { city: 'Oulu', lat: 65.0121, lng: 25.4651 } },
+      { id: 20, name: 'Nina Scientist', bio: 'Research biologist 🔬', messages: [], online: false, typing: false, responsePattern: [1800, 2800, 3800], location: { city: 'Turku', lat: 60.4518, lng: 22.2666 } },
+      { id: 21, name: 'Carlos Chef', bio: 'Spanish cuisine expert 🥘', messages: [], online: true, typing: false, responsePattern: [1600, 2600, 3600], location: { city: 'Jyväskylä', lat: 62.2415, lng: 25.7209 } },
+      { id: 22, name: 'Maya Potter', bio: 'Keraamikko 🏺', messages: [], online: true, typing: false, responsePattern: [1400, 2400, 3400], location: { city: 'Lahti', lat: 60.9827, lng: 25.6615 } },
+      { id: 23, name: 'Leo Astronomer', bio: 'Stargazer & telescope fan 🔭', messages: [], online: false, typing: false, responsePattern: [2000, 3000, 4000], location: { city: 'Kuopio', lat: 62.8924, lng: 27.6770 } },
+      { id: 24, name: 'Zoe Volunteer', bio: 'Community activist ❤️', messages: [], online: true, typing: false, responsePattern: [1700, 2700, 3700], location: { city: 'Pori', lat: 61.4851, lng: 21.7974 } }
+    ];
+
+    // Cities coordinates mapping for user profile
+    const cityCoordinates = {
+      'helsinki': { lat: 60.1699, lng: 24.9384, name: 'Helsinki' },
+      'espoo': { lat: 60.2055, lng: 24.6559, name: 'Espoo' },
+      'tampere': { lat: 61.4978, lng: 23.7610, name: 'Tampere' },
+      'vantaa': { lat: 60.2934, lng: 25.0378, name: 'Vantaa' },
+      'oulu': { lat: 65.0121, lng: 25.4651, name: 'Oulu' },
+      'turku': { lat: 60.4518, lng: 22.2666, name: 'Turku' },
+      'jyvaskyla': { lat: 62.2415, lng: 25.7209, name: 'Jyväskylä' },
+      'lahti': { lat: 60.9827, lng: 25.6615, name: 'Lahti' },
+      'kuopio': { lat: 62.8924, lng: 27.6770, name: 'Kuopio' },
+      'pori': { lat: 61.4851, lng: 21.7974, name: 'Pori' },
+      'lappeenranta': { lat: 61.0586, lng: 28.1865, name: 'Lappeenranta' },
+      'vaasa': { lat: 63.0960, lng: 21.6158, name: 'Vaasa' },
+      'kotka': { lat: 60.4664, lng: 26.9459, name: 'Kotka' },
+      'joensuu': { lat: 62.6010, lng: 29.7636, name: 'Joensuu' },
+      'hameenlinna': { lat: 61.0000, lng: 24.4667, name: 'Hämeenlinna' },
+      'mikkeli': { lat: 61.6886, lng: 27.2723, name: 'Mikkeli' },
+      'seinajoki': { lat: 62.7945, lng: 22.8282, name: 'Seinäjoki' },
+      'rovaniemi': { lat: 66.5039, lng: 25.7294, name: 'Rovaniemi' },
+      'kokkola': { lat: 63.8385, lng: 23.1307, name: 'Kokkola' },
+      'salo': { lat: 60.3833, lng: 23.1333, name: 'Salo' },
+      'porvoo': { lat: 60.3932, lng: 25.6639, name: 'Porvoo' },
+      'rauma': { lat: 61.1272, lng: 21.5113, name: 'Rauma' },
+      'naantali': { lat: 60.4675, lng: 22.0250, name: 'Naantali' },
+      'savonlinna': { lat: 61.8699, lng: 28.8800, name: 'Savonlinna' }
+    };
+
+    const sampleIncomingRequests = [
+      { id: 25, name: 'Lena Traveler', bio: 'Globetrotter and culture enthusiast 🌍', messages: [], online: true, typing: false, responsePattern: [1200, 2200, 3200], location: { city: 'Hämeenlinna', lat: 61.0000, lng: 24.4667 } },
+      { id: 26, name: 'Marcus Chef', bio: 'Pastry chef with a sweet tooth 🍰', messages: [], online: false, typing: false, responsePattern: [1800, 2800, 3800], location: { city: 'Mikkeli', lat: 61.6886, lng: 27.2723 } },
+      { id: 27, name: 'Nora Reader', bio: 'Bookworm and literary critic 📖', messages: [], online: true, typing: false, responsePattern: [1500, 2500, 3500], location: { city: 'Seinäjoki', lat: 62.7945, lng: 22.8282 } },
+      { id: 28, name: 'Oscar Gamer', bio: 'VR enthusiast and game developer 🕶️', messages: [], online: false, typing: false, responsePattern: [1300, 2300, 3300], location: { city: 'Rovaniemi', lat: 66.5039, lng: 25.7294 } },
+      { id: 29, name: 'Piper Artist', bio: 'Digital artist and animator ✏️', messages: [], online: true, typing: false, responsePattern: [1600, 2600, 3600], location: { city: 'Kokkola', lat: 63.8385, lng: 23.1307 } },
+      { id: 30, name: 'Quinn Scientist', bio: 'Astrophysicist and stargazer 🌌', messages: [], online: true, typing: false, responsePattern: [1400, 2400, 3400], location: { city: 'Salo', lat: 60.3833, lng: 23.1333 } },
+      { id: 31, name: 'Riley Dancer', bio: 'Ballet dancer and choreographer 🩰', messages: [], online: false, typing: false, responsePattern: [1700, 2700, 3700], location: { city: 'Porvoo', lat: 60.3932, lng: 25.6639 } },
+      { id: 32, name: 'Sam Photographer', bio: 'Wildlife and nature photographer 🦉', messages: [], online: true, typing: false, responsePattern: [1900, 2900, 3900], location: { city: 'Rauma', lat: 61.1272, lng: 21.5113 } },
+      { id: 33, name: 'Taylor Writer', bio: 'Screenwriter and film buff 🎬', messages: [], online: true, typing: false, responsePattern: [1100, 2100, 3100], location: { city: 'Naantali', lat: 60.4675, lng: 22.0250 } },
+      { id: 34, name: 'Uma Volunteer', bio: 'Environmental activist and vegan 🌱', messages: [], online: false, typing: false, responsePattern: [2000, 3000, 4000], location: { city: 'Savonlinna', lat: 61.8699, lng: 28.8800 } }
+    ];
+
+    const ADMIN_EMAIL = 'admin@matchme.com';
+    const ADMIN_PASSWORD = 'admin123';
+
+    // Utility functions
+    function showToast(msg) {
+      const c = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast';
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 500);
+    }
+
+    function getInitials(name) {
+      if (!name) return 'ME';
+      return name.split(' ').map(word => word[0]).join('').toUpperCase().substring(0, 2);
+    }
+
+    function formatMessageTime(timestamp) {
+      if (!timestamp) return '';
+      const now = new Date();
+      const messageTime = new Date(timestamp);
+      const diffInHours = (now - messageTime) / (1000 * 60 * 60);
+
+      if (diffInHours < 24) {
+        return messageTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      } else if (diffInHours < 48) {
+        return 'Yesterday';
+      } else {
+        return messageTime.toLocaleDateString([], { month: 'short', day: 'numeric' });
+      }
+    }
+
+    // Connection management functions
+    function connect(id) {
+      const u = seedUsers.find(x => x.id === id);
+      if (u) {
+        // Check if user is already in outgoing requests
+        const alreadyInOutgoing = state.pending.outgoing.some(x => x.id === id);
+        const alreadyInConnections = state.connections.some(x => x.id === id);
+
+        if (!alreadyInOutgoing && !alreadyInConnections) {
+          // Remove from recommendations and add to outgoing requests
+          state.recommendations = state.recommendations.filter(x => x.id !== id);
+          state.pending.outgoing.push(u);
+          showToast('Connection request sent to ' + u.name);
+          render('recommendations');
+        } else {
+          showToast('Connection request already sent or user is already connected');
+        }
+      }
+    }
+
+    function dismiss(id) {
+      state.recommendations = state.recommendations.filter(x => x.id !== id);
+      showToast('User dismissed');
+      render('recommendations');
+    }
+
+    function accept(id) {
+      const u = sampleIncomingRequests.find(x => x.id === id);
+      if (u) {
+        // Remove from incoming and add to connections
+        state.pending.incoming = state.pending.incoming.filter(x => x.id !== id);
+        state.connections.push(u);
+        showToast('Connection accepted with ' + u.name);
+        render('connections');
+      }
+    }
+
+    function decline(id) {
+      state.pending.incoming = state.pending.incoming.filter(x => x.id !== id);
+      showToast('Request declined');
+      render('connections');
+    }
+
+    function messageUser(id) {
+      state.activePreviewChat = id;
+      render('chat-list');
+    }
+
+    function cancelRequest(id) {
+      const u = state.pending.outgoing.find(x => x.id === id);
+      if (u) {
+        state.pending.outgoing = state.pending.outgoing.filter(x => x.id !== id);
+
+        // Only add back to recommendations if not already there and not in connections
+        const alreadyInRecommendations = state.recommendations.some(x => x.id === id);
+        const alreadyInConnections = state.connections.some(x => x.id === id);
+
+        if (!alreadyInRecommendations && !alreadyInConnections) {
+          state.recommendations.push(u);
+        }
+
+        showToast('Request canceled for ' + u.name);
+        render('connections');
+      }
+    }
+
+    // UI update functions
+    function updateProfileMenu() {
+      const usernameElement = document.getElementById('username');
+      const avatarElement = document.getElementById('user-avatar');
+
+      if (state.isLoggedIn && state.profile.name) {
+        usernameElement.textContent = state.profile.name;
+
+        // Check if profile has an avatar image
+        if (state.profile.avatar) {
+          // Clear the text content and set the image
+          avatarElement.innerHTML = '';
+          avatarElement.style.backgroundImage = `url(${state.profile.avatar})`;
+          avatarElement.style.backgroundSize = 'cover';
+          avatarElement.style.backgroundPosition = 'center';
+        } else {
+          // Fall back to initials
+          avatarElement.innerHTML = getInitials(state.profile.name);
+          avatarElement.style.backgroundImage = 'none';
+          avatarElement.style.backgroundColor = ''; // Use default color
+        }
+      } else {
+        usernameElement.textContent = 'Profile';
+        avatarElement.innerHTML = 'ME';
+        avatarElement.style.backgroundImage = 'none';
+        avatarElement.style.backgroundColor = ''; // Use default color
+      }
+    }
+
+    function updateAuthLink() {
+      const authLink = document.getElementById('auth-link');
+      if (state.isLoggedIn) {
+        authLink.textContent = 'Logout';
+        authLink.setAttribute('data-action', 'logout');
+        authLink.removeAttribute('data-screen');
+      } else {
+        authLink.textContent = 'Login';
+        authLink.setAttribute('data-action', 'login');
+        authLink.setAttribute('data-screen', 'login');
+      }
+    }
+
+    function updateNavLinks() {
+      const navLinks = document.querySelectorAll('.nav-link:not(#auth-link):not(.admin-link)');
+      const adminLink = document.querySelector('.admin-link');
+      const profileMenu = document.querySelector('.profile-menu');
+      const authLink = document.getElementById('auth-link');
+      const headerContent = document.querySelector('header');
+
+      if (state.isLoggedIn) {
+        // User is logged in - show all nav links and profile menu
+        navLinks.forEach(link => link.style.display = 'block');
+        profileMenu.style.display = 'flex';
+        authLink.style.display = 'none';
+        headerContent.style.display = 'block'; // Show header when logged in
+        updateProfileMenu();
+
+        if (state.isAdmin) {
+          adminLink.style.display = 'block';
+        } else {
+          adminLink.style.display = 'none';
+        }
+      } else {
+        // User is not logged in
+        if (state.currentScreen === 'login' || state.currentScreen === 'signup' || state.currentScreen === 'profile-setup') {
+          // On login screen - hide the header
+          headerContent.style.display = 'none';
+        } else {
+          // On other screens - show all nav links except Login
+          navLinks.forEach(link => link.style.display = 'block');
+          adminLink.style.display = 'none';
+          profileMenu.style.display = 'none';
+          authLink.style.display = 'none';
+          headerContent.style.display = 'block'; // Show header on other screens
+        }
+        updateProfileMenu();
+      }
+    }
+
+    // Screen Modules
+    const screenModules = {
+      // Login Screen Module
+      login: {
+        html: `
+          <div class="login-card">
+            <div class="card-header">
+              <h3>Login to match-me</h3>
+            </div>
+            <form id="login-form">
+              <div class="form-group">
+                <label for="login-email">Email</label>
+                <input type="email" id="login-email" placeholder="Your email" required>
+              </div>
+              <div class="form-group">
+                <label for="login-password">Password</label>
+                <input type="password" id="login-password" placeholder="Your password" required>
+              </div>
+              <button type="submit" class="btn btn-primary">Login</button>
+            </form>
+            <p class="register-text">
+              Don't have an account? <a href="#" class="nav-link" id="register-link" data-screen="signup">Register here</a>
+            </p>
+          </div>
+        `,
+        css: `
+            #screen-login.active {
+            position: relative;
+            min-height: calc(100vh - 80px);
+            width: 100%;
+          }
+
+          .login-card {
+            background-color: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto;
+            padding: 24px;
+          }
+          
+          .login-card .card-header {
+            padding-bottom: 16px;
+            margin-bottom: 16px;
+            border-bottom: var(--border);
+            text-align: center;
+          }
+          
+          .login-card .card-header h3 {
+            font-family: 'Figtree', sans-serif;
+            font-weight: 700;
+            font-size: 1.5rem;
+            margin: 0;
+          }
+          
+          .login-card .btn {
+            padding: 16px 32px;
+            width: 100%;
+            font-size: 1.1rem;
+          }
+          
+          .register-text {
+            text-align: center;
+            margin-top: 1rem;
+            font-size: 0.9rem;
+          }
+          
+          .register-text a {
+            color: var(--primary-coral);
+            text-decoration: none;
+            font-weight: 500;
+          }
+          
+          .register-text a:hover {
+            text-decoration: underline;
+          }
+        `,
+        init: function () {
+          document.getElementById('login-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+
+            // Login logic
+            state.isLoggedIn = true;
+            if (email === ADMIN_EMAIL && password === ADMIN_PASSWORD) {
+              state.isAdmin = true;
+              showToast('Admin login successful');
+            } else {
+              state.isAdmin = false;
+              showToast('Login successful');
+            }
+
+            // Initialize with sample data after successful login
+            state.recommendations = [...seedUsers];
+            state.pending.incoming = [...sampleIncomingRequests];
+
+            updateAuthLink();
+            updateNavLinks();
+            render('recommendations');
+          });
+
+          document.getElementById('register-link').addEventListener('click', function (e) {
+            e.preventDefault();
+            render('signup');
+          });
+        },
+        cleanup: function () {
+          // No cleanup needed for this screen
+        }
+      },
+
+      // Signup Screen Module
+      signup: {
+        html: `
+          <div class="signup-card">
+            <div class="card-header">
+              <h3>Sign Up</h3>
+            </div>
+            <form id="signup-form">
+              <div class="form-group">
+                <label for="signup-email">Email</label>
+                <input type="email" id="signup-email" placeholder="Email" required>
+              </div>
+              <div class="form-group">
+                <label for="signup-password">Password</label>
+                <input type="password" id="signup-password" placeholder="Password" required>
+              </div>
+              <div class="form-group">
+                <label for="signup-confirm">Confirm Password</label>
+                <input type="password" id="signup-confirm" placeholder="Confirm Password" required>
+              </div>
+              <button type="submit" class="btn btn-primary">Register</button>
+            </form>
+            <p class="login-text">
+              Already have an account? <a href="#" class="nav-link" id="login-link" data-screen="login">Login</a>
+            </p>
+          </div>
+        `,
+        css: `
+          #screen-signup.active {
+            position: relative;
+            min-height: calc(100vh - 80px);
+            width: 100%;
+          }
+
+          .signup-card {
+            background-color: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto;
+            padding: 24px;
+          }
+          
+          .signup-card .card-header {
+            padding-bottom: 16px;
+            margin-bottom: 16px;
+            border-bottom: var(--border);
+            text-align: center;
+          }
+          
+          .signup-card .card-header h3 {
+            font-family: 'Figtree', sans-serif;
+            font-weight: 700;
+            font-size: 1.5rem;
+            margin: 0;
+          }
+          
+          .login-text {
+            text-align: center;
+            margin-top: 1rem;
+            font-size: 0.9rem;
+          }
+          
+          .login-text a {
+            color: var(--primary-coral);
+            text-decoration: none;
+            font-weight: 500;
+          }
+          
+          .login-text a:hover {
+            text-decoration: underline;
+          }
+        `,
+        init: function () {
+          document.getElementById('signup-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            showToast('Signup success');
+            render('profile-setup');
+          });
+
+          document.getElementById('login-link').addEventListener('click', function (e) {
+            e.preventDefault();
+            render('login');
+          });
+        },
+        cleanup: function () {
+          // No cleanup needed for this screen
+        }
+      },
+
+      // Profile Setup Module
+      'profile-setup': {
+        html: `
+          <div class="profile-card">
+            <div class="card-header">
+              <h3>Profile Setup</h3>
+            </div>
+            <div class="card-body">
+              <form id="profile-setup-form">
+              <div class="avatar-container">
+                <div class="profile-avatar" id="setup-avatar-preview">
+                  <img id="setup-avatar-image" src="" alt="Profile Avatar" style="display: none; width: 100%; height: 100%; border-radius: 50%; object-fit: cover;">
+                  <span id="setup-avatar-placeholder">👤</span>
+                </div>
+                <input type="file" id="setup-avatar-upload" accept="image/*" style="display: none;">
+                <div class="avatar-actions">
+                  <button type="button" class="btn" id="setup-upload-photo-btn">Upload Photo</button>
+                  <button type="button" class="btn btn-error" id="setup-remove-photo-btn">Remove Photo</button>
+                </div>
+              </div>
+
+                <div class="grid grid-2">
+                  <div class="form-group">
+                    <label for="setup-first-name">First Name</label>
+                    <input type="text" id="setup-first-name" placeholder="Your first name" required>
+                  </div>
+                  <div class="form-group">
+                    <label for="setup-last-name">Last Name</label>
+                    <input type="text" id="setup-last-name" placeholder="Your last name" required>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="setup-bio">About Me</label>
+                  <textarea id="setup-bio" rows="4" placeholder="Tell us about yourself..."></textarea>
+                </div>
+
+                <h4>My Interests</h4>
+
+                <div class="grid grid-2">
+                  <div class="form-group">
+                    <label for="setup-interests">Interests & Hobbies</label>
+                    <input type="text" id="setup-interests" placeholder="e.g. Photography, hiking, music">
+                  </div>
+                  <div class="form-group">
+                    <label for="setup-music">Favorite Music</label>
+                    <input type="text" id="setup-music" placeholder="e.g. Rock, jazz, classical">
+                  </div>
+                </div>
+
+                <div class="grid grid-2">
+                  <div class="form-group">
+                    <label for="setup-food">Favorite Food</label>
+                    <input type="text" id="setup-food" placeholder="e.g. Italian, Mexican, Thai">
+                  </div>
+                  <div class="form-group">
+                    <label for="setup-activities">Favorite Activities</label>
+                    <input type="text" id="setup-activities" placeholder="e.g. Hiking, reading, movies">
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="setup-location">Location</label>
+                  <select id="setup-location" required>
+                    <option value="">Select Your City</option>
+                    <option value="helsinki">Helsinki</option>
+                    <option value="espoo">Espoo</option>
+                    <option value="tampere">Tampere</option>
+                    <option value="vantaa">Vantaa</option>
+                    <option value="oulu">Oulu</option>
+                    <option value="turku">Turku</option>
+                    <option value="jyvaskyla">Jyväskylä</option>
+                    <option value="lahti">Lahti</option>
+                    <option value="kuopio">Kuopio</option>
+                    <option value="pori">Pori</option>
+                    <option value="lappeenranta">Lappeenranta</option>
+                    <option value="vaasa">Vaasa</option>
+                    <option value="kotka">Kotka</option>
+                    <option value="joensuu">Joensuu</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label for="setup-looking-for">I'm looking for</label>
+                  <textarea id="setup-looking-for" rows="3" placeholder="What kind of people are you hoping to meet?"></textarea>
+                </div>
+
+                <div class="text-center mt-6">
+                  <button type="submit" class="btn btn-primary btn-lg">Save Profile</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `,
+        css: `
+          .profile-card {
+            background-color: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin-bottom: 24px;
+            max-width: 800px;
+            margin: 0 auto;
+          }
+          
+          .profile-card .card-header {
+            padding-bottom: 16px;
+            margin-bottom: 16px;
+            border-bottom: var(--border);
+          }
+          
+          .profile-card .card-body {
+            margin-bottom: 16px;
+          }
+          
+          .avatar-container {
+            text-align: center;
+            margin-bottom: 1.5rem;
+          }
+          
+          .profile-avatar {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background-color: var(--accent-pink);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3rem;
+            border: var(--border);
+            margin: 0 auto 1rem;
+          }
+          
+          .text-center {
+            text-align: center;
+          }
+          
+          .mt-6 {
+            margin-top: 1.5rem;
+          }
+          
+          .mb-4 {
+            margin-bottom: 1rem;
+          }
+          
+          .grid {
+            display: grid;
+            gap: 1.5rem;
+          }
+          
+          .grid-2 {
+            grid-template-columns: repeat(1, 1fr);
+          }
+          
+          @media (min-width: 768px) {
+            .grid-2 {
+              grid-template-columns: repeat(2, 1fr);
+            }
+          }
+        `,
+        init: function () {
+          // Initialize avatar functionality for setup
+          this.initAvatarUpload();
+
+          // In the profile-setup module's form submit handler:
+          document.getElementById('profile-setup-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            // Update profile with form data
+            state.profile.name = document.getElementById('setup-first-name').value + ' ' + document.getElementById('setup-last-name').value;
+            state.profile.bio = document.getElementById('setup-bio').value;
+            state.profile.interests = document.getElementById('setup-interests').value.split(',').map(item => item.trim());
+            state.profile.music = document.getElementById('setup-music').value.split(',').map(item => item.trim());
+            state.profile.food = document.getElementById('setup-food').value.split(',').map(item => item.trim());
+            state.profile.activities = document.getElementById('setup-activities').value.split(',').map(item => item.trim());
+            state.profile.location = document.getElementById('setup-location').value;
+            state.profile.lookingFor = document.getElementById('setup-looking-for').value;
+
+            // Avatar is already stored in state.profile.avatar from the upload functionality
+
+            // Set user location coordinates for proximity filter
+            const selectedCity = document.getElementById('setup-location').value;
+            if (selectedCity && cityCoordinates[selectedCity]) {
+              state.proximityFilter.userLocation = cityCoordinates[selectedCity];
+            }
+
+            // Regular user login after profile setup
+            state.isLoggedIn = true;
+            state.isAdmin = false;
+            updateAuthLink();
+            updateProfileMenu();
+            updateNavLinks();
+            showToast('Profile saved');
+            render('recommendations');
+          });
+        },
+        // Add avatar methods to profile-setup module (similar to profile-edit)
+        initAvatarUpload: function () {
+          const uploadBtn = document.getElementById('setup-upload-photo-btn');
+          const removeBtn = document.getElementById('setup-remove-photo-btn');
+          const fileInput = document.getElementById('setup-avatar-upload');
+          const avatarPreview = document.getElementById('setup-avatar-preview');
+          const avatarImage = document.getElementById('setup-avatar-image');
+          const avatarPlaceholder = document.getElementById('setup-avatar-placeholder');
+
+          // Initialize button visibility
+          this.updateSetupButtonVisibility();
+
+          uploadBtn.addEventListener('click', () => fileInput.click());
+
+          fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) this.handleSetupImageUpload(file);
+          });
+
+          removeBtn.addEventListener('click', () => this.removeSetupAvatar());
+
+          avatarPreview.addEventListener('click', () => {
+            if (!state.profile.avatar) fileInput.click();
+          });
+        },
+
+        updateSetupButtonVisibility: function () {
+          const uploadBtn = document.getElementById('setup-upload-photo-btn');
+          const removeBtn = document.getElementById('setup-remove-photo-btn');
+          const avatarPreview = document.getElementById('setup-avatar-preview');
+
+          if (state.profile.avatar) {
+            uploadBtn.style.display = 'none';
+            removeBtn.style.display = 'inline-block';
+            avatarPreview.style.cursor = 'default';
+          } else {
+            uploadBtn.style.display = 'inline-block';
+            removeBtn.style.display = 'none';
+            avatarPreview.style.cursor = 'pointer';
+          }
+        },
+
+        handleSetupImageUpload: function (file) {
+          if (!file.type.startsWith('image/')) {
+            showToast('Please select an image file');
+            return;
+          }
+
+          if (file.size > 5 * 1024 * 1024) {
+            showToast('Image size should be less than 5MB');
+            return;
+          }
+
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              const ctx = canvas.getContext('2d');
+
+              let width = img.width;
+              let height = img.height;
+
+              if (width > 500 || height > 500) {
+                const ratio = Math.min(500 / width, 500 / height);
+                width *= ratio;
+                height *= ratio;
+              }
+
+              canvas.width = width;
+              canvas.height = height;
+              ctx.drawImage(img, 0, 0, width, height);
+
+              const resizedImageData = canvas.toDataURL('image/jpeg', 0.8);
+              this.displaySetupAvatar(resizedImageData);
+              state.profile.avatar = resizedImageData;
+              this.updateSetupButtonVisibility();
+              showToast('Profile photo updated');
+            };
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        },
+
+        displaySetupAvatar: function (imageData) {
+          const avatarImage = document.getElementById('setup-avatar-image');
+          const avatarPlaceholder = document.getElementById('setup-avatar-placeholder');
+          avatarImage.src = imageData;
+          avatarImage.style.display = 'block';
+          avatarPlaceholder.style.display = 'none';
+        },
+
+        removeSetupAvatar: function () {
+          const avatarImage = document.getElementById('setup-avatar-image');
+          const avatarPlaceholder = document.getElementById('setup-avatar-placeholder');
+          const fileInput = document.getElementById('setup-avatar-upload');
+
+          avatarImage.src = '';
+          avatarImage.style.display = 'none';
+          avatarPlaceholder.style.display = 'block';
+          fileInput.value = '';
+
+          state.profile.avatar = null;
+          this.updateSetupButtonVisibility();
+          showToast('Profile photo removed');
+        },
+        cleanup: function () {
+          // No cleanup needed for this screen
+        }
+      },
+
+      // Recommendations Screen Module 
+      recommendations: {
+        html: `
+          <h2 class="page-title">Discover People</h2>
+          
+          <div class="recommendations-controls">
+            <div class="filter-section">
+              <div class="filter-header">
+                <h3>📍 Proximity Filter</h3>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="proximity-toggle" ${state.proximityFilter.enabled ? 'checked' : ''}>
+                  <span class="slider"></span>
+                </label>
+              </div>
+              
+              <div class="proximity-controls" id="proximity-controls" style="display: ${state.proximityFilter.enabled ? 'block' : 'none'}">
+                <div class="slider-container">
+                  <label for="proximity-slider">
+                    Maximum Distance: <span id="distance-value">${state.proximityFilter.maxDistance}</span> km
+                  </label>
+                  <input type="range" id="proximity-slider" min="10" max="500" value="${state.proximityFilter.maxDistance}" class="distance-slider">
+                  <div class="slider-labels">
+                    <span>10 km</span>
+                    <span>250 km</span>
+                    <span>500 km</span>
+                  </div>
+                </div>
+                
+                <div class="location-info">
+                  <span class="location-icon">📍</span>
+                  <span id="user-location-text">${state.proximityFilter.userLocation ? state.proximityFilter.userLocation.name : 'Set your location in profile'}</span>
+                </div>
+                
+                <div class="filter-stats">
+                  <span id="filtered-count">0</span> users within range
+                </div>
+              </div>
+            </div>
+            
+            <div class="recommendations-count" id="recommendations-count">
+              Showing <span id="current-count">0</span> of <span id="total-count">0</span> recommendations
+            </div>
+          </div>
+          
+          <div class="recommendations-grid" id="recommendations-grid">
+            <!-- Recommendations will be dynamically added here -->
+          </div>
+          
+          <div class="load-more-container" id="load-more-container">
+            <button class="btn btn-primary" id="load-more-btn">Load More Recommendations</button>
+          </div>
+        `,
+        css: `
+          .page-title {
+            font-size: 2rem;
+            margin-bottom: 1rem;
+            text-align: center;
+          }
+          
+          .recommendations-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            margin-bottom: 2rem;
+          }
+          
+          .filter-section {
+            background: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            padding: 1.5rem;
+          }
+          
+          .filter-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+          }
+          
+          .filter-header h3 {
+            margin: 0;
+            font-size: 1.2rem;
+            color: var(--text-black);
+          }
+          
+          .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 50px;
+            height: 24px;
+          }
+          
+          .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+          }
+          
+          .toggle-switch .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 24px;
+          }
+          
+          .toggle-switch .slider:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+          }
+          
+          .toggle-switch input:checked + .slider {
+            background-color: var(--primary-coral);
+          }
+          
+          .toggle-switch input:checked + .slider:before {
+            transform: translateX(26px);
+          }
+          
+          .proximity-controls {
+            border-top: 1px solid var(--light-gray);
+            padding-top: 1rem;
+          }
+          
+          .slider-container {
+            margin-bottom: 1rem;
+          }
+          
+          .slider-container label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 500;
+          }
+          
+          .distance-slider {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: var(--light-gray);
+            outline: none;
+            margin: 1rem 0;
+            -webkit-appearance: none;
+          }
+          
+          .distance-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--primary-coral);
+            cursor: pointer;
+            border: 2px solid var(--pure-white);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+          }
+          
+          .distance-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--primary-coral);
+            cursor: pointer;
+            border: 2px solid var(--pure-white);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+          }
+          
+          .distance-slider::-webkit-slider-track {
+            width: 100%;
+            height: 6px;
+            background: var(--light-gray);
+            border-radius: 3px;
+          }
+          
+          .distance-slider::-moz-range-track {
+            width: 100%;
+            height: 6px;
+            background: var(--light-gray);
+            border-radius: 3px;
+            border: none;
+          }
+          
+          .slider-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            color: #666;
+            margin-top: 0.5rem;
+          }
+          
+          .location-info {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+            padding: 0.5rem;
+            background: var(--warm-white);
+            border-radius: var(--radius);
+          }
+          
+          .filter-stats {
+            text-align: center;
+            padding: 0.5rem;
+            background: var(--secondary-mint);
+            border-radius: var(--radius);
+            font-weight: 500;
+          }
+          
+          .recommendations-count {
+            background: var(--pure-white);
+            border: var(--border);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            font-weight: 500;
+            align-self: center;
+          }
+          
+          .recommendations-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 24px;
+            margin-bottom: 2rem;
+          }
+          
+          .recommendation-card {
+            background: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            overflow: hidden;
+            transition: all 0.3s ease;
+            cursor: pointer;
+          }
+          
+          .recommendation-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 12px 12px 0px var(--border-black);
+          }
+          
+          .recommendation-card.removing {
+            opacity: 0;
+            transform: translateX(-100%);
+            max-height: 0;
+            margin-bottom: -24px;
+          }
+          
+          .recommendation-header {
+            padding: 20px;
+            text-align: center;
+            border-bottom: var(--border);
+          }
+          
+          .recommendation-avatar {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            margin: 0 auto 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            border: var(--border);
+          }
+          
+          .recommendation-name {
+            font-size: 1.4rem;
+            margin-bottom: 8px;
+          }
+          
+          .recommendation-bio {
+            color: #666;
+            margin-bottom: 16px;
+            font-size: 0.95rem;
+          }
+          
+          .recommendation-distance {
+            display: inline-block;
+            padding: 4px 8px;
+            background: var(--light-gray);
+            border-radius: 12px;
+            font-size: 0.8rem;
+            margin-top: 8px;
+          }
+          
+          .recommendation-status {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+          }
+          
+          .status-online {
+            background-color: var(--secondary-mint);
+          }
+          
+          .status-offline {
+            background-color: var(--light-gray);
+          }
+          
+          .recommendation-body {
+            padding: 20px;
+          }
+          
+          .recommendation-interests {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 20px;
+          }
+          
+          .interest-tag {
+            background-color: var(--light-gray);
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            border: var(--border);
+          }
+          
+          .recommendation-actions {
+            display: flex;
+            gap: 12px;
+          }
+          
+          .recommendation-actions .btn {
+            flex: 1;
+            text-align: center;
+          }
+          
+          .load-more-container {
+            text-align: center;
+            margin-top: 2rem;
+          }
+          
+          #load-more-btn {
+            padding: 12px 24px;
+            font-size: 1rem;
+          }
+          
+          #load-more-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+          }
+          
+          #load-more-btn:disabled:hover {
+            box-shadow: var(--shadow);
+            transform: none;
+          }
+          
+          .no-recommendations {
+            text-align: center;
+            padding: 3rem;
+            background: var(--pure-white);
+            border: var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            grid-column: 1 / -1;
+          }
+          
+          .no-recommendations h3 {
+            margin-bottom: 1rem;
+            color: var(--text-black);
+          }
+          
+          .no-recommendations p {
+            color: #666;
+            margin-bottom: 1.5rem;
+          }
+          
+          .loading-spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+            margin-right: 8px;
+            vertical-align: middle;
+          }
+          
+          @keyframes spin {
+            to { transform: rotate(360deg); }
+          }
+          
+          @media (max-width: 768px) {
+            .recommendations-controls {
+              flex-direction: column;
+            }
+            
+            .filter-header {
+              flex-direction: column;
+              gap: 1rem;
+              align-items: flex-start;
+            }
+          }
+        `,
+        init: function () {
+          // Initialize recommendations state
+          this.initializeRecommendations();
+          this.populateRecommendations();
+          this.bindActionHandlers();
+          this.refreshOnActivate();
+        },
+
+        refreshOnActivate: function () {
+          this.updateCounters();
+          this.checkAutoLoadMore();
+        },
+
+        // Haversine formula to calculate distance between two coordinates (in kilometers)
+        calculateDistance: function (lat1, lon1, lat2, lon2) {
+          const R = 6371; // Earth's radius in kilometers
+          const dLat = (lat2 - lat1) * Math.PI / 180;
+          const dLon = (lon2 - lon1) * Math.PI / 180;
+          const a =
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+          const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          return R * c;
+        },
+
+        // Method to filter users by proximity
+        filterUsersByProximity: function (users) {
+          if (!state.proximityFilter.enabled || !state.proximityFilter.userLocation) {
+            return users;
+          }
+
+          const userLocation = state.proximityFilter.userLocation;
+          const maxDistance = state.proximityFilter.maxDistance;
+
+          return users.filter(user => {
+            if (!user.location || !user.location.lat || !user.location.lng) {
+              return false; // Skip users without location data
+            }
+
+            const distance = this.calculateDistance(
+              userLocation.lat,
+              userLocation.lng,
+              user.location.lat,
+              user.location.lng
+            );
+
+            user.distance = Math.round(distance); // Store distance for display
+            return distance <= maxDistance;
+          });
+        },
+
+        // Method to initialize recommendations state
+        initializeRecommendations: function () {
+          // Use the global seedUsers array (24 users with Finnish cities)
+          if (!state.allAvailableUsers) {
+            state.allAvailableUsers = [...seedUsers];
+          }
+
+          // Initialize batch tracking
+          if (state.currentBatchIndex === undefined) {
+            state.currentBatchIndex = 0;
+          }
+
+          // Initialize displayed recommendations
+          if (!state.displayedRecommendations) {
+            state.displayedRecommendations = [];
+          }
+
+          // Initialize seen users tracking
+          if (!state.seenUserIds) {
+            state.seenUserIds = new Set();
+          }
+        },
+
+        // Method to get next batch of recommendations (4 users at a time)
+        getNextBatch: function () {
+          const batchSize = 12;
+
+          // Get all users not in outgoing requests, connections, or already displayed
+          let availableUsers = state.allAvailableUsers.filter(user =>
+            !state.pending.outgoing.some(outgoing => outgoing.id === user.id) &&
+            !state.connections.some(conn => conn.id === user.id) &&
+            !state.seenUserIds.has(user.id)
+          );
+
+          // Apply proximity filter if enabled
+          availableUsers = this.filterUsersByProximity(availableUsers);
+
+          // Get the next batch
+          const nextBatch = availableUsers.slice(0, batchSize);
+
+          // Mark these users as seen
+          nextBatch.forEach(user => state.seenUserIds.add(user.id));
+
+          return nextBatch;
+        },
+
+        // Method to check if more recommendations are available
+        hasMoreRecommendations: function () {
+          let availableUsers = state.allAvailableUsers.filter(user =>
+            !state.pending.outgoing.some(outgoing => outgoing.id === user.id) &&
+            !state.connections.some(conn => conn.id === user.id) &&
+            !state.seenUserIds.has(user.id)
+          );
+
+          // Apply proximity filter if enabled
+          availableUsers = this.filterUsersByProximity(availableUsers);
+
+          return availableUsers.length > 0;
+        },
+
+        // Method to get total available users count (for filtering)
+        getTotalAvailableUsers: function () {
+          let availableUsers = state.allAvailableUsers.filter(user =>
+            !state.pending.outgoing.some(outgoing => outgoing.id === user.id) &&
+            !state.connections.some(conn => conn.id === user.id)
+          );
+
+          // Apply proximity filter if enabled
+          availableUsers = this.filterUsersByProximity(availableUsers);
+
+          return availableUsers.length;
+        },
+
+        // Method to populate recommendations
+        populateRecommendations: function (append = false) {
+          const recommendationsGrid = document.getElementById('recommendations-grid');
+          const loadMoreContainer = document.getElementById('load-more-container');
+
+          if (!append) {
+            recommendationsGrid.innerHTML = '';
+            state.displayedRecommendations = [];
+            state.seenUserIds.clear();
+            state.currentBatchIndex = 0;
+          }
+
+          // Get next batch of recommendations
+          const newRecommendations = this.getNextBatch();
+
+          if (newRecommendations.length === 0 && !append) {
+            // No recommendations available at all
+            recommendationsGrid.innerHTML = `
+              <div class="no-recommendations">
+                <h3>No recommendations available</h3>
+                <p>${state.proximityFilter.enabled ?
+                'No users found within your selected distance range. Try increasing the maximum distance or disabling the proximity filter.' :
+                'We don\'t have any recommendations for you right now. This could be because you\'ve connected with or dismissed all available users.'}
+                </p>
+                <button class="btn btn-primary" id="refresh-recommendations">Refresh Recommendations</button>
+              </div>
+            `;
+            loadMoreContainer.style.display = 'none';
+            return;
+          }
+
+          // Add new recommendations to displayed list
+          state.displayedRecommendations = [...state.displayedRecommendations, ...newRecommendations];
+          state.currentBatchIndex++;
+
+          // Create and append cards
+          newRecommendations.forEach(user => {
+            const card = this.createRecommendationCard(user);
+            recommendationsGrid.appendChild(card);
+          });
+
+          // Update counters and filter stats
+          this.updateCounters();
+
+          // Show/hide load more button
+          if (this.hasMoreRecommendations()) {
+            loadMoreContainer.style.display = 'block';
+            document.getElementById('load-more-btn').disabled = false;
+            document.getElementById('load-more-btn').innerHTML = 'Load More Recommendations';
+          } else {
+            loadMoreContainer.style.display = 'none';
+
+            // Show end of recommendations message if we have some displayed
+            if (state.displayedRecommendations.length > 0) {
+              const endMessage = document.createElement('div');
+              endMessage.className = 'no-recommendations';
+              endMessage.innerHTML = `
+                <h3>That's all for now!</h3>
+                <p>You've seen all available recommendations ${state.proximityFilter.enabled ? 'within your selected distance range' : ''}. Check back later for new matches!</p>
+                <button class="btn btn-primary" id="refresh-recommendations">Refresh Recommendations</button>
+              `;
+              recommendationsGrid.appendChild(endMessage);
+            }
+          }
+        },
+
+        // Method to create individual recommendation cards
+        createRecommendationCard: function (user) {
+          const card = document.createElement('div');
+          card.className = 'recommendation-card';
+          card.setAttribute('data-user-id', user.id);
+          card.style.cursor = 'pointer';
+
+          const distanceInfo = state.proximityFilter.enabled && user.distance ?
+            `<div class="recommendation-distance">${user.distance} km away</div>` : '';
+
+          card.innerHTML = `
+            <div class="recommendation-header">
+              <div class="recommendation-avatar" style="background-color: ${user.online ? '#a3d8c4' : '#f0f0f0'}">${getInitials(user.name)}</div>
+              <h3 class="recommendation-name">${user.name}</h3>
+              <p class="recommendation-bio">${user.bio}</p>
+              <span class="recommendation-status ${user.online ? 'status-online' : 'status-offline'}">${user.online ? 'Online' : 'Offline'}</span>
+              ${distanceInfo}
+            </div>
+            <div class="recommendation-body">
+              <div class="recommendation-interests">
+                <span class="interest-tag">${user.bio.split(' ')[0]}</span>
+                <span class="interest-tag">Social</span>
+                <span class="interest-tag">Meeting</span>
+              </div>
+              <div class="recommendation-actions">
+                <button class="btn btn-success connect-btn" data-user-id="${user.id}">Connect</button>
+                <button class="btn btn-error skip-btn" data-user-id="${user.id}">Skip</button>
+              </div>
+            </div>
+          `;
+
+          return card;
+        },
+
+        // Method to update counters and filter stats
+        updateCounters: function () {
+          const currentCount = state.displayedRecommendations.length;
+          const totalAvailable = this.getTotalAvailableUsers();
+
+          document.getElementById('current-count').textContent = currentCount;
+          document.getElementById('total-count').textContent = totalAvailable;
+
+          // Update filtered count
+          if (state.proximityFilter.enabled) {
+            const filteredCount = this.filterUsersByProximity(
+              state.allAvailableUsers.filter(user =>
+                !state.pending.outgoing.some(outgoing => outgoing.id === user.id) &&
+                !state.connections.some(conn => conn.id === user.id)
+              )
+            ).length;
+
+            document.getElementById('filtered-count').textContent = filteredCount;
+          }
+        },
+
+        // In the recommendations screen module, replace the bindActionHandlers method:
+
+        // Method to bind action handlers
+        bindActionHandlers: function () {
+          // Remove any existing event listeners first
+          const recommendationsGrid = document.getElementById('recommendations-grid');
+          if (this._clickHandler) {
+            recommendationsGrid.removeEventListener('click', this._clickHandler);
+          }
+
+          // Create a single event listener for the entire grid using event delegation
+          this._clickHandler = (e) => {
+            const card = e.target.closest('.recommendation-card');
+            if (card) {
+              const userId = parseInt(card.getAttribute('data-user-id'));
+
+              // If clicking directly on the card (not on buttons), show user profile
+              if (!e.target.closest('.recommendation-actions')) {
+                this.showUserProfile(userId);
+                return;
+              }
+            }
+
+            if (e.target.classList.contains('connect-btn')) {
+              const userId = parseInt(e.target.getAttribute('data-user-id'));
+              this.handleConnect(userId, e.target.closest('.recommendation-card'));
+            } else if (e.target.classList.contains('skip-btn')) {
+              const userId = parseInt(e.target.getAttribute('data-user-id'));
+              this.handleSkip(userId, e.target.closest('.recommendation-card'));
+            }
+          };
+
+          recommendationsGrid.addEventListener('click', this._clickHandler);
+
+          // Load more button handler - use a single handler with cleanup
+          const loadMoreBtn = document.getElementById('load-more-btn');
+          if (this._loadMoreHandler) {
+            loadMoreBtn.removeEventListener('click', this._loadMoreHandler);
+          }
+
+          this._loadMoreHandler = () => this.handleLoadMore();
+          if (loadMoreBtn) {
+            loadMoreBtn.addEventListener('click', this._loadMoreHandler);
+          }
+
+          // Refresh recommendations button handler
+          document.addEventListener('click', (e) => {
+            if (e.target.id === 'refresh-recommendations') {
+              this.handleRefresh();
+            }
+          });
+
+          // Proximity toggle handler - use a single handler with cleanup
+          const proximityToggle = document.getElementById('proximity-toggle');
+          if (this._proximityToggleHandler) {
+            proximityToggle.removeEventListener('change', this._proximityToggleHandler);
+          }
+
+          this._proximityToggleHandler = (e) => {
+            state.proximityFilter.enabled = e.target.checked;
+            const proximityControls = document.getElementById('proximity-controls');
+            proximityControls.style.display = e.target.checked ? 'block' : 'none';
+            this.handleRefresh();
+          };
+
+          if (proximityToggle) {
+            proximityToggle.addEventListener('change', this._proximityToggleHandler);
+          }
+
+          // Proximity slider handler - use a single handler with cleanup
+          const proximitySlider = document.getElementById('proximity-slider');
+          if (this._proximitySliderHandler) {
+            proximitySlider.removeEventListener('input', this._proximitySliderHandler);
+          }
+
+          this._proximitySliderHandler = (e) => {
+            const value = parseInt(e.target.value);
+            state.proximityFilter.maxDistance = value;
+            document.getElementById('distance-value').textContent = value;
+
+            // Debounce the refresh to avoid too many updates
+            clearTimeout(this.sliderTimeout);
+            this.sliderTimeout = setTimeout(() => {
+              this.handleRefresh();
+            }, 500);
+          };
+
+          if (proximitySlider) {
+            proximitySlider.addEventListener('input', this._proximitySliderHandler);
+          }
+        },
+
+        // Method to handle load more
+        handleLoadMore: function () {
+          const loadMoreBtn = document.getElementById('load-more-btn');
+
+          // Show loading state
+          loadMoreBtn.disabled = true;
+          loadMoreBtn.innerHTML = '<span class="loading-spinner"></span> Loading...';
+
+          // Simulate API delay
+          setTimeout(() => {
+            this.populateRecommendations(true);
+          }, 800);
+        },
+
+        // Method to handle refresh
+        handleRefresh: function () {
+          // Reset everything and start over
+          this.populateRecommendations(false);
+          showToast('Recommendations refreshed');
+        },
+
+        // Method to handle connect action
+        handleConnect: function (userId, cardElement) {
+          const user = state.allAvailableUsers.find(x => x.id === userId);
+          if (user) {
+            // Check if user is already in outgoing requests or connections
+            const alreadyInOutgoing = state.pending.outgoing.some(x => x.id === userId);
+            const alreadyInConnections = state.connections.some(x => x.id === userId);
+
+            if (!alreadyInOutgoing && !alreadyInConnections) {
+              // Remove from displayed recommendations and add to outgoing requests
+              state.displayedRecommendations = state.displayedRecommendations.filter(x => x.id !== userId);
+              state.pending.outgoing.push(user);
+
+              // Remove card with animation
+              this.animateCardRemoval(cardElement);
+              showToast('Connection request sent to ' + user.name);
+
+              // Update counters and check if we need to load more
+              this.updateCounters();
+              this.checkAutoLoadMore();
+            } else {
+              showToast('Connection request already sent or user is already connected');
+            }
+          }
+        },
+
+        // Method to handle skip action
+        handleSkip: function (userId, cardElement) {
+          const user = state.allAvailableUsers.find(x => x.id === userId);
+          if (user) {
+            // Remove from displayed recommendations (user remains in seen list)
+            state.displayedRecommendations = state.displayedRecommendations.filter(x => x.id !== userId);
+
+            // Remove card with animation
+            this.animateCardRemoval(cardElement);
+            showToast('User dismissed');
+
+            // Update counters and check if we need to load more
+            this.updateCounters();
+            this.checkAutoLoadMore();
+          }
+        },
+
+        // Method to animate card removal
+        animateCardRemoval: function (cardElement) {
+          cardElement.classList.add('removing');
+
+          setTimeout(() => {
+            if (cardElement.parentNode) {
+              cardElement.parentNode.removeChild(cardElement);
+            }
+          }, 300);
+        },
+
+        // Method to check if we should auto-load more recommendations
+        checkAutoLoadMore: function () {
+          const remainingCards = document.querySelectorAll('.recommendation-card:not(.removing)').length;
+
+          // If we have less than 2 cards and more are available, load more
+          if (remainingCards < 2 && this.hasMoreRecommendations()) {
+            this.handleLoadMore();
+          }
+
+          // If no cards left and we have more available, load more
+          if (remainingCards === 0 && this.hasMoreRecommendations()) {
+            this.handleLoadMore();
+          }
+        },
+
+        // Method to show user profile
+        showUserProfile: function (userId) {
+          state.viewingUserId = userId;
+          window.scrollTo(0, 0);
+          render('user-profile');
+        },
+
+        // Add this method to the recommendations screen module:
+        cleanup: function () {
+          // Clean up event listeners
+          const recommendationsGrid = document.getElementById('recommendations-grid');
+          if (recommendationsGrid && this._clickHandler) {
+            recommendationsGrid.removeEventListener('click', this._clickHandler);
+          }
+
+          const loadMoreBtn = document.getElementById('load-more-btn');
+          if (loadMoreBtn && this._loadMoreHandler) {
+            loadMoreBtn.removeEventListener('click', this._loadMoreHandler);
+          }
+
+          const proximityToggle = document.getElementById('proximity-toggle');
+          if (proximityToggle && this._proximityToggleHandler) {
+            proximityToggle.removeEventListener('change', this._proximityToggleHandler);
+          }
+
+          const proximitySlider = document.getElementById('proximity-slider');
+          if (proximitySlider && this._proximitySliderHandler) {
+            proximitySlider.removeEventListener('input', this._proximitySliderHandler);
+          }
+
+          // Clear any pending timeouts
+          if (this.sliderTimeout) {
+            clearTimeout(this.sliderTimeout);
+          }
+        },
+      },
+
+      // Profile View Module
+      'profile-view': {
+        html: `
+          <div class="profile-header">
+            <div class="profile-avatar-large" id="profile-view-avatar">
+              <img id="profile-view-avatar-image" src="" alt="Profile Avatar" style="display: none; width: 100%; height: 100%; border-radius: 50%; object-fit: cover;">
+              <span id="profile-view-avatar-placeholder">👤</span>
+            </div>
+            <div class="profile-info">
+              <h1 class="profile-name" id="profile-view-name">Alex Johnson</h1>
+              <div class="profile-location">
+                <span class="location-icon">📍</span>
+                <span id="profile-view-location">New York, NY</span>
+              </div>
+              <p class="profile-bio" id="profile-view-bio">
+                I'm a photographer based in New York. I love hiking, trying new foods, and exploring the city with my camera.
+              </p>
+              <div class="action-buttons">
+                <button class="btn-large btn-primary-large edit-profile-btn" data-screen="profile-edit">
+                  <span class="btn-icon">✏️</span> Edit Profile
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="profile-content">
+            <div class="profile-view-card">
+              <div class="card-header-view">
+                <div class="card-icon">🎨</div>
+                <h3 class="card-title-view">Interests & Hobbies</h3>
+              </div>
+              <div class="interests-grid" id="profile-view-interests">
+                <div class="interest-item">Photography</div>
+                <div class="interest-item">Hiking</div>
+                <div class="interest-item">Travel</div>
+                <div class="interest-item">Art</div>
+                <div class="interest-item">Coffee</div>
+                <div class="interest-item">Exploring</div>
+              </div>
+            </div>
+
+            <div class="profile-view-card">
+              <div class="card-header-view">
+                <div class="card-icon">🎵</div>
+                <h3 class="card-title-view">Favorite Music</h3>
+              </div>
+              <div class="interests-grid" id="profile-view-music">
+                <div class="interest-item">Indie Folk</div>
+                <div class="interest-item">Jazz</div>
+                <div class="interest-item">Electronic</div>
+                <div class="interest-item">Alternative</div>
+              </div>
+            </div>
+
+            <div class="profile-view-card">
+              <div class="card-header-view">
+                <div class="card-icon">🍕</div>
+                <h3 class="card-title-view">Favorite Food</h3>
+              </div>
+              <div class="interests-grid" id="profile-view-food">
+                <div class="interest-item">Italian</div>
+                <div class="interest-item">Japanese</div>
+                <div class="interest-item">Mexican</div>
+                <div class="interest-item">Thai</div>
+              </div>
+            </div>
+
+            <div class="profile-view-card">
+              <div class="card-header-view">
+                <div class="card-icon">🚀</div>
+                <h3 class="card-title-view">Activities</h3>
+              </div>
+              <div class="interests-grid" id="profile-view-activities">
+                <div class="interest-item">Hiking</div>
+                <div class="interest-item">Photography</div>
+                <div class="interest-item">Exhibitions</div>
+                <div class="interest-item">Coffee Shops</div>
+                <div class="interest-item">Exploring</div>
+                <div class="interest-item">Museums</div>
+              </div>
+            </div>
+
+            <div class="profile-view-card" style="grid-column: 1 / -1;">
+              <div class="card-header-view">
+                <div class="card-icon">❤️</div>
+                <h3 class="card-title-view">I'm Looking For</h3>
+              </div>
+              <div class="looking-for" id="profile-view-looking-for">
+                People to explore the city with, photography buddies, hiking partners, and coffee enthusiasts.
+                I love meeting creative people who appreciate art and good conversation. If you're passionate about
+                trying new restaurants or exploring hidden gems in the city, let's connect!
+              </div>
+            </div>
+          </div>
+        `,
+        css: `
+          .profile-header {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: var(--pure-white);
+            border-radius: var(--radius);
+            padding: 40px 30px 30px;
+            margin-bottom: 30px;
+            border: var(--border);
+            box-shadow: var(--shadow);
+            text-align: center;
+          }
+          
+          .profile-avatar-large {
+            width: 140px;
+            height: 140px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent-pink), var(--primary-coral));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4rem;
+            border: var(--border);
+            margin-bottom: 25px;
+            flex-shrink: 0;
+          }
+          
+          .profile-info {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+          }
+          
+          .profile-name {
+            font-size: 2.2rem;
+            margin-bottom: 10px;
+          }
+          
+          .profile-location {
+            display: flex;
+            align-items: center;
+            color: #666;
+            margin-bottom: 20px;
+            justify-content: center;
+          }
+          
+          .location-icon {
+            margin-right: 8px;
+          }
+          
+          .profile-bio {
+            font-size: 1.1rem;
+            line-height: 1.6;
+            max-width: 600px;
+            margin-bottom: 25px;
+          }
+          
+          .profile-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+          }
+          
+          .profile-view-card {
+            background: var(--pure-white);
+            border-radius: var(--radius);
+            padding: 25px;
+            border: var(--border);
+            box-shadow: var(--shadow);
+          }
+          
+          .card-header-view {
+            display: flex;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid var(--light-gray);
+          }
+          
+          .card-icon {
+            width: 40px;
+            height: 40px;
+            background: var(--secondary-mint);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 15px;
+            border: var(--border);
+          }
+          
+          .card-title-view {
+            font-size: 1.4rem;
+          }
+          
+          .interests-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 12px;
+          }
+          
+          .interest-item {
+            background: var(--light-gray);
+            padding: 12px 15px;
+            border-radius: 30px;
+            text-align: center;
+            font-size: 0.95rem;
+            border: var(--border);
+            transition: all 0.2s ease;
+          }
+          
+          .interest-item:hover {
+            background: var(--secondary-mint);
+            transform: translateY(-2px);
+          }
+          
+          .looking-for {
+            background: var(--light-gray);
+            padding: 20px;
+            border-radius: var(--radius);
+            line-height: 1.6;
+            border: var(--border);
+          }
+          
+          .action-buttons {
+            display: flex;
+            gap: 15px;
+            margin-top: 15px;
+            justify-content: center;
+          }
+
+          .edit-profile-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px 25px;
+            border: var(--border);
+            background: var(--primary-coral);
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: var(--shadow);
+            text-decoration: none;
+            color: var(--text-black);
+            transition: all 0.2s ease;
+            font-family: 'Inter', sans-serif;
+            font-size: 1rem;
+            border-radius: 30px;
+          }
+
+          .edit-profile-btn:hover {
+            box-shadow: var(--shadow-pressed);
+            transform: translate(2px, 2px);
+          }
+          
+          .btn-primary-large {
+            background: var(--primary-coral);
+          }
+          
+          .btn-icon {
+            margin-right: 8px;
+          }
+          
+          @media (max-width: 900px) {
+            .profile-content {
+              grid-template-columns: 1fr;
+            }
+          }
+          
+          @media (max-width: 768px) {
+            .profile-header {
+              padding: 30px 20px;
+            }
+            
+            .profile-avatar-large {
+              width: 120px;
+              height: 120px;
+              font-size: 3.5rem;
+            }
+            
+            .action-buttons {
+              flex-direction: column;
+              width: 100%;
+              max-width: 300px;
+            }
+            
+            .btn-large {
+              width: 100%;
+            }
+          }
+        `,
+        init: function () {
+          // Update avatar display
+          const avatarImage = document.getElementById('profile-view-avatar-image');
+          const avatarPlaceholder = document.getElementById('profile-view-avatar-placeholder');
+
+          if (state.profile.avatar) {
+            avatarImage.src = state.profile.avatar;
+            avatarImage.style.display = 'block';
+            avatarPlaceholder.style.display = 'none';
+          } else {
+            avatarImage.style.display = 'none';
+            avatarPlaceholder.style.display = 'block';
+          }
+
+          // Update the profile view with current data
+          document.getElementById('profile-view-name').textContent = state.profile.name || 'Your Name';
+          document.getElementById('profile-view-location').textContent = state.profile.location || 'Your Location';
+          document.getElementById('profile-view-bio').textContent = state.profile.bio || 'Your bio will appear here';
+          document.getElementById('profile-view-looking-for').textContent = state.profile.lookingFor || "What you're looking for will appear here";
+
+          // Update interests
+          const interestsContainer = document.getElementById('profile-view-interests');
+          interestsContainer.innerHTML = '';
+          if (state.profile.interests && state.profile.interests.length > 0) {
+            state.profile.interests.forEach(interest => {
+              const interestEl = document.createElement('div');
+              interestEl.className = 'interest-item';
+              interestEl.textContent = interest;
+              interestsContainer.appendChild(interestEl);
+            });
+          } else {
+            interestsContainer.innerHTML = '<div class="interest-item">No interests added yet</div>';
+          }
+
+          // Update music
+          const musicContainer = document.getElementById('profile-view-music');
+          musicContainer.innerHTML = '';
+          if (state.profile.music && state.profile.music.length > 0) {
+            state.profile.music.forEach(music => {
+              const musicEl = document.createElement('div');
+              musicEl.className = 'interest-item';
+              musicEl.textContent = music;
+              musicContainer.appendChild(musicEl);
+            });
+          } else {
+            musicContainer.innerHTML = '<div class="interest-item">No music preferences added yet</div>';
+          }
+
+          // Update food
+          const foodContainer = document.getElementById('profile-view-food');
+          foodContainer.innerHTML = '';
+          if (state.profile.food && state.profile.food.length > 0) {
+            state.profile.food.forEach(food => {
+              const foodEl = document.createElement('div');
+              foodEl.className = 'interest-item';
+              foodEl.textContent = food;
+              foodContainer.appendChild(foodEl);
+            });
+          } else {
+            foodContainer.innerHTML = '<div class="interest-item">No food preferences added yet</div>';
+          }
+
+          // Update activities
+          const activitiesContainer = document.getElementById('profile-view-activities');
+          activitiesContainer.innerHTML = '';
+          if (state.profile.activities && state.profile.activities.length > 0) {
+            state.profile.activities.forEach(activity => {
+              const activityEl = document.createElement('div');
+              activityEl.className = 'interest-item';
+              activityEl.textContent = activity;
+              activitiesContainer.appendChild(activityEl);
+            });
+          } else {
+            activitiesContainer.innerHTML = '<div class="interest-item">No activities added yet</div>';
+          }
+
+          // Add event listener for edit profile button
+          document.querySelector('.edit-profile-btn').addEventListener('click', function (e) {
+            e.preventDefault();
+            const screen = this.getAttribute('data-screen');
+            if (screen) {
+              render(screen);
+            }
+          });
+        },
+        cleanup: function () {
+          // No cleanup needed for this screen
+        }
+      },
+
+      // User Profile View Module (for viewing other users' profiles)
+      'user-profile': {
+        html: `
+          <div class="profile-header">
+            <button class="btn back-btn" id="back-to-recommendations" style="margin-bottom: 20px;">
+              ← Back to Recommendations
+            </button>
+            <div class="profile-avatar-large" id="user-profile-avatar">
+              <span id="user-profile-avatar-placeholder">👤</span>
+            </div>
+            <div class="profile-info">
+              <h1 class="profile-name" id="user-profile-name">User Name</h1>
+              <div class="profile-location">
+                <span class="location-icon">📍</span>
+                <span id="user-profile-location">Location</span>
+              </div>
+              <p class="profile-bio" id="user-profile-bio">
+                User bio will appear here.
+              </p>
+              <div class="action-buttons">
+                <button class="btn-large btn-primary-large connect-from-profile-btn" id="connect-from-profile">
+                  <span class="btn-icon">🤝</span> Connect
+                </button>
+                <button class="btn-large skip-from-profile-btn" id="skip-from-profile">
+                  <span class="btn-icon">➡️</span> Skip
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="profile-content">
+            <div class="profile-view-card">
+              <div class="card-header-view">
+                <div class="card-icon">🎨</div>
+                <h3 class="card-title-view">Interests & Hobbies</h3>
+              </div>
+              <div class="interests-grid" id="user-profile-interests">
+                <div class="interest-item">No interests listed</div>
+              </div>
+            </div>
+
+            <div class="profile-view-card">
+              <div class="card-header-view">
+                <div class="card-icon">🎵</div>
+                <h3 class="card-title-view">Favorite Music</h3>
+              </div>
+              <div class="interests-grid" id="user-profile-music">
+                <div class="interest-item">No music preferences listed</div>
+              </div>
+            </div>
+
+            <div class="profile-view-card">
+              <div class="card-header-view">
+                <div class="card-icon">🍕</div>
+                <h3 class="card-title-view">Favorite Food</h3>
+              </div>
+              <div class="interests-grid" id="user-profile-food">
+                <div class="interest-item">No food preferences listed</div>
+              </div>
+            </div>
+
+            <div class="profile-view-card">
+              <div class="card-header-view">
+                <div class="card-icon">🚀</div>
+                <h3 class="card-title-view">Activities</h3>
+              </div>
+              <div class="interests-grid" id="user-profile-activities">
+                <div class="interest-item">No activities listed</div>
+              </div>
+            </div>
+
+            <div class="profile-view-card" style="grid-column: 1 / -1;">
+              <div class="card-header-view">
+                <div class="card-icon">❤️</div>
+                <h3 class="card-title-view">About Me</h3>
+              </div>
+              <div class="looking-for" id="user-profile-about">
+                No additional information available.
+              </div>
+            </div>
+          </div>
+        `,
+        css: `
+          /* Add this to ensure the profile starts at the top */
+          #screen-user-profile.active {
+            animation: fadeIn 0.3s ease;
+          }
+          
+          @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+          }
+          
+          .back-btn {
+            background: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            padding: 8px 16px;
+            font-family: 'Inter', sans-serif;
+            cursor: pointer;
+            transition: all 0.2s ease;
+          }
+          
+          .back-btn:hover {
+            box-shadow: var(--shadow-pressed);
+            transform: translate(2px, 2px);
+          }
+          
+          .profile-header {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: var(--pure-white);
+            border-radius: var(--radius);
+            padding: 40px 30px 30px;
+            margin-bottom: 30px;
+            border: var(--border);
+            box-shadow: var(--shadow);
+            text-align: center;
+          }
+          
+          .profile-avatar-large {
+            width: 140px;
+            height: 140px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent-pink), var(--primary-coral));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 4rem;
+            border: var(--border);
+            margin-bottom: 25px;
+            flex-shrink: 0;
+          }
+          
+          .profile-info {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+          }
+          
+          .profile-name {
+            font-size: 2.2rem;
+            margin-bottom: 10px;
+          }
+          
+          .profile-location {
+            display: flex;
+            align-items: center;
+            color: #666;
+            margin-bottom: 20px;
+            justify-content: center;
+          }
+          
+          .location-icon {
+            margin-right: 8px;
+          }
+          
+          .profile-bio {
+            font-size: 1.1rem;
+            line-height: 1.6;
+            max-width: 600px;
+            margin-bottom: 25px;
+          }
+          
+          .profile-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+          }
+          
+          .profile-view-card {
+            background: var(--pure-white);
+            border-radius: var(--radius);
+            padding: 25px;
+            border: var(--border);
+            box-shadow: var(--shadow);
+          }
+          
+          .card-header-view {
+            display: flex;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid var(--light-gray);
+          }
+          
+          .card-icon {
+            width: 40px;
+            height: 40px;
+            background: var(--secondary-mint);
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 15px;
+            border: var(--border);
+          }
+          
+          .card-title-view {
+            font-size: 1.4rem;
+          }
+          
+          .interests-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 12px;
+          }
+          
+          .interest-item {
+            background: var(--light-gray);
+            padding: 12px 15px;
+            border-radius: 30px;
+            text-align: center;
+            font-size: 0.95rem;
+            border: var(--border);
+            transition: all 0.2s ease;
+          }
+          
+          .interest-item:hover {
+            background: var(--secondary-mint);
+            transform: translateY(-2px);
+          }
+          
+          .looking-for {
+            background: var(--light-gray);
+            padding: 20px;
+            border-radius: var(--radius);
+            line-height: 1.6;
+            border: var(--border);
+          }
+          
+          .action-buttons {
+            display: flex;
+            gap: 15px;
+            margin-top: 15px;
+            justify-content: center;
+          }
+
+          .connect-from-profile-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px 25px;
+            border: var(--border);
+            background: var(--primary-coral);
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: var(--shadow);
+            text-decoration: none;
+            color: var(--text-black);
+            transition: all 0.2s ease;
+            font-family: 'Inter', sans-serif;
+            font-size: 1rem;
+            border-radius: 30px;
+          }
+
+          .skip-from-profile-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px 25px;
+            border: var(--border);
+            background: var(--pure-white);
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: var(--shadow);
+            text-decoration: none;
+            color: var(--text-black);
+            transition: all 0.2s ease;
+            font-family: 'Inter', sans-serif;
+            font-size: 1rem;
+            border-radius: 30px;
+          }
+
+          .connect-from-profile-btn:hover,
+          .skip-from-profile-btn:hover {
+            box-shadow: var(--shadow-pressed);
+            transform: translate(2px, 2px);
+          }
+          
+          .btn-primary-large {
+            background: var(--primary-coral);
+          }
+          
+          .btn-icon {
+            margin-right: 8px;
+          }
+          
+          @media (max-width: 900px) {
+            .profile-content {
+              grid-template-columns: 1fr;
+            }
+          }
+          
+          @media (max-width: 768px) {
+            .profile-header {
+              padding: 30px 20px;
+            }
+            
+            .profile-avatar-large {
+              width: 120px;
+              height: 120px;
+              font-size: 3.5rem;
+            }
+            
+            .action-buttons {
+              flex-direction: column;
+              width: 100%;
+              max-width: 300px;
+            }
+            
+            .btn-large {
+              width: 100%;
+            }
+          }
+        `,
+        init: function () {
+          // Ensure we're at the top of the page
+          window.scrollTo(0, 0);
+
+          const userId = state.viewingUserId;
+          const user = state.allAvailableUsers.find(u => u.id === userId);
+
+          if (!user) {
+            showToast('User not found');
+            render('recommendations');
+            return;
+          }
+
+          // Populate user profile data
+          document.getElementById('user-profile-name').textContent = user.name;
+          document.getElementById('user-profile-location').textContent = user.location?.city || 'Unknown location';
+          document.getElementById('user-profile-bio').textContent = user.bio;
+          document.getElementById('user-profile-about').textContent = user.bio; // Using bio for about section
+
+          // Set avatar
+          const avatarElement = document.getElementById('user-profile-avatar');
+          avatarElement.innerHTML = `<span id="user-profile-avatar-placeholder">${getInitials(user.name)}</span>`;
+          avatarElement.style.backgroundColor = user.online ? '#a3d8c4' : '#f0f0f0';
+
+          // Populate interests (creating some sample interests from the bio)
+          const interestsContainer = document.getElementById('user-profile-interests');
+          interestsContainer.innerHTML = '';
+          const sampleInterests = user.bio.split(' ').slice(0, 4).map(word =>
+            word.replace(/[^\w\s]/gi, '')
+          ).filter(word => word.length > 2);
+
+          if (sampleInterests.length > 0) {
+            sampleInterests.forEach(interest => {
+              const interestEl = document.createElement('div');
+              interestEl.className = 'interest-item';
+              interestEl.textContent = interest;
+              interestsContainer.appendChild(interestEl);
+            });
+          } else {
+            interestsContainer.innerHTML = '<div class="interest-item">Various interests</div>';
+          }
+
+          // Add sample data for other sections
+          const sampleMusic = ['Various genres', 'Live music', 'Concerts'];
+          const sampleFood = ['Local cuisine', 'Trying new places'];
+          const sampleActivities = ['Social events', 'Outdoor activities'];
+
+          this.populateSection('user-profile-music', sampleMusic);
+          this.populateSection('user-profile-food', sampleFood);
+          this.populateSection('user-profile-activities', sampleActivities);
+
+          // Back button
+          document.getElementById('back-to-recommendations').addEventListener('click', () => {
+            window.scrollTo(0, 0); // Scroll to top when going back
+            render('recommendations');
+          });
+
+          // Connect button
+          document.getElementById('connect-from-profile').addEventListener('click', () => {
+            this.handleConnect(user.id);
+          });
+
+          // Skip button
+          document.getElementById('skip-from-profile').addEventListener('click', () => {
+            this.handleSkip(user.id);
+          });
+        },
+
+        populateSection: function (containerId, items) {
+          const container = document.getElementById(containerId);
+          container.innerHTML = '';
+          items.forEach(item => {
+            const itemEl = document.createElement('div');
+            itemEl.className = 'interest-item';
+            itemEl.textContent = item;
+            container.appendChild(itemEl);
+          });
+        },
+
+        handleConnect: function (userId) {
+          const user = state.allAvailableUsers.find(x => x.id === userId);
+          if (user) {
+            // Check if user is already in outgoing requests or connections
+            const alreadyInOutgoing = state.pending.outgoing.some(x => x.id === userId);
+            const alreadyInConnections = state.connections.some(x => x.id === userId);
+
+            if (!alreadyInOutgoing && !alreadyInConnections) {
+              // Remove from displayed recommendations and add to outgoing requests
+              state.displayedRecommendations = state.displayedRecommendations.filter(x => x.id !== userId);
+              state.pending.outgoing.push(user);
+              showToast('Connection request sent to ' + user.name);
+              window.scrollTo(0, 0); // Scroll to top when going back to recommendations
+              render('recommendations');
+            } else {
+              showToast('Connection request already sent or user is already connected');
+            }
+          }
+        },
+
+        // In the user-profile screen module, update the handleSkip method:
+        handleSkip: function (userId) {
+          const user = state.allAvailableUsers.find(x => x.id === userId);
+          if (user) {
+            // Remove from displayed recommendations (user remains in seen list)
+            state.displayedRecommendations = state.displayedRecommendations.filter(x => x.id !== userId);
+
+            // Also remove from the allAvailableUsers for recommendations filtering
+            const userIndex = state.allAvailableUsers.findIndex(u => u.id === userId);
+            if (userIndex !== -1) {
+              state.allAvailableUsers.splice(userIndex, 1);
+            }
+
+            showToast('User dismissed');
+
+            // Update the recommendations screen counters if we're going back there
+            if (screenModules.recommendations && screenModules.recommendations.updateCounters) {
+              // Trigger the recommendations screen to update its counters
+              setTimeout(() => {
+                if (state.currentScreen === 'recommendations') {
+                  screenModules.recommendations.updateCounters();
+                  screenModules.recommendations.checkAutoLoadMore();
+                }
+              }, 100);
+            }
+
+            window.scrollTo(0, 0); // Scroll to top when going back to recommendations
+            render('recommendations');
+          }
+        },
+
+        cleanup: function () {
+          state.viewingUserId = null;
+        }
+      },
+
+      // Profile Edit Module
+      'profile-edit': {
+        html: `
+          <div class="profile-card">
+            <div class="card-header">
+              <h3>Edit Profile</h3>
+            </div>
+            <div class="card-body">
+              <form id="profile-edit-form">
+              <div class="avatar-container">
+                <div class="profile-avatar" id="profile-avatar-preview">
+                  <img id="avatar-image" src="" alt="Profile Avatar" style="display: none; width: 100%; height: 100%; border-radius: 50%; object-fit: cover;">
+                  <span id="avatar-placeholder">👤</span>
+                </div>
+                <input type="file" id="avatar-upload" accept="image/*" style="display: none;">
+                <div class="avatar-actions">
+                  <button type="button" class="btn" id="upload-photo-btn">Upload Photo</button>
+                  <button type="button" class="btn btn-error" id="remove-photo-btn">Remove Photo</button>
+                </div>
+              </div>
+
+                <div class="grid grid-2">
+                  <div class="form-group">
+                    <label for="edit-first-name">First Name</label>
+                    <input type="text" id="edit-first-name" placeholder="Your first name" required>
+                  </div>
+                  <div class="form-group">
+                    <label for="edit-last-name">Last Name</label>
+                    <input type="text" id="edit-last-name" placeholder="Your last name" required>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="edit-bio">About Me</label>
+                  <textarea id="edit-bio" rows="4" placeholder="Tell us about yourself..."></textarea>
+                </div>
+
+                <h4>My Interests</h4>
+
+                <div class="grid grid-2">
+                  <div class="form-group">
+                    <label for="edit-interests">Interests & Hobbies</label>
+                    <input type="text" id="edit-interests" placeholder="e.g. Photography, hiking, music">
+                  </div>
+                  <div class="form-group">
+                    <label for="edit-music">Favorite Music</label>
+                    <input type="text" id="edit-music" placeholder="e.g. Rock, jazz, classical">
+                  </div>
+                </div>
+
+                <div class="grid grid-2">
+                  <div class="form-group">
+                    <label for="edit-food">Favorite Food</label>
+                    <input type="text" id="edit-food" placeholder="e.g. Italian, Mexican, Thai">
+                  </div>
+                  <div class="form-group">
+                    <label for="edit-activities">Favorite Activities</label>
+                    <input type="text" id="edit-activities" placeholder="e.g. Hiking, reading, movies">
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="edit-location">Location</label>
+                  <select id="edit-location" required>
+                    <option value="">Select Your City</option>
+                    <option value="helsinki">Helsinki</option>
+                    <option value="espoo">Espoo</option>
+                    <option value="tampere">Tampere</option>
+                    <option value="vantaa">Vantaa</option>
+                    <option value="oulu">Oulu</option>
+                    <option value="turku">Turku</option>
+                    <option value="jyvaskyla">Jyväskylä</option>
+                    <option value="lahti">Lahti</option>
+                    <option value="kuopio">Kuopio</option>
+                    <option value="pori">Pori</option>
+                    <option value="lappeenranta">Lappeenranta</option>
+                    <option value="vaasa">Vaasa</option>
+                    <option value="kotka">Kotka</option>
+                    <option value="joensuu">Joensuu</option>
+                  </select>
+                </div>
+
+                <div class="form-group">
+                  <label for="edit-looking-for">I'm looking for</label>
+                  <textarea id="edit-looking-for" rows="3" placeholder="What kind of people are you hoping to meet?"></textarea>
+                </div>
+
+                <div class="action-buttons">
+                  <button type="button" class="btn btn-error" id="cancel-edit-btn">Cancel</button>
+                  <button type="submit" class="btn btn-primary">Save Changes</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `,
+        css: `
+          .profile-card {
+            background-color: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin-bottom: 24px;
+            max-width: 800px;
+            margin: 0 auto;
+          }
+          
+          .profile-card .card-header {
+            padding-bottom: 16px;
+            margin-bottom: 16px;
+            border-bottom: var(--border);
+          }
+          
+          .profile-card .card-body {
+            margin-bottom: 16px;
+          }
+      
+          .avatar-container {
+            text-align: center;
+            margin-bottom: 1.5rem;
+          }
+
+          .profile-avatar {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background-color: var(--accent-pink);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3rem;
+            border: var(--border);
+            margin: 0 auto 1rem;
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+          }
+
+          .profile-avatar:hover {
+            background-color: var(--secondary-mint);
+          }
+
+          .avatar-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-top: 10px;
+          }
+
+          .avatar-actions .btn {
+            padding: 8px 12px;
+            font-size: 0.9rem;
+          }
+          
+          .text-center {
+            text-align: center;
+          }
+          
+          .mt-6 {
+            margin-top: 1.5rem;
+          }
+          
+          .mb-4 {
+            margin-bottom: 1rem;
+          }
+          
+          .grid {
+            display: grid;
+            gap: 1.5rem;
+          }
+          
+          .grid-2 {
+            grid-template-columns: repeat(1, 1fr);
+          }
+          
+          .action-buttons {
+            display: flex;
+            gap: 15px;
+            justify-content: flex-end;
+            margin-top: 2rem;
+          }
+          
+          @media (min-width: 768px) {
+            .grid-2 {
+              grid-template-columns: repeat(2, 1fr);
+            }
+          }
+        `,
+        init: function () {
+          // Pre-fill the form with current profile data
+          this.populateForm();
+
+          // Initialize avatar functionality
+          this.initAvatarUpload();
+
+          // Form submission handler
+          document.getElementById('profile-edit-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this.saveProfile();
+          });
+
+          // Cancel button handler
+          document.getElementById('cancel-edit-btn').addEventListener('click', () => {
+            render('profile-view');
+          });
+        },
+
+        // Update the initAvatarUpload method
+        initAvatarUpload: function () {
+          const uploadBtn = document.getElementById('upload-photo-btn');
+          const removeBtn = document.getElementById('remove-photo-btn');
+          const fileInput = document.getElementById('avatar-upload');
+          const avatarPreview = document.getElementById('profile-avatar-preview');
+          const avatarImage = document.getElementById('avatar-image');
+          const avatarPlaceholder = document.getElementById('avatar-placeholder');
+
+          // Initialize button visibility based on current avatar
+          this.updateButtonVisibility();
+
+          // Upload button click
+          uploadBtn.addEventListener('click', () => {
+            fileInput.click();
+          });
+
+          // File input change
+          fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+              this.handleImageUpload(file);
+            }
+          });
+
+          // Remove photo button
+          removeBtn.addEventListener('click', () => {
+            this.removeAvatar();
+          });
+
+          // Click on avatar to upload (alternative to button)
+          avatarPreview.addEventListener('click', () => {
+            if (!state.profile.avatar) {
+              fileInput.click();
+            }
+          });
+
+          // Drag and drop functionality
+          avatarPreview.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            avatarPreview.style.backgroundColor = 'var(--secondary-mint)';
+            avatarPreview.style.transform = 'scale(1.05)';
+          });
+
+          avatarPreview.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            avatarPreview.style.backgroundColor = '';
+            avatarPreview.style.transform = '';
+          });
+
+          avatarPreview.addEventListener('drop', (e) => {
+            e.preventDefault();
+            avatarPreview.style.backgroundColor = '';
+            avatarPreview.style.transform = '';
+
+            const file = e.dataTransfer.files[0];
+            if (file && file.type.startsWith('image/')) {
+              this.handleImageUpload(file);
+            }
+          });
+        },
+
+        // Add this new method to handle button visibility
+        updateButtonVisibility: function () {
+          const uploadBtn = document.getElementById('upload-photo-btn');
+          const removeBtn = document.getElementById('remove-photo-btn');
+          const avatarPreview = document.getElementById('profile-avatar-preview');
+
+          if (state.profile.avatar) {
+            // Avatar exists - show remove button, hide upload button
+            uploadBtn.style.display = 'none';
+            removeBtn.style.display = 'inline-block';
+            avatarPreview.style.cursor = 'default';
+          } else {
+            // No avatar - show upload button, hide remove button
+            uploadBtn.style.display = 'inline-block';
+            removeBtn.style.display = 'none';
+            avatarPreview.style.cursor = 'pointer';
+          }
+        },
+
+        handleImageUpload: function (file) {
+          // Validate file type
+          if (!file.type.startsWith('image/')) {
+            showToast('Please select an image file');
+            return;
+          }
+
+          // Validate file size (max 5MB)
+          if (file.size > 5 * 1024 * 1024) {
+            showToast('Image size should be less than 5MB');
+            return;
+          }
+
+          const reader = new FileReader();
+
+          reader.onload = (e) => {
+            const imageData = e.target.result;
+
+            // Create a temporary image to check dimensions
+            const img = new Image();
+            img.onload = () => {
+              // Resize image if too large (max 500px)
+              const canvas = document.createElement('canvas');
+              const ctx = canvas.getContext('2d');
+
+              let width = img.width;
+              let height = img.height;
+
+              if (width > 500 || height > 500) {
+                const ratio = Math.min(500 / width, 500 / height);
+                width *= ratio;
+                height *= ratio;
+              }
+
+              canvas.width = width;
+              canvas.height = height;
+              ctx.drawImage(img, 0, 0, width, height);
+
+              const resizedImageData = canvas.toDataURL('image/jpeg', 0.8);
+              this.displayAvatar(resizedImageData);
+              state.profile.avatar = resizedImageData;
+              this.updateButtonVisibility();
+
+              showToast('Profile photo updated');
+            };
+            img.src = imageData;
+          };
+
+          reader.onerror = () => {
+            showToast('Error reading file');
+          };
+
+          reader.readAsDataURL(file);
+        },
+
+        displayAvatar: function (imageData) {
+          const avatarImage = document.getElementById('avatar-image');
+          const avatarPlaceholder = document.getElementById('avatar-placeholder');
+
+          avatarImage.src = imageData;
+          avatarImage.style.display = 'block';
+          avatarPlaceholder.style.display = 'none';
+        },
+
+        removeAvatar: function () {
+          const avatarImage = document.getElementById('avatar-image');
+          const avatarPlaceholder = document.getElementById('avatar-placeholder');
+          const fileInput = document.getElementById('avatar-upload');
+
+          avatarImage.src = '';
+          avatarImage.style.display = 'none';
+          avatarPlaceholder.style.display = 'block';
+          fileInput.value = '';
+
+          state.profile.avatar = null;
+          this.updateButtonVisibility();
+          showToast('Profile photo removed');
+        },
+
+        // Update the populateForm method
+        populateForm: function () {
+          // Split name into first and last name
+          const nameParts = state.profile.name.split(' ');
+          const firstName = nameParts[0] || '';
+          const lastName = nameParts.slice(1).join(' ') || '';
+
+          // Set form values
+          document.getElementById('edit-first-name').value = firstName;
+          document.getElementById('edit-last-name').value = lastName;
+          document.getElementById('edit-bio').value = state.profile.bio || '';
+          document.getElementById('edit-interests').value = state.profile.interests?.join(', ') || '';
+          document.getElementById('edit-music').value = state.profile.music?.join(', ') || '';
+          document.getElementById('edit-food').value = state.profile.food?.join(', ') || '';
+          document.getElementById('edit-activities').value = state.profile.activities?.join(', ') || '';
+          document.getElementById('edit-looking-for').value = state.profile.lookingFor || '';
+
+          // Set location dropdown
+          if (state.profile.location) {
+            document.getElementById('edit-location').value = state.profile.location;
+          }
+
+          // Set avatar if exists
+          if (state.profile.avatar) {
+            this.displayAvatar(state.profile.avatar);
+          }
+
+          // Update button visibility
+          this.updateButtonVisibility();
+        },
+
+        // Method to save profile changes
+        saveProfile: function () {
+          // Update profile with form data
+          state.profile.name = document.getElementById('edit-first-name').value + ' ' + document.getElementById('edit-last-name').value;
+          state.profile.bio = document.getElementById('edit-bio').value;
+          state.profile.interests = document.getElementById('edit-interests').value.split(',').map(item => item.trim()).filter(item => item !== '');
+          state.profile.music = document.getElementById('edit-music').value.split(',').map(item => item.trim()).filter(item => item !== '');
+          state.profile.food = document.getElementById('edit-food').value.split(',').map(item => item.trim()).filter(item => item !== '');
+          state.profile.activities = document.getElementById('edit-activities').value.split(',').map(item => item.trim()).filter(item => item !== '');
+          state.profile.location = document.getElementById('edit-location').value;
+          state.profile.lookingFor = document.getElementById('edit-looking-for').value;
+
+          // Update user location coordinates for proximity filter
+          const selectedCity = document.getElementById('edit-location').value;
+          if (selectedCity && cityCoordinates[selectedCity]) {
+            state.proximityFilter.userLocation = cityCoordinates[selectedCity];
+          }
+
+          // Update profile menu with new name
+          updateProfileMenu();
+
+          showToast('Profile updated successfully');
+          render('profile-view');
+        },
+
+        cleanup: function () {
+          // No cleanup needed for this screen
+        }
+      },
+
+      // Connections Screen Module
+      connections: {
+        html: `
+          <h2 class="page-title">My Connections</h2>
+          <div class="connections-tabs">
+            <div class="tab-buttons">
+              <button class="tab-btn active" data-tab="connections">Connections</button>
+              <button class="tab-btn" data-tab="incoming">Incoming Requests</button>
+              <button class="tab-btn" data-tab="outgoing">Outgoing Requests</button>
+            </div>
+            <div class="tab-content">
+              <div class="tab-pane active" id="tab-connections">
+                <div class="connections-grid" id="connections-grid">
+                  <!-- Connections will be dynamically added here -->
+                </div>
+              </div>
+              <div class="tab-pane" id="tab-incoming">
+                <div class="connections-grid" id="incoming-grid">
+                  <!-- Incoming requests will be dynamically added here -->
+                </div>
+              </div>
+              <div class="tab-pane" id="tab-outgoing">
+                <div class="connections-grid" id="outgoing-grid">
+                  <!-- Outgoing requests will be dynamically added here -->
+                </div>
+              </div>
+            </div>
+          </div>
+        `,
+        css: `
+          .connections-tabs {
+            background: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            overflow: hidden;
+          }
+          
+          .tab-buttons {
+            display: flex;
+            border-bottom: var(--border);
+          }
+          
+          .tab-btn {
+            flex: 1;
+            padding: 16px;
+            background: none;
+            border: none;
+            font-family: 'Inter', sans-serif;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+          }
+          
+          .tab-btn:hover {
+            background-color: var(--light-gray);
+          }
+          
+          .tab-btn.active {
+            background-color: var(--primary-coral);
+            color: var(--text-black);
+          }
+          
+          .tab-content {
+            padding: 20px;
+            min-height: 400px;
+          }
+          
+          .tab-pane {
+            display: none;
+          }
+          
+          .tab-pane.active {
+            display: block;
+          }
+          
+          .connections-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+          }
+          
+          .connection-card {
+            background: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            overflow: hidden;
+            transition: all 0.2s ease;
+          }
+          
+          .connection-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 12px 12px 0px var(--border-black);
+          }
+          
+          .connection-header {
+            padding: 20px;
+            text-align: center;
+            border-bottom: var(--border);
+            background-color: var(--warm-white);
+          }
+          
+          .connection-avatar {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            margin: 0 auto 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            border: var(--border);
+          }
+          
+          .connection-name {
+            font-size: 1.2rem;
+            margin-bottom: 8px;
+          }
+          
+          .connection-status {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 500;
+          }
+          
+          .connection-body {
+            padding: 20px;
+          }
+          
+          .connection-interests {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 16px;
+          }
+          
+          .connection-actions {
+            display: flex;
+            gap: 10px;
+          }
+          
+          .connection-actions .btn {
+            flex: 1;
+            text-align: center;
+            padding: 8px 12px;
+            font-size: 0.9rem;
+          }
+        `,
+        init: function () {
+          // Tab switching logic
+          const tabButtons = document.querySelectorAll('.tab-btn');
+          const tabPanes = document.querySelectorAll('.tab-pane');
+
+          tabButtons.forEach(button => {
+            button.addEventListener('click', () => {
+              const tabId = button.getAttribute('data-tab');
+
+              // Update active tab button
+              tabButtons.forEach(btn => btn.classList.remove('active'));
+              button.classList.add('active');
+
+              // Show active tab pane
+              tabPanes.forEach(pane => pane.classList.remove('active'));
+              document.getElementById(`tab-${tabId}`).classList.add('active');
+
+              // Refresh the content of the active tab
+              this.refreshTabContent(tabId);
+            });
+          });
+
+          // Initial population of all tabs
+          this.refreshAllTabs();
+
+          // Add event listeners to action buttons
+          this.bindActionHandlers();
+        },
+
+        // Method to refresh all tab content
+        refreshAllTabs: function () {
+          this.refreshTabContent('connections');
+          this.refreshTabContent('incoming');
+          this.refreshTabContent('outgoing');
+        },
+
+        // Method to refresh specific tab content
+        refreshTabContent: function (tabId) {
+          const gridId = tabId === 'connections' ? 'connections-grid' :
+            tabId === 'incoming' ? 'incoming-grid' : 'outgoing-grid';
+          const grid = document.getElementById(gridId);
+
+          if (!grid) return;
+
+          let users = [];
+          let emptyMessage = '';
+
+          switch (tabId) {
+            case 'connections':
+              users = state.connections;
+              emptyMessage = 'No connections yet';
+              break;
+            case 'incoming':
+              users = state.pending.incoming;
+              emptyMessage = 'No incoming requests';
+              break;
+            case 'outgoing':
+              users = state.pending.outgoing;
+              emptyMessage = 'No outgoing requests';
+              break;
+          }
+
+          // Clear the grid
+          grid.innerHTML = '';
+
+          if (users.length === 0) {
+            grid.innerHTML = `<div class="card"><p>${emptyMessage}</p></div>`;
+            return;
+          }
+
+          // Populate with appropriate cards based on tab type
+          users.forEach(user => {
+            const card = document.createElement('div');
+            card.className = 'connection-card';
+
+            let actionsHtml = '';
+
+            switch (tabId) {
+              case 'connections':
+                actionsHtml = `
+            <div class="connection-actions">
+              <button class="btn btn-primary message-btn" data-user-id="${user.id}">Message</button>
+              <button class="btn btn-error disconnect-btn" data-user-id="${user.id}">Disconnect</button>
+            </div>
+          `;
+                break;
+              case 'incoming':
+                actionsHtml = `
+            <div class="connection-actions">
+              <button class="btn btn-success accept-btn" data-user-id="${user.id}">Accept</button>
+              <button class="btn btn-error decline-btn" data-user-id="${user.id}">Decline</button>
+            </div>
+          `;
+                break;
+              case 'outgoing':
+                actionsHtml = `
+            <div class="connection-actions">
+              <button class="btn btn-error cancel-btn" data-user-id="${user.id}">Cancel Request</button>
+            </div>
+          `;
+                break;
+            }
+
+            card.innerHTML = `
+              <div class="connection-header">
+                <div class="connection-avatar" style="background-color: ${user.online ? '#a3d8c4' : '#f0f0f0'}">${getInitials(user.name)}</div>
+                <h3 class="connection-name">${user.name}</h3>
+                <span class="connection-status ${user.online ? 'status-online' : 'status-offline'}">${user.online ? 'Online' : 'Offline'}</span>
+              </div>
+              <div class="connection-body">
+                <div class="connection-interests">
+                  <span class="interest-tag">${user.bio.split(' ')[0]}</span>
+                  <span class="interest-tag">${tabId === 'incoming' ? 'Request' : tabId === 'outgoing' ? 'Pending' : 'Chat'}</span>
+                  <span class="interest-tag">${tabId === 'incoming' ? 'Pending' : tabId === 'outgoing' ? 'Requested' : 'Meetup'}</span>
+                </div>
+                ${actionsHtml}
+              </div>
+            `;
+
+            grid.appendChild(card);
+          });
+
+          // Re-bind action handlers for this tab
+          this.bindActionHandlers();
+        },
+
+        // Method to bind action handlers
+        bindActionHandlers: function () {
+          // Modified cancel button handler - stays on current tab
+          document.querySelectorAll('.cancel-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const userId = parseInt(btn.getAttribute('data-user-id'));
+
+              // Find the user in outgoing requests
+              const userIndex = state.pending.outgoing.findIndex(u => u.id === userId);
+              if (userIndex !== -1) {
+                const user = state.pending.outgoing[userIndex];
+
+                // Remove from outgoing
+                state.pending.outgoing.splice(userIndex, 1);
+
+                // Only add back to recommendations if not already there and not in connections
+                const alreadyInRecommendations = state.recommendations.some(x => x.id === userId);
+                const alreadyInConnections = state.connections.some(x => x.id === userId);
+
+                if (!alreadyInRecommendations && !alreadyInConnections) {
+                  state.recommendations.push(user);
+                }
+
+                showToast('Request canceled for ' + user.name);
+
+                // Refresh the outgoing tab
+                this.refreshTabContent('outgoing');
+              }
+            });
+          });
+
+          // Add event listeners for message buttons
+          document.querySelectorAll('.message-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const userId = parseInt(btn.getAttribute('data-user-id'));
+              messageUser(userId);
+            });
+          });
+
+          // Modified accept button handler - stays on current tab
+          document.querySelectorAll('.accept-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const userId = parseInt(btn.getAttribute('data-user-id'));
+
+              // Find the user in incoming requests
+              const userIndex = state.pending.incoming.findIndex(u => u.id === userId);
+              if (userIndex !== -1) {
+                const user = state.pending.incoming[userIndex];
+
+                // Remove from incoming and add to connections
+                state.pending.incoming.splice(userIndex, 1);
+                state.connections.push(user);
+
+                showToast('Connection accepted with ' + user.name);
+
+                // Refresh both incoming and connections tabs
+                this.refreshTabContent('incoming');
+                this.refreshTabContent('connections');
+              }
+            });
+          });
+
+          // Modified decline button handler - stays on current tab
+          document.querySelectorAll('.decline-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const userId = parseInt(btn.getAttribute('data-user-id'));
+
+              // Remove from incoming requests
+              state.pending.incoming = state.pending.incoming.filter(u => u.id !== userId);
+
+              showToast('Request declined');
+
+              // Refresh the incoming tab
+              this.refreshTabContent('incoming');
+            });
+          });
+
+          // Add event listener for disconnect buttons
+          document.querySelectorAll('.disconnect-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const userId = parseInt(btn.getAttribute('data-user-id'));
+
+              // Find the user in connections
+              const userIndex = state.connections.findIndex(u => u.id === userId);
+              if (userIndex !== -1) {
+                const user = state.connections[userIndex];
+
+                // Remove from connections
+                state.connections.splice(userIndex, 1);
+
+                // Only add back to recommendations if not already there
+                const alreadyInRecommendations = state.recommendations.some(x => x.id === userId);
+                const alreadyInOutgoing = state.pending.outgoing.some(x => x.id === userId);
+
+                if (!alreadyInRecommendations && !alreadyInOutgoing) {
+                  state.recommendations.push(user);
+                }
+
+                showToast('Disconnected from ' + user.name);
+
+                // Refresh the connections tab
+                this.refreshTabContent('connections');
+              }
+            });
+          });
+        },
+        cleanup: function () {
+          // No cleanup needed for this screen
+        }
+      },
+
+      // Chat List Screen Module
+      'chat-list': {
+        html: `
+          <h2 class="page-title">Messages</h2>
+          <div class="chat-container">
+            <div class="chat-sidebar">
+              <div class="chat-search">
+                <input type="text" placeholder="Search conversations...">
+              </div>
+              <div class="chat-list" id="chat-list">
+                <!-- Chat list items will be dynamically added here -->
+              </div>
+            </div>
+            <div class="chat-main">
+              <div class="chat-header">
+                <div class="chat-header-info">
+                  <div class="chat-avatar" id="chat-header-avatar">👤</div>
+                  <div>
+                    <h3 id="chat-header-name">Select a conversation</h3>
+                    <p id="chat-header-status">Start chatting with your connections</p>
+                  </div>
+                </div>
+              </div>
+              <div class="chat-messages" id="chat-messages">
+                <!-- Messages will be dynamically added here -->
+              </div>
+              <div class="chat-input-container">
+                <div class="chat-input">
+                  <input type="text" placeholder="Type a message..." id="message-input">
+                  <button class="btn btn-primary" id="send-message-btn">Send</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `,
+        css: `
+          .chat-container {
+            display: flex;
+            height: 600px;
+            background: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            overflow: hidden;
+          }
+          
+          .chat-sidebar {
+            width: 300px;
+            border-right: var(--border);
+            display: flex;
+            flex-direction: column;
+          }
+          
+          .chat-search {
+            padding: 16px;
+            border-bottom: var(--border);
+          }
+          
+          .chat-search input {
+            width: 100%;
+            padding: 10px 14px;
+            border: var(--border);
+            border-radius: 20px;
+          }
+          
+          .chat-list {
+            flex: 1;
+            overflow-y: auto;
+          }
+          
+          .chat-item {
+            display: flex;
+            align-items: center;
+            padding: 16px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-decoration: none;
+            color: inherit;
+          }
+          
+          .chat-item:hover {
+            background-color: var(--light-gray);
+          }
+          
+          .chat-item.active {
+            background-color: var(--secondary-mint);
+          }
+          
+          .chat-item-avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            margin-right: 12px;
+            border: var(--border);
+          }
+          
+          .chat-item-info {
+            flex: 1;
+          }
+          
+          .chat-item-name {
+            font-weight: 600;
+            margin-bottom: 4px;
+          }
+          
+          .chat-item-preview {
+            font-size: 0.9rem;
+            color: #666;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          
+          .chat-item-meta {
+            text-align: right;
+          }
+          
+          .chat-item-time {
+            font-size: 0.8rem;
+            color: #666;
+            margin-bottom: 4px;
+          }
+          
+          .chat-item-unread {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background-color: var(--primary-coral);
+            color: white;
+            text-align: center;
+            font-size: 0.8rem;
+            line-height: 20px;
+          }
+          
+          .chat-main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+          }
+          
+          .chat-header {
+            padding: 16px;
+            border-bottom: var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+          }
+          
+          .chat-header-info {
+            display: flex;
+            align-items: center;
+          }
+          
+          .chat-avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            margin-right: 12px;
+            border: var(--border);
+          }
+          
+          .chat-header-status {
+            font-size: 0.9rem;
+            color: #666;
+            margin: 0;
+          }
+          
+          .chat-messages {
+            flex: 1;
+            padding: 16px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+          }
+          
+          .message {
+            max-width: 70%;
+            padding: 12px 16px;
+            position: relative;
+          }
+          
+          .message-incoming {
+            align-self: flex-start;
+            background-color: var(--light-gray);
+            border: var(--border);
+            border-radius: 18px 18px 18px 0;
+          }
+          
+          .message-outgoing {
+            align-self: flex-end;
+            background-color: var(--primary-coral);
+            border: var(--border);
+            border-radius: 18px 18px 0 18px;
+          }
+          
+          .message-time {
+            font-size: 0.7rem;
+            margin-top: 4px;
+            text-align: right;
+            color: #666;
+          }
+          
+          .chat-input-container {
+            padding: 16px;
+            border-top: var(--border);
+          }
+          
+          .chat-input {
+            display: flex;
+            gap: 12px;
+          }
+          
+          .chat-input input {
+            flex: 1;
+            padding: 12px 16px;
+            border: var(--border);
+            border-radius: 24px;
+          }
+          
+          .chat-input button {
+            padding: 12px 20px;
+          }
+          
+          .typing-indicator {
+            padding: 8px 16px;
+            font-style: italic;
+            color: #666;
+          }
+          
+          .no-messages {
+            text-align: center;
+            color: #666;
+            margin-top: 2rem;
+          }
+          
+          .no-connections {
+            text-align: center;
+            padding: 2rem;
+            color: #666;
+          }
+          
+          @media (max-width: 768px) {
+            .chat-container {
+              flex-direction: column;
+              height: auto;
+            }
+            
+            .chat-sidebar {
+              width: 100%;
+              height: 300px;
+              border-right: none;
+              border-bottom: var(--border);
+            }
+          }
+        `,
+        init: function () {
+          const chatList = document.getElementById('chat-list');
+          chatList.innerHTML = '';
+
+          // Only show users from connections (state.connections)
+          if (state.connections.length === 0) {
+            chatList.innerHTML = '<div class="no-connections">No connections yet. Connect with people to start chatting!</div>';
+            document.getElementById('chat-messages').innerHTML = '<div class="no-messages">Connect with people to start chatting</div>';
+            return;
+          }
+
+          // Add chat items only for connected users
+          state.connections.forEach(user => {
+            const lastMessage = user.messages.length > 0
+              ? user.messages[user.messages.length - 1]
+              : { text: 'No messages yet', timestamp: null };
+
+            const chatItem = document.createElement('div');
+            chatItem.className = 'chat-item';
+            chatItem.setAttribute('data-user-id', user.id);
+
+            if (state.activePreviewChat === user.id) {
+              chatItem.classList.add('active');
+            }
+
+            chatItem.innerHTML = `
+        <div class="chat-item-avatar" style="background-color: ${user.online ? '#a3d8c4' : '#f0f0f0'}">${getInitials(user.name)}</div>
+        <div class="chat-item-info">
+          <div class="chat-item-name">${user.name}</div>
+          <div class="chat-item-preview">${lastMessage.text}</div>
+        </div>
+        <div class="chat-item-meta">
+          <div class="chat-item-time">${formatMessageTime(lastMessage.timestamp)}</div>
+          ${user.messages.filter(m => !m.read).length > 0 ? `<div class="chat-item-unread">${user.messages.filter(m => !m.read).length}</div>` : ''}
+        </div>
+      `;
+
+            chatItem.addEventListener('click', () => {
+              state.activePreviewChat = user.id;
+              render('chat-list');
+            });
+
+            chatList.appendChild(chatItem);
+          });
+
+          // If a chat is selected, show it
+          if (state.activePreviewChat) {
+            const user = state.connections.find(u => u.id === state.activePreviewChat);
+            if (user) {
+              document.getElementById('chat-header-avatar').textContent = getInitials(user.name);
+              document.getElementById('chat-header-name').textContent = user.name;
+              document.getElementById('chat-header-status').textContent = user.online ? 'Online' : 'Offline';
+
+              const messagesContainer = document.getElementById('chat-messages');
+              messagesContainer.innerHTML = '';
+
+              if (user.messages.length === 0) {
+                messagesContainer.innerHTML = '<div class="no-messages">No messages yet. Start the conversation!</div>';
+              } else {
+                user.messages.forEach(message => {
+                  const messageEl = document.createElement('div');
+                  messageEl.className = `message ${message.incoming ? 'message-incoming' : 'message-outgoing'}`;
+                  messageEl.innerHTML = `
+              <div class="message-text">${message.text}</div>
+              <div class="message-time">${formatMessageTime(message.timestamp)}</div>
+            `;
+                  messagesContainer.appendChild(messageEl);
+                });
+              }
+
+              // Scroll to bottom
+              messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+              // Setup message sending
+              document.getElementById('send-message-btn').addEventListener('click', () => {
+                const input = document.getElementById('message-input');
+                const text = input.value.trim();
+
+                if (text) {
+                  // Add message to UI
+                  const messageEl = document.createElement('div');
+                  messageEl.className = 'message message-outgoing';
+                  messageEl.innerHTML = `
+              <div class="message-text">${text}</div>
+              <div class="message-time">${formatMessageTime(Date.now())}</div>
+            `;
+                  messagesContainer.appendChild(messageEl);
+
+                  // Add to state
+                  user.messages.push({
+                    text,
+                    timestamp: Date.now(),
+                    incoming: false,
+                    read: true
+                  });
+
+                  // Clear input
+                  input.value = '';
+
+                  // Scroll to bottom
+                  messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+                  // Simulate response after a delay (only if user is online)
+                  if (user.online) {
+                    const typingEl = document.createElement('div');
+                    typingEl.className = 'typing-indicator';
+                    typingEl.textContent = `${user.name} is typing...`;
+                    messagesContainer.appendChild(typingEl);
+                    messagesContainer.scrollTop = messagesContainer.scrollHeight;
+
+                    // Clear any existing timer for this user
+                    if (state.typingTimers[user.id]) {
+                      clearTimeout(state.typingTimers[user.id]);
+                    }
+
+                    // Set random response time
+                    const responseTime = user.responsePattern[Math.floor(Math.random() * user.responsePattern.length)];
+
+                    state.typingTimers[user.id] = setTimeout(() => {
+                      // Remove typing indicator
+                      typingEl.remove();
+
+                      // Add response
+                      const responses = [
+                        "That's interesting!",
+                        "Tell me more about that.",
+                        "I've been thinking about that too.",
+                        "Thanks for sharing!",
+                        "I appreciate your perspective.",
+                        "That makes sense.",
+                        "I see what you mean.",
+                        "I've had a similar experience."
+                      ];
+
+                      const response = responses[Math.floor(Math.random() * responses.length)];
+
+                      const responseEl = document.createElement('div');
+                      responseEl.className = 'message message-incoming';
+                      responseEl.innerHTML = `
+                  <div class="message-text">${response}</div>
+                  <div class="message-time">${formatMessageTime(Date.now())}</div>
+                `;
+                      messagesContainer.appendChild(responseEl);
+
+                      // Add to state
+                      user.messages.push({
+                        text: response,
+                        timestamp: Date.now(),
+                        incoming: true,
+                        read: true
+                      });
+
+                      // Scroll to bottom
+                      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                    }, responseTime);
+                  }
+                }
+              });
+
+              // Allow sending message with Enter key
+              document.getElementById('message-input').addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                  document.getElementById('send-message-btn').click();
+                }
+              });
+            }
+          } else {
+            // No chat selected
+            document.getElementById('chat-messages').innerHTML = '<div class="no-messages">Select a conversation to start chatting</div>';
+          }
+        },
+        cleanup: function () {
+          // No cleanup needed for this screen
+        },
+      },
+
+      // Settings Screen Module
+      settings: {
+        html: `
+          <h2 class="page-title">Settings</h2>
+          <div class="settings-card">
+            <div class="card-header">
+              <h3>Account Settings</h3>
+            </div>
+            <form id="settings-form">
+              <div class="form-group">
+                <label for="settings-email">Email Address</label>
+                <input type="email" id="settings-email" placeholder="Your email" value="user@example.com">
+              </div>
+              
+              <div class="form-group">
+                <label for="settings-password">Change Password</label>
+                <input type="password" id="settings-password" placeholder="New password">
+              </div>
+              
+              <button type="submit" class="btn btn-primary">Save Changes</button>
+            </form>
+          </div>
+          
+          <div class="settings-card">
+            <div class="card-header">
+              <h3>Danger Zone</h3>
+            </div>
+            <div class="danger-zone">
+              <p>Once you delete your account, there is no going back. Please be certain.</p>
+              <button class="btn btn-error" id="delete-account-btn">Delete Account</button>
+            </div>
+          </div>
+        `,
+        css: `
+          .settings-card {
+            background-color: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin-bottom: 24px;
+          }
+          
+          .settings-card .card-header {
+            padding-bottom: 16px;
+            margin-bottom: 16px;
+            border-bottom: var(--border);
+          }
+          
+          .danger-zone {
+            padding: 16px;
+            background-color: #fff5f5;
+            border: 1px solid #fed7d7;
+            border-radius: var(--radius);
+          }
+          
+          .danger-zone p {
+            margin-bottom: 16px;
+            color: #c53030;
+          }
+          
+          .form-group label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+          }
+          
+          .form-group input[type="checkbox"] {
+            width: auto;
+            margin: 0;
+          }
+        `,
+        init: function () {
+          document.getElementById('settings-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            showToast('Settings saved');
+          });
+
+          document.getElementById('delete-account-btn').addEventListener('click', () => {
+            if (confirm('Are you sure you want to delete your account? This action cannot be undone.')) {
+              showToast('Account deleted');
+              state.isLoggedIn = false;
+              updateAuthLink();
+              updateNavLinks();
+              render('login');
+            }
+          });
+        },
+        cleanup: function () {
+          // No cleanup needed for this screen
+        },
+      },
+
+      // Admin Screen Module
+      admin: {
+        html: `
+          <h2 class="page-title">Admin Dashboard</h2>
+          <div class="admin-controls">
+            <button class="btn btn-primary" id="seed-users-btn">Seed Fake Users</button>
+            <button class="btn btn-error" id="clear-users-btn" style="display: none;">Clear Fake Users</button>
+            <span class="seed-status" id="seed-status">Fake users not seeded</span>
+          </div>
+          
+          <div class="admin-stats">
+            <div class="stat-card">
+              <div class="stat-value">1,243</div>
+              <div class="stat-label">Total Users</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value">347</div>
+              <div class="stat-label">New This Week</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value">2,841</div>
+              <div class="stat-label">Connections Made</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-value">92%</div>
+              <div class="stat-label">Satisfaction Rate</div>
+            </div>
+          </div>
+          
+          <div class="admin-card">
+            <div class="card-header">
+              <h3>User Management</h3>
+            </div>
+            <div class="table-container">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Joined</th>
+                    <th>Status</th>
+                    <th>Connections</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <div class="user-cell">
+                        <div class="table-avatar">JD</div>
+                        <div class="user-info">
+                          <div class="user-name">John Doe</div>
+                          <div class="user-email">john@example.com</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>Jan 12, 2023</td>
+                    <td><span class="status-badge active">Active</span></td>
+                    <td>24</td>
+                    <td>
+                      <button class="btn-table">View</button>
+                      <button class="btn-table btn-error">Ban</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div class="user-cell">
+                        <div class="table-avatar">JS</div>
+                        <div class="user-info">
+                          <div class="user-name">Jane Smith</div>
+                          <div class="user-email">jane@example.com</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>Feb 3, 2023</td>
+                    <td><span class="status-badge inactive">Inactive</span></td>
+                    <td>18</td>
+                    <td>
+                      <button class="btn-table">View</button>
+                      <button class="btn-table btn-error">Ban</button>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <div class="user-cell">
+                        <div class="table-avatar">RJ</div>
+                        <div class="user-info">
+                          <div class="user-name">Robert Johnson</div>
+                          <div class="user-email">robert@example.com</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>Mar 15, 2023</td>
+                    <td><span class="status-badge active">Active</span></td>
+                    <td>32</td>
+                    <td>
+                      <button class="btn-table">View</button>
+                      <button class="btn-table btn-error">Ban</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `,
+        css: `
+          .admin-controls {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 24px;
+            padding: 16px;
+            background: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+          }
+          
+          .seed-status {
+            font-size: 0.9rem;
+            color: #666;
+            margin-left: auto;
+          }
+          
+          .admin-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+          }
+          
+          .stat-card {
+            background: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            padding: 20px;
+            text-align: center;
+          }
+          
+          .stat-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+          }
+          
+          .stat-label {
+            color: #666;
+            font-size: 0.9rem;
+          }
+          
+          .admin-card {
+            background: var(--pure-white);
+            border: var(--border);
+            box-shadow: var(--shadow);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin-bottom: 24px;
+          }
+          
+          .table-container {
+            overflow-x: auto;
+            min-height: 400px;
+          }
+          
+          .admin-table {
+            width: 100%;
+            border-collapse: collapse;
+          }
+          
+          .admin-table th {
+            text-align: left;
+            padding: 12px 16px;
+            border-bottom: 2px solid var(--border-black);
+            font-weight: 600;
+            background-color: var(--warm-white);
+          }
+          
+          .admin-table td {
+            padding: 12px 16px;
+            border-bottom: 1px solid #eee;
+          }
+          
+          .user-cell {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 200px;
+          }
+          
+          .table-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background-color: var(--secondary-mint);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            border: var(--border);
+          }
+          
+          .user-name {
+            font-weight: 500;
+          }
+          
+          .user-email {
+            font-size: 0.85rem;
+            color: #666;
+          }
+          
+          .status-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 500;
+          }
+          
+          .status-badge.active {
+            background-color: var(--secondary-mint);
+          }
+          
+          .status-badge.inactive {
+            background-color: var(--light-gray);
+          }
+          
+          .btn-table {
+            padding: 6px 12px;
+            font-size: 0.85rem;
+            margin-right: 6px;
+          }
+        `,
+        init: function () {
+          // Check if fake users are currently seeded
+          const hasSeededUsers = state.recommendations.length > 0 ||
+            state.pending.incoming.length > 0 ||
+            state.connections.length > 0;
+
+          this.updateSeedStatus(hasSeededUsers);
+
+          // Seed users button
+          document.getElementById('seed-users-btn').addEventListener('click', () => {
+            this.seedFakeUsers();
+          });
+
+          // Clear users button
+          document.getElementById('clear-users-btn').addEventListener('click', () => {
+            this.clearFakeUsers();
+          });
+        },
+
+        // Add new methods for seed users functionality
+        seedFakeUsers: function () {
+          // Reset recommendations to include all seed users
+          state.recommendations = [...seedUsers];
+          state.pending.incoming = [...sampleIncomingRequests];
+          state.connections = [];
+          state.pending.outgoing = [];
+
+          // Reset seen users and displayed recommendations
+          if (state.seenUserIds) state.seenUserIds.clear();
+          if (state.displayedRecommendations) state.displayedRecommendations = [];
+          if (state.currentBatchIndex) state.currentBatchIndex = 0;
+
+          showToast('Fake users seeded successfully');
+          this.updateSeedStatus(true);
+        },
+
+        clearFakeUsers: function () {
+          // Clear all user data
+          state.recommendations = [];
+          state.pending.incoming = [];
+          state.connections = [];
+          state.pending.outgoing = [];
+
+          // Reset seen users and displayed recommendations
+          if (state.seenUserIds) state.seenUserIds.clear();
+          if (state.displayedRecommendations) state.displayedRecommendations = [];
+          if (state.currentBatchIndex) state.currentBatchIndex = 0;
+
+          showToast('Fake users cleared');
+          this.updateSeedStatus(false);
+        },
+
+        updateSeedStatus: function (isSeeded) {
+          const seedBtn = document.getElementById('seed-users-btn');
+          const clearBtn = document.getElementById('clear-users-btn');
+          const statusEl = document.getElementById('seed-status');
+
+          if (isSeeded) {
+            seedBtn.style.display = 'none';
+            clearBtn.style.display = 'inline-block';
+            statusEl.textContent = 'Fake users seeded';
+            statusEl.style.color = 'var(--secondary-mint)';
+          } else {
+            seedBtn.style.display = 'inline-block';
+            clearBtn.style.display = 'none';
+            statusEl.textContent = 'Fake users not seeded';
+            statusEl.style.color = '#666';
+          }
+        },
+
+        cleanup: function () {
+          // No cleanup needed for this screen
+        },
+      }
+    };
+
+    // Render function
+    function render(screenName) {
+      const mainContent = document.getElementById('main-content');
+
+      // Clean up previous screen if it exists
+      const previousScreen = screenModules[state.currentScreen];
+      if (previousScreen && previousScreen.cleanup) {
+        previousScreen.cleanup();
+      }
+
+      // Update current screen state
+      state.currentScreen = screenName;
+
+      // Clear main content
+      mainContent.innerHTML = '';
+
+      // Create screen container
+      const screen = document.createElement('div');
+      screen.className = 'screen active';
+      screen.id = `screen-${screenName}`;
+
+      // Add screen HTML
+      screen.innerHTML = screenModules[screenName].html;
+      mainContent.appendChild(screen);
+
+      // Add screen-specific CSS
+      const style = document.createElement('style');
+      style.textContent = screenModules[screenName].css;
+      document.head.appendChild(style);
+
+      // Initialize screen
+      screenModules[screenName].init();
+
+      // Refresh recommendations screen if it's being activated
+      if (screenName === 'recommendations' && screenModules.recommendations.refreshOnActivate) {
+        screenModules.recommendations.refreshOnActivate();
+      }
+
+      // Update navigation
+      updateNavLinks();
+    }
+
+    // Event listeners
+    document.addEventListener('DOMContentLoaded', function () {
+      // Navigation
+      document.querySelectorAll('.nav-link').forEach(link => {
+        link.addEventListener('click', function (e) {
+          e.preventDefault();
+
+          if (this.getAttribute('data-action') === 'logout') {
+            state.isLoggedIn = false;
+            state.isAdmin = false;
+            updateAuthLink();
+            updateNavLinks();
+            render('login');
+            showToast('Logged out successfully');
+          } else {
+            const screen = this.getAttribute('data-screen');
+            if (screen) {
+              render(screen);
+            }
+          }
+        });
+      });
+
+      // Profile dropdown toggle
+      const profileToggle = document.querySelector('.profile-toggle');
+      const profileDropdown = document.querySelector('.profile-dropdown');
+
+      if (profileToggle) {
+        profileToggle.addEventListener('click', function () {
+          profileDropdown.classList.toggle('active');
+        });
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', function (e) {
+          if (!profileToggle.contains(e.target) && !profileDropdown.contains(e.target)) {
+            profileDropdown.classList.remove('active');
+          }
+        });
+      }
+
+      // Profile dropdown links
+      document.querySelectorAll('.profile-dropdown a').forEach(link => {
+        link.addEventListener('click', function (e) {
+          e.preventDefault();
+          const screen = this.getAttribute('data-screen');
+          if (screen) {
+            render(screen);
+            profileDropdown.classList.remove('active');
+          }
+        });
+      });
+
+      // Logout link
+      document.getElementById('logout-link').addEventListener('click', function (e) {
+        e.preventDefault();
+        state.isLoggedIn = false;
+        state.isAdmin = false;
+        updateAuthLink();
+        updateNavLinks();
+        render('login');
+        showToast('Logged out successfully');
+        // Close the dropdown
+        document.querySelector('.profile-dropdown').classList.remove('active');
+      });
+
+      // Initial render
+      render('login');
+    });
+  </script>
+</body>
+
+</html>
