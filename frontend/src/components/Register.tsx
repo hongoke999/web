@@ -1,0 +1,103 @@
+import React, { useState } from 'react';
+import { useAuth } from '../contexts/AuthContext';
+import Button from './common/Button';
+
+interface RegisterProps {
+  onSwitchToLogin: () => void;
+}
+
+const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const { register } = useAuth();
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    if (password !== confirmPassword) {
+      setError('Passwords do not match');
+      return;
+    }
+
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters long');
+      return;
+    }
+
+    setIsLoading(true);
+
+    try {
+      await register(email, password);
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Registration failed');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div className="signup-card">
+      <div className="card-header">
+        <h3>Sign Up</h3>
+      </div>
+      <form onSubmit={handleSubmit}>
+        <div className="form-group">
+          <label htmlFor="signup-email">Email</label>
+          <input
+            type="email"
+            id="signup-email"
+            placeholder="Email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            disabled={isLoading}
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="signup-password">Password</label>
+          <input
+            type="password"
+            id="signup-password"
+            placeholder="Password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            disabled={isLoading}
+          />
+        </div>
+        <div className="form-group">
+          <label htmlFor="signup-confirm">Confirm Password</label>
+          <input
+            type="password"
+            id="signup-confirm"
+            placeholder="Confirm Password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            required
+            disabled={isLoading}
+          />
+        </div>
+        {error && (
+          <div style={{ color: 'var(--primary-coral)', marginBottom: '1rem', textAlign: 'center' }}>
+            {error}
+          </div>
+        )}
+        <Button type="submit" variant="primary" disabled={isLoading} className="w-100">
+          {isLoading ? 'Creating Account...' : 'Register'}
+        </Button>
+      </form>
+      <p className="login-text">
+        Already have an account?{' '}
+        <a href="#" onClick={onSwitchToLogin} className="nav-link">
+          Login
+        </a>
+      </p>
+    </div>
+  );
+};
+
+export default Register;

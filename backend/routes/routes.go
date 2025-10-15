@@ -12,6 +12,9 @@ import (
 func SetupRoutes(r *gin.Engine, db *gorm.DB) {
     cfg := config.Load()
     
+    // Add CORS middleware
+    r.Use(middleware.CORSMiddleware())
+    
     // Public routes
     auth := r.Group("/auth")
     {
