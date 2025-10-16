@@ -15,6 +15,9 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
     // Add CORS middleware
     r.Use(middleware.CORSMiddleware())
     
+    // Serve static files (avatars)
+    r.Static("/uploads", "./uploads")
+    
     // Public routes
     auth := r.Group("/auth")
     {
@@ -38,7 +41,22 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
     protected.Use(middleware.AuthMiddleware())
     {
         protected.GET("/protected", handlers.ProtectedRoute)
-        // Add other protected routes here
+        
+        // Profile routes
+        profile := protected.Group("/me")
+        {
+            profile.GET("/profile", handlers.GetCurrentUserProfile)
+            profile.PUT("/profile", handlers.CreateOrUpdateProfile)
+            profile.POST("/avatar", handlers.UploadAvatar)
+        }
+        
+        // User routes
+        users := protected.Group("/users")
+        {
+            users.GET("/:id", handlers.GetUserPublicProfile) // Basic info
+            users.GET("/:id/profile", handlers.GetUserPublicProfile) // Full public profile
+            users.GET("/:id/bio", handlers.GetUserBio) // Biographical data for matching
+        }
     }
 
     // Health check

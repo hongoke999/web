@@ -34,8 +34,12 @@ func Register(c *gin.Context) {
 
     // Check if user already exists
     var existingUser models.User
-    if err := database.DB.Where("email = ?", req.Email).First(&existingUser).Error; err == nil {
+    switch err := database.DB.Where("email = ?", req.Email).First(&existingUser).Error; {
+    case err == nil:
         c.JSON(http.StatusBadRequest, gin.H{"error": "User already exists"})
+        return
+    case err != gorm.ErrRecordNotFound:
+        c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
         return
     }
 
@@ -81,12 +85,12 @@ func Login(c *gin.Context) {
 
     // Find user
     var user models.User
-    if err := database.DB.Where("email = ?", req.Email).First(&user).Error; err != nil {
-        if err == gorm.ErrRecordNotFound {
-            c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
-        } else {
-            c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
-        }
+    switch err := database.DB.Where("email = ?", req.Email).First(&user).Error; {
+    case err == gorm.ErrRecordNotFound:
+        c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
+        return
+    case err != nil:
+        c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
         return
     }
 
@@ -113,7 +117,6 @@ func Login(c *gin.Context) {
 
 func Logout(c *gin.Context) {
     // For JWT, logout is handled on the client side by removing the token
-    // In a production app, you might want to maintain a blacklist of tokens
     c.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
 }
 
