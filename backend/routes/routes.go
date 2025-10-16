@@ -33,6 +33,7 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
             dev.POST("/reset-db", handlers.ResetDatabase)
             dev.POST("/backup-db", handlers.BackupDatabase)
             dev.GET("/db-info", handlers.GetDatabaseInfo)
+            dev.POST("/seed-data", handlers.SeedTestData)
         }
     }
 
@@ -57,6 +58,21 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
             users.GET("/:id/profile", handlers.GetUserPublicProfile) // Full public profile
             users.GET("/:id/bio", handlers.GetUserBio) // Biographical data for matching
         }
+
+        // Recommendation routes
+        recommendations := protected.Group("/recommendations")
+            {
+                recommendations.GET("", handlers.GetRecommendations)
+                recommendations.POST("/:id/dismiss", handlers.DismissRecommendation)
+            }
+        
+        // Connection routes  
+        connections := protected.Group("/connections")
+            {
+                connections.POST("/request", handlers.SendConnectionRequest)
+                connections.POST("/:id/accept", handlers.AcceptConnection)
+                connections.POST("/:id/decline", handlers.DeclineConnection)
+            }
     }
 
     // Health check
