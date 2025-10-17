@@ -1,15 +1,7 @@
-# Dependencies
-node_modules/
-
-# SQLite database files
+# Database files
+data/matchme.db
 *.db
-*.sqlite
-*.sqlite3
+*.db-journal
 
-# Specific matchme database
-matchme.db
-
-# SQLite write-ahead logging files
-*-shm
-*-wal  
-*-journal
+# Temporary files
+server.log

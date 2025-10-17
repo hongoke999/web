@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"matchme/backend/config"
 	"matchme/backend/handlers"
 	"matchme/backend/middleware"
 
@@ -9,79 +8,79 @@ import (
 	"gorm.io/gorm"
 )
 
-func SetupRoutes(r *gin.Engine, db *gorm.DB) {
-	cfg := config.Load()
+func SetupRoutes(router *gin.Engine, db *gorm.DB) {
+	// Middleware
+	router.Use(middleware.CORSMiddleware())
 
-	// Add CORS middleware
-	r.Use(middleware.CORSMiddleware())
-
-	// Serve static files (avatars)
-	r.Static("/uploads", "./uploads")
+	// Handlers
+	authHandler := handlers.NewAuthHandler(db)
+	profileHandler := handlers.NewProfileHandler(db)
+	recHandler := handlers.NewRecommendationHandler(db)
+	connHandler := handlers.NewConnectionHandler(db)
+	uploadHandler := handlers.NewUploadHandler(db)
+	devHandler := handlers.NewDevHandler(db)
 
 	// Public routes
-	auth := r.Group("/auth")
+	public := router.Group("/auth")
 	{
-		auth.POST("/register", handlers.Register)
-		auth.POST("/login", handlers.Login)
-		auth.POST("/logout", handlers.Logout)
-	}
-
-	// Development-only routes
-	if cfg.Environment == "development" {
-		dev := r.Group("/dev")
-		{
-			dev.POST("/reset-db", handlers.ResetDatabase)
-			dev.POST("/backup-db", handlers.BackupDatabase)
-			dev.GET("/db-info", handlers.GetDatabaseInfo)
-			dev.POST("/seed-data", handlers.SeedTestData)
-			dev.POST("/test-matching", handlers.TestMatchingAlgorithm) // New endpoint
-		}
-	}
-
-	// Protected routes
-	protected := r.Group("/api")
-	protected.Use(middleware.AuthMiddleware())
-	{
-		protected.GET("/protected", handlers.ProtectedRoute)
-
-		// Profile routes
-		profile := protected.Group("/me")
-		{
-			profile.GET("/profile", handlers.GetCurrentUserProfile)
-			profile.PUT("/profile", handlers.CreateOrUpdateProfile)
-			profile.POST("/avatar", handlers.UploadAvatar)
-		}
-
-		// User routes
-		users := protected.Group("/users")
-		{
-			users.GET("/:id", handlers.GetUserPublicProfile)       // Basic info
-			users.GET("/:id/profile", handlers.GetUserPublicProfile) // Full public profile
-			users.GET("/:id/bio", handlers.GetUserBio)             // Biographical data for matching
-		}
-
-		// Recommendation routes
-		recommendations := protected.Group("/recommendations")
-		{
-			recommendations.GET("", handlers.GetRecommendations)
-			recommendations.POST("/:id/dismiss", handlers.DismissRecommendation)
-		}
-
-		// Connection routes
-		connections := protected.Group("/connections")
-		{
-			connections.POST("/request", handlers.SendConnectionRequest)
-			connections.POST("/:id/accept", handlers.AcceptConnection)
-			connections.POST("/:id/decline", handlers.DeclineConnection)
-		}
+		public.POST("/register", authHandler.Register)
+		public.POST("/login", authHandler.Login)
+		public.POST("/logout", middleware.AuthMiddleware(), authHandler.Logout)
 	}
 
 	// Health check
-	r.GET("/health", func(c *gin.Context) {
+	router.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{
 			"status":      "ok",
-			"environment": cfg.Environment,
+			"environment": "development",
 			"database":    "connected",
 		})
 	})
+
+	// Development routes
+	dev := router.Group("/dev")
+	{
+		dev.GET("/db-info", devHandler.GetDatabaseInfo)
+		dev.POST("/reset-db", devHandler.ResetDatabase)
+		dev.POST("/seed-data", devHandler.SeedTestData)
+		dev.POST("/test-matching", devHandler.TestMatchingAlgorithm)
+	}
+
+	// Protected API routes
+	api := router.Group("/api")
+	api.Use(middleware.AuthMiddleware())
+	{
+		// Test protected route
+		api.GET("/protected", authHandler.ProtectedRoute)
+
+		// Profile management
+		api.GET("/me/profile", profileHandler.GetCurrentUserProfile)
+		api.PUT("/me/profile", profileHandler.CreateOrUpdateProfile)
+		api.POST("/me/avatar", uploadHandler.UploadAvatar)
+
+		// Shortcut endpoints
+		api.GET("/me", profileHandler.GetCurrentUserBasicInfo)
+		api.GET("/me/bio", profileHandler.GetCurrentUserBio)
+
+		// User data endpoints
+		api.GET("/users/:id", profileHandler.GetUserBasicInfo)
+		api.GET("/users/:id/profile", profileHandler.GetUserPublicProfile)
+		api.GET("/users/:id/bio", profileHandler.GetUserBio)
+
+		// Recommendations
+		api.GET("/recommendations", recHandler.GetRecommendations)
+		api.POST("/recommendations/:id/dismiss", recHandler.DismissRecommendation)
+
+		// Connections
+		api.GET("/connections", connHandler.GetConnections)
+		api.GET("/connections/pending/incoming", connHandler.GetPendingIncoming)
+		api.GET("/connections/pending/outgoing", connHandler.GetPendingOutgoing)
+		api.POST("/connections/request", connHandler.SendConnectionRequest)
+		api.POST("/connections/:id/accept", connHandler.AcceptConnection)
+		api.POST("/connections/:id/decline", connHandler.DeclineConnection)
+		api.POST("/connections/:id/disconnect", connHandler.Disconnect)
+	}
+
+	// Serve static files for avatars
+	router.Static("/uploads", "./uploads")
 }

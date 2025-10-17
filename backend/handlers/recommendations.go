@@ -2,384 +2,196 @@ package handlers
 
 import (
 	"matchme/backend/models"
-	"matchme/backend/utils"
-	"matchme/database"
 	"net/http"
-	"sort"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
-// RecommendationResponse returns full user profiles instead of just IDs
-type RecommendationResponse struct {
-	Users []UserProfileResponse `json:"users"`
+type RecommendationHandler struct {
+	db *gorm.DB
 }
 
-// UserProfileResponse contains public profile data for recommendations
-type UserProfileResponse struct {
-	ID         uint   `json:"id"`
-	FirstName  string `json:"first_name"`
-	LastName   string `json:"last_name"`
-	Bio        string `json:"bio"`
-	Location   string `json:"location"`
-	AvatarURL  string `json:"avatar_url"`
-	Interests  string `json:"interests"`
-	Music      string `json:"music"`
-	Food       string `json:"food"`
-	Activities string `json:"activities"`
+func NewRecommendationHandler(db *gorm.DB) *RecommendationHandler {
+	return &RecommendationHandler{db: db}
 }
 
-type ConnectionRequest struct {
-	TargetUserID uint `json:"target_user_id" binding:"required"`
-}
+// GetRecommendations returns list of recommended user IDs (max 10)
+func (h *RecommendationHandler) GetRecommendations(c *gin.Context) {
+	userID := c.MustGet("userID").(uint)
 
-type DismissalRequest struct {
-	Reason string `json:"reason"` // "not_interested", "poor_match", "inappropriate"
-}
-
-// Enhanced scoring structure
-type scoredProfile struct {
-	Profile models.Profile
-	Score   utils.MatchScore
-}
-
-// GetRecommendations returns recommended user profiles with full data using enhanced algorithm
-func GetRecommendations(c *gin.Context) {
-	userID, exists := c.Get("userID")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
-		return
-	}
-
-	currentUserID := userID.(uint)
-
-	// Check if user has completed profile
+	// Check if user has complete profile
 	var profile models.Profile
-	if err := database.DB.Where("user_id = ?", currentUserID).First(&profile).Error; err != nil {
-		if err == gorm.ErrRecordNotFound {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to see recommendations"})
-			return
-		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+	if err := h.db.Where("user_id = ?", userID).First(&profile).Error; err != nil {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Profile not complete"})
 		return
 	}
 
-	// Get recommendations using enhanced algorithm
-	recommendations, err := getEnhancedRecommendedUsers(currentUserID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get recommendations: " + err.Error()})
+	// Count biographical data points
+	dataPoints := 0
+	if profile.Bio != "" { dataPoints++ }
+	if profile.Location != "" { dataPoints++ }
+	if profile.Interests != "" { dataPoints++ }
+	if profile.Music != "" { dataPoints++ }
+	if profile.Food != "" { dataPoints++ }
+	if profile.Activities != "" { dataPoints++ }
+	if profile.LookingFor != "" { dataPoints++ }
+
+	if dataPoints < 5 {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Profile must have at least 5 biographical data points"})
 		return
 	}
 
-	response := RecommendationResponse{
-		Users: recommendations,
-	}
-
-	c.JSON(http.StatusOK, response)
-}
-
-// getEnhancedRecommendedUsers implements the improved matching algorithm
-func getEnhancedRecommendedUsers(currentUserID uint) ([]UserProfileResponse, error) {
-	var recommendations []UserProfileResponse
-
-	// Get current user's profile
-	var currentProfile models.Profile
-	if err := database.DB.Where("user_id = ?", currentUserID).First(&currentProfile).Error; err != nil {
-		return nil, err
-	}
-
-	// Get all other users' profiles with efficient query
+	// Get all other users with complete profiles
 	var otherProfiles []models.Profile
-	if err := database.DB.Where("user_id != ?", currentUserID).Find(&otherProfiles).Error; err != nil {
-		return nil, err
-	}
-
-	// Score and filter users
-	var scoredUsers []scoredProfile
-
-	for _, profile := range otherProfiles {
-		// Skip if already connected or dismissed
-		if isAlreadyInteracted(currentUserID, profile.UserID) {
-			continue
-		}
-
-		// Calculate enhanced match score
-		matchScore := utils.CalculateEnhancedMatchScore(currentProfile, profile)
-		
-		// Only include users with good enough scores (threshold: 30 points)
-		if matchScore.TotalScore >= 30 {
-			scoredUsers = append(scoredUsers, scoredProfile{
-				Profile: profile,
-				Score:   matchScore,
-			})
-		}
-	}
-
-	// Sort by total score (highest first)
-	sort.Slice(scoredUsers, func(i, j int) bool {
-		return scoredUsers[i].Score.TotalScore > scoredUsers[j].Score.TotalScore
-	})
-
-	// Take top 10 recommendations
-	maxResults := 10
-	if len(scoredUsers) < maxResults {
-		maxResults = len(scoredUsers)
-	}
-
-	for i := 0; i < maxResults; i++ {
-		userProfile := UserProfileResponse{
-			ID:         scoredUsers[i].Profile.UserID,
-			FirstName:  scoredUsers[i].Profile.FirstName,
-			LastName:   scoredUsers[i].Profile.LastName,
-			Bio:        scoredUsers[i].Profile.Bio,
-			Location:   scoredUsers[i].Profile.Location,
-			AvatarURL:  scoredUsers[i].Profile.AvatarURL,
-			Interests:  scoredUsers[i].Profile.Interests,
-			Music:      scoredUsers[i].Profile.Music,
-			Food:       scoredUsers[i].Profile.Food,
-			Activities: scoredUsers[i].Profile.Activities,
-		}
-		recommendations = append(recommendations, userProfile)
-	}
-
-	return recommendations, nil
-}
-/*
-// getRecommendedUsers returns full user profiles instead of just IDs (legacy function)
-func getRecommendedUsers(currentUserID uint) ([]UserProfileResponse, error) {
-	// This now uses the enhanced algorithm
-	return getEnhancedRecommendedUsers(currentUserID)
-}
-
-// calculateMatchScore calculates compatibility score between two profiles (legacy function)
-func calculateMatchScore(profile1, profile2 models.Profile) int {
-	matchScore := utils.CalculateEnhancedMatchScore(profile1, profile2)
-	return matchScore.TotalScore
-}
-
-// hasCommonInterests checks if two interest strings have common elements (legacy function)
-func hasCommonInterests(interests1, interests2 string) bool {
-	// Use the enhanced calculation
-	matchScore := utils.CalculateEnhancedMatchScore(
-		models.Profile{Interests: interests1},
-		models.Profile{Interests: interests2},
-	)
-	return matchScore.InterestScore > 0
-}
-*/
-
-// isAlreadyInteracted checks if users have any existing connection
-func isAlreadyInteracted(userID1, userID2 uint) bool {
-	var count int64
-	database.DB.Model(&models.Connection{}).
-		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
-			userID1, userID2, userID2, userID1).
-		Count(&count)
-	return count > 0
-}
-
-/*
-// Get interaction type
-func getInteractionType(userID1, userID2 uint) string {
-	var connection models.Connection
-	err := database.DB.
-		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
-			userID1, userID2, userID2, userID1).
-		First(&connection).Error
-	
-	if err != nil {
-		return "none"
-	}
-	return connection.Status
-}
-*/
-
-// SendConnectionRequest sends a connection request to another user
-func SendConnectionRequest(c *gin.Context) {
-	userID, exists := c.Get("userID")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+	if err := h.db.Where("user_id != ?", userID).Find(&otherProfiles).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get recommendations"})
 		return
 	}
 
-	currentUserID := userID.(uint)
+	// Calculate match scores and get top 10
+	recommendations := h.calculateRecommendations(profile, otherProfiles, userID)
 
-	var req ConnectionRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	// Prevent self-connection
-	if currentUserID == req.TargetUserID {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Cannot connect with yourself"})
-		return
-	}
-
-	// Check if target user exists
-	var targetUser models.User
-	if err := database.DB.First(&targetUser, req.TargetUserID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Target user not found"})
-		return
-	}
-
-	// Check if connection already exists
-	var existingConnection models.Connection
-	err := database.DB.Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
-		currentUserID, req.TargetUserID, req.TargetUserID, currentUserID).
-		First(&existingConnection).Error
-
-	if err == nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "Connection already exists"})
-		return
-	}
-
-	// Create connection request
-	connection := models.Connection{
-		UserID:       currentUserID,
-		TargetUserID: req.TargetUserID,
-		Status:       "pending",
-	}
-
-	if err := database.DB.Create(&connection).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create connection request"})
-		return
-	}
-
-	c.JSON(http.StatusCreated, gin.H{
-		"message":    "Connection request sent",
-		"connection": connection,
-	})
-}
-
-// AcceptConnection accepts an incoming connection request
-func AcceptConnection(c *gin.Context) {
-	userID, exists := c.Get("userID")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
-		return
-	}
-
-	currentUserID := userID.(uint)
-	connectionIDStr := c.Param("id")
-	connectionID, err := strconv.ParseUint(connectionIDStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid connection ID"})
-		return
-	}
-
-	var connection models.Connection
-	if err := database.DB.First(&connection, connectionID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Connection not found"})
-		return
-	}
-
-	// Verify this is an incoming request to the current user
-	if connection.TargetUserID != currentUserID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Not authorized to accept this connection"})
-		return
-	}
-
-	if connection.Status != "pending" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Connection is not pending"})
-		return
-	}
-
-	// Update connection status
-	if err := database.DB.Model(&connection).Update("status", "accepted").Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to accept connection"})
-		return
+	// Return only user IDs as specified in API pattern
+	userIDs := make([]uint, len(recommendations))
+	for i, rec := range recommendations {
+		userIDs[i] = rec.UserID
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":    "Connection accepted",
-		"connection": connection,
+		"message": "Operation successful",
+		"data": gin.H{
+			"user_ids": userIDs,
+		},
 	})
 }
 
-// DeclineConnection declines an incoming connection request
-func DeclineConnection(c *gin.Context) {
-	userID, exists := c.Get("userID")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
-		return
-	}
-
-	currentUserID := userID.(uint)
-	connectionIDStr := c.Param("id")
-	connectionID, err := strconv.ParseUint(connectionIDStr, 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid connection ID"})
-		return
-	}
-
-	var connection models.Connection
-	if err := database.DB.First(&connection, connectionID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Connection not found"})
-		return
-	}
-
-	// Verify this is an incoming request to the current user
-	if connection.TargetUserID != currentUserID {
-		c.JSON(http.StatusForbidden, gin.H{"error": "Not authorized to decline this connection"})
-		return
-	}
-
-	if connection.Status != "pending" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Connection is not pending"})
-		return
-	}
-
-	// Update connection status
-	if err := database.DB.Model(&connection).Update("status", "declined").Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to decline connection"})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"message":    "Connection declined",
-		"connection": connection,
-	})
-}
-
-// DismissRecommendation dismisses a recommendation
-func DismissRecommendation(c *gin.Context) {
-	userID, exists := c.Get("userID")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
-		return
-	}
-
-	currentUserID := userID.(uint)
-	targetUserIDStr := c.Param("id")
-	targetUserID, err := strconv.ParseUint(targetUserIDStr, 10, 32)
+// DismissRecommendation dismisses a recommendation so it doesn't appear again
+func (h *RecommendationHandler) DismissRecommendation(c *gin.Context) {
+	userID := c.MustGet("userID").(uint)
+	targetUserID, err := strconv.ParseUint(c.Param("id"), 10, 32)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
 		return
 	}
 
-	var req DismissalRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		// If no reason provided, use default
-		req.Reason = "not_interested"
-	}
-
 	// Create a dismissed connection to track this dismissal
 	dismissedConnection := models.Connection{
-		UserID:       currentUserID,
+		UserID:       userID,
 		TargetUserID: uint(targetUserID),
 		Status:       "dismissed",
+		CreatedAt:    time.Now(),
+		UpdatedAt:    time.Now(),
 	}
 
-	if err := database.DB.Create(&dismissedConnection).Error; err != nil {
+	if err := h.db.Create(&dismissedConnection).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to dismiss recommendation"})
 		return
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message": "Recommendation dismissed",
-		"reason":  req.Reason,
+		"message": "Operation successful",
+		"data": gin.H{
+			"message": "Recommendation dismissed",
+			"reason":  "not_interested",
+		},
 	})
+}
+
+// calculateRecommendations calculates match scores and returns top recommendations
+func (h *RecommendationHandler) calculateRecommendations(currentProfile models.Profile, otherProfiles []models.Profile, currentUserID uint) []models.Profile {
+	type ScoredProfile struct {
+		Profile models.Profile
+		Score   int
+	}
+
+	var scoredProfiles []ScoredProfile
+
+	for _, profile := range otherProfiles {
+		// Skip if already connected or dismissed
+		var existingConn models.Connection
+		err := h.db.Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
+			currentUserID, profile.UserID, profile.UserID, currentUserID).
+			First(&existingConn).Error
+
+		if err == nil {
+			continue // Skip already connected/dismissed users
+		}
+
+		// Calculate match score
+		score := h.calculateMatchScore(currentProfile, profile)
+		
+		// Only include if location matches (basic location filtering)
+		if currentProfile.Location == profile.Location {
+			scoredProfiles = append(scoredProfiles, ScoredProfile{
+				Profile: profile,
+				Score:   score,
+			})
+		}
+	}
+
+	// Sort by score (highest first) and take max 10
+	// Simple bubble sort for demonstration
+	for i := 0; i < len(scoredProfiles)-1; i++ {
+		for j := i + 1; j < len(scoredProfiles); j++ {
+			if scoredProfiles[i].Score < scoredProfiles[j].Score {
+				scoredProfiles[i], scoredProfiles[j] = scoredProfiles[j], scoredProfiles[i]
+			}
+		}
+	}
+
+	// Return top 10 or all if less than 10
+	maxResults := 10
+	if len(scoredProfiles) < maxResults {
+		maxResults = len(scoredProfiles)
+	}
+
+	result := make([]models.Profile, maxResults)
+	for i := 0; i < maxResults; i++ {
+		result[i] = scoredProfiles[i].Profile
+	}
+
+	return result
+}
+
+// calculateMatchScore calculates a simple match score based on profile compatibility
+func (h *RecommendationHandler) calculateMatchScore(profile1, profile2 models.Profile) int {
+	score := 0
+
+	// Location match (highest weight)
+	if profile1.Location == profile2.Location {
+		score += 30
+	}
+
+	// Basic interest matching (simplified)
+	if profile1.Interests != "" && profile2.Interests != "" {
+		// In a real implementation, you'd parse the JSON and compare arrays
+		if len(profile1.Interests) > 0 && len(profile2.Interests) > 0 {
+			score += 20
+		}
+	}
+
+	// Music preference matching
+	if profile1.Music != "" && profile2.Music != "" {
+		score += 15
+	}
+
+	// Food preference matching  
+	if profile1.Food != "" && profile2.Food != "" {
+		score += 15
+	}
+
+	// Activities matching
+	if profile1.Activities != "" && profile2.Activities != "" {
+		score += 10
+	}
+
+	// Looking for compatibility
+	if profile1.LookingFor != "" && profile2.LookingFor != "" {
+		score += 10
+	}
+
+	return score
 }

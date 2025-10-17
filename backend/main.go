@@ -3,37 +3,99 @@ package main
 import (
 	"log"
 	"matchme/backend/config"
-	"matchme/database"
-
-	// "matchme/backend/handlers"
-	// "matchme/backend/middleware"
 	"matchme/backend/routes"
+	"matchme/database"
+	"os"
 
 	"github.com/gin-gonic/gin"
+	"github.com/joho/godotenv"
+	"gorm.io/gorm"
 )
 
 func main() {
-    // Load configuration
-    cfg := config.Load()
+	// Load environment variables based on environment
+	loadEnvironment()
 
-    // Initialize database
-    db, err := database.InitDB(cfg.DatabaseURL)
-    if err != nil {
-        log.Fatal("Failed to connect to database:", err)
-    }
+	// Load configuration
+	cfg := config.LoadConfig()
 
-    // Run migrations
-    database.RunMigrations(db)
+	// Initialize database based on configuration
+	var dbErr error
+	var db *gorm.DB
 
-    // Initialize Gin router
-    r := gin.Default()
+	if cfg.UseSQLite {
+		db, dbErr = database.InitSQLite()
+	} else {
+		db, dbErr = database.InitPostgreSQL(cfg.DatabaseURL)
+	}
 
-    // Setup routes
-    routes.SetupRoutes(r, db)
+	if dbErr != nil {
+		log.Fatal("Failed to connect to database:", dbErr)
+	}
 
-    // Start server
-    log.Printf("Server starting on port %s", cfg.Port)
-    if err := r.Run(":" + cfg.Port); err != nil {
-        log.Fatal("Failed to start server:", err)
-    }
+	// Run migrations
+	migrationErr := database.RunMigrations(db)
+	if migrationErr != nil {
+		log.Fatal("Failed to run migrations:", migrationErr)
+	}
+
+	// Setup Gin router with mode based on environment
+	if cfg.Environment == "production" {
+		gin.SetMode(gin.ReleaseMode)
+	} else {
+		gin.SetMode(gin.DebugMode)
+	}
+
+	router := gin.Default()
+
+	// Setup routes
+	routes.SetupRoutes(router, db)
+
+	// Log startup information
+	log.Printf("🎯 Environment: %s", cfg.Environment)
+	if database.IsSQLite() {
+			log.Println("💾 Database: SQLite")
+			log.Printf("   Path: %s", database.GetSQLitePath())
+	} else if database.IsPostgreSQL() {
+			log.Println("🐘 Database: PostgreSQL")
+	} else {
+			log.Println("❓ Database: Unknown")
+	}
+	log.Printf("🌐 Server starting on port %s", cfg.Port)
+	log.Printf("🔐 JWT Secret: %s", maskSecret(cfg.JWTSecret))
+
+	// Start server
+	log.Fatal(router.Run(":" + cfg.Port))
+}
+
+// loadEnvironment loads the appropriate .env file
+func loadEnvironment() {
+	env := os.Getenv("ENVIRONMENT")
+	if env == "" {
+		env = "development"
+	}
+
+	// Try to load environment-specific file
+	filename := ".env." + env
+	if _, err := os.Stat(filename); err == nil {
+		if err := godotenv.Load(filename); err != nil {
+			log.Printf("Warning: Failed to load %s: %v", filename, err)
+		} else {
+			log.Printf("Loaded environment from %s", filename)
+			return
+		}
+	}
+
+	// Fallback to default .env file
+	if err := godotenv.Load(); err != nil {
+		log.Printf("Warning: No .env file found, using default values")
+	}
+}
+
+// maskSecret masks the JWT secret for logging
+func maskSecret(secret string) string {
+	if len(secret) <= 8 {
+		return "***"
+	}
+	return secret[:4] + "***" + secret[len(secret)-4:]
 }

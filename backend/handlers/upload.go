@@ -3,28 +3,27 @@ package handlers
 import (
 	"fmt"
 	"matchme/backend/models"
-	"matchme/database"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
-type UploadResponse struct {
-	URL string `json:"url"`
+type UploadHandler struct {
+	db *gorm.DB
 }
 
-func UploadAvatar(c *gin.Context) {
-	userID, exists := c.Get("userID")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
-		return
-	}
+func NewUploadHandler(db *gorm.DB) *UploadHandler {
+	return &UploadHandler{db: db}
+}
 
-	// Single file
+func (h *UploadHandler) UploadAvatar(c *gin.Context) {
+	userID := c.MustGet("userID").(uint)
+
+	// Get uploaded file
 	file, err := c.FormFile("avatar")
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "No file uploaded"})
@@ -44,14 +43,14 @@ func UploadAvatar(c *gin.Context) {
 		".png":  true,
 		".gif":  true,
 	}
-	ext := strings.ToLower(filepath.Ext(file.Filename))
+	ext := filepath.Ext(file.Filename)
 	if !allowedTypes[ext] {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid file type. Allowed: jpg, jpeg, png, gif"})
 		return
 	}
 
 	// Create uploads directory if it doesn't exist
-	uploadDir := "./uploads/avatars"
+	uploadDir := "uploads/avatars"
 	if err := os.MkdirAll(uploadDir, 0755); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create upload directory"})
 		return
@@ -67,39 +66,35 @@ func UploadAvatar(c *gin.Context) {
 		return
 	}
 
-	// Generate URL (in production, this would be your CDN URL)
-	avatarURL := fmt.Sprintf("/uploads/avatars/%s", filename)
-
-	// Update user's profile with avatar URL
+	// Update user profile with avatar URL
+	avatarURL := "/uploads/avatars/" + filename
+	
+	// Check if profile exists, create if not
 	var profile models.Profile
-	if err := database.DB.Where("user_id = ?", userID).First(&profile).Error; err == nil {
-		// Remove old avatar file if exists
-		if profile.AvatarURL != "" && strings.HasPrefix(profile.AvatarURL, "/uploads/avatars/") {
-			oldPath := "." + profile.AvatarURL
-			os.Remove(oldPath)
+	if err := h.db.Where("user_id = ?", userID).First(&profile).Error; err != nil {
+		// Profile doesn't exist, create basic one
+		profile = models.Profile{
+			UserID:    userID,
+			AvatarURL: avatarURL,
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
 		}
-
-		// Update profile with new avatar URL
-		database.DB.Model(&profile).Update("avatar_url", avatarURL)
+		if err := h.db.Create(&profile).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create profile"})
+			return
+		}
+	} else {
+		// Update existing profile
+		if err := h.db.Model(&profile).Update("avatar_url", avatarURL).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update profile"})
+			return
+		}
 	}
 
-	response := UploadResponse{
-		URL: avatarURL,
-	}
-
-	c.JSON(http.StatusOK, response)
-}
-
-// ServeAvatar serves uploaded avatar files
-func ServeAvatar(c *gin.Context) {
-	filename := c.Param("filename")
-	filePath := filepath.Join("./uploads/avatars", filename)
-
-	// Security check to prevent directory traversal
-	if strings.Contains(filename, "..") || strings.Contains(filename, "/") {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid filename"})
-		return
-	}
-
-	c.File(filePath)
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Operation successful",
+		"data": gin.H{
+			"url": avatarURL,
+		},
+	})
 }
