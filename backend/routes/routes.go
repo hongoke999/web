@@ -10,77 +10,78 @@ import (
 )
 
 func SetupRoutes(r *gin.Engine, db *gorm.DB) {
-    cfg := config.Load()
-    
-    // Add CORS middleware
-    r.Use(middleware.CORSMiddleware())
-    
-    // Serve static files (avatars)
-    r.Static("/uploads", "./uploads")
-    
-    // Public routes
-    auth := r.Group("/auth")
-    {
-        auth.POST("/register", handlers.Register)
-        auth.POST("/login", handlers.Login)
-        auth.POST("/logout", handlers.Logout)
-    }
+	cfg := config.Load()
 
-    // Development-only routes
-    if cfg.Environment == "development" {
-        dev := r.Group("/dev")
-        {
-            dev.POST("/reset-db", handlers.ResetDatabase)
-            dev.POST("/backup-db", handlers.BackupDatabase)
-            dev.GET("/db-info", handlers.GetDatabaseInfo)
-            dev.POST("/seed-data", handlers.SeedTestData)
-        }
-    }
+	// Add CORS middleware
+	r.Use(middleware.CORSMiddleware())
 
-    // Protected routes
-    protected := r.Group("/api")
-    protected.Use(middleware.AuthMiddleware())
-    {
-        protected.GET("/protected", handlers.ProtectedRoute)
-        
-        // Profile routes
-        profile := protected.Group("/me")
-        {
-            profile.GET("/profile", handlers.GetCurrentUserProfile)
-            profile.PUT("/profile", handlers.CreateOrUpdateProfile)
-            profile.POST("/avatar", handlers.UploadAvatar)
-        }
-        
-        // User routes
-        users := protected.Group("/users")
-        {
-            users.GET("/:id", handlers.GetUserPublicProfile) // Basic info
-            users.GET("/:id/profile", handlers.GetUserPublicProfile) // Full public profile
-            users.GET("/:id/bio", handlers.GetUserBio) // Biographical data for matching
-        }
+	// Serve static files (avatars)
+	r.Static("/uploads", "./uploads")
 
-        // Recommendation routes
-        recommendations := protected.Group("/recommendations")
-            {
-                recommendations.GET("", handlers.GetRecommendations)
-                recommendations.POST("/:id/dismiss", handlers.DismissRecommendation)
-            }
-        
-        // Connection routes  
-        connections := protected.Group("/connections")
-            {
-                connections.POST("/request", handlers.SendConnectionRequest)
-                connections.POST("/:id/accept", handlers.AcceptConnection)
-                connections.POST("/:id/decline", handlers.DeclineConnection)
-            }
-    }
+	// Public routes
+	auth := r.Group("/auth")
+	{
+		auth.POST("/register", handlers.Register)
+		auth.POST("/login", handlers.Login)
+		auth.POST("/logout", handlers.Logout)
+	}
 
-    // Health check
-    r.GET("/health", func(c *gin.Context) {
-        c.JSON(200, gin.H{
-            "status":      "ok",
-            "environment": cfg.Environment,
-            "database":    "connected",
-        })
-    })
+	// Development-only routes
+	if cfg.Environment == "development" {
+		dev := r.Group("/dev")
+		{
+			dev.POST("/reset-db", handlers.ResetDatabase)
+			dev.POST("/backup-db", handlers.BackupDatabase)
+			dev.GET("/db-info", handlers.GetDatabaseInfo)
+			dev.POST("/seed-data", handlers.SeedTestData)
+			dev.POST("/test-matching", handlers.TestMatchingAlgorithm) // New endpoint
+		}
+	}
+
+	// Protected routes
+	protected := r.Group("/api")
+	protected.Use(middleware.AuthMiddleware())
+	{
+		protected.GET("/protected", handlers.ProtectedRoute)
+
+		// Profile routes
+		profile := protected.Group("/me")
+		{
+			profile.GET("/profile", handlers.GetCurrentUserProfile)
+			profile.PUT("/profile", handlers.CreateOrUpdateProfile)
+			profile.POST("/avatar", handlers.UploadAvatar)
+		}
+
+		// User routes
+		users := protected.Group("/users")
+		{
+			users.GET("/:id", handlers.GetUserPublicProfile)       // Basic info
+			users.GET("/:id/profile", handlers.GetUserPublicProfile) // Full public profile
+			users.GET("/:id/bio", handlers.GetUserBio)             // Biographical data for matching
+		}
+
+		// Recommendation routes
+		recommendations := protected.Group("/recommendations")
+		{
+			recommendations.GET("", handlers.GetRecommendations)
+			recommendations.POST("/:id/dismiss", handlers.DismissRecommendation)
+		}
+
+		// Connection routes
+		connections := protected.Group("/connections")
+		{
+			connections.POST("/request", handlers.SendConnectionRequest)
+			connections.POST("/:id/accept", handlers.AcceptConnection)
+			connections.POST("/:id/decline", handlers.DeclineConnection)
+		}
+	}
+
+	// Health check
+	r.GET("/health", func(c *gin.Context) {
+		c.JSON(200, gin.H{
+			"status":      "ok",
+			"environment": cfg.Environment,
+			"database":    "connected",
+		})
+	})
 }

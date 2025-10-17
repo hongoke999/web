@@ -2,8 +2,10 @@ package handlers
 
 import (
 	"matchme/backend/models"
+	"matchme/backend/utils"
 	"matchme/database"
 	"net/http"
+	"sort"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -17,15 +19,15 @@ type RecommendationResponse struct {
 
 // UserProfileResponse contains public profile data for recommendations
 type UserProfileResponse struct {
-	ID        uint   `json:"id"`
-	FirstName string `json:"first_name"`
-	LastName  string `json:"last_name"`
-	Bio       string `json:"bio"`
-	Location  string `json:"location"`
-	AvatarURL string `json:"avatar_url"`
-	Interests string `json:"interests"`
-	Music     string `json:"music"`
-	Food      string `json:"food"`
+	ID         uint   `json:"id"`
+	FirstName  string `json:"first_name"`
+	LastName   string `json:"last_name"`
+	Bio        string `json:"bio"`
+	Location   string `json:"location"`
+	AvatarURL  string `json:"avatar_url"`
+	Interests  string `json:"interests"`
+	Music      string `json:"music"`
+	Food       string `json:"food"`
 	Activities string `json:"activities"`
 }
 
@@ -33,7 +35,17 @@ type ConnectionRequest struct {
 	TargetUserID uint `json:"target_user_id" binding:"required"`
 }
 
-// GetRecommendations returns recommended user profiles with full data
+type DismissalRequest struct {
+	Reason string `json:"reason"` // "not_interested", "poor_match", "inappropriate"
+}
+
+// Enhanced scoring structure
+type scoredProfile struct {
+	Profile models.Profile
+	Score   utils.MatchScore
+}
+
+// GetRecommendations returns recommended user profiles with full data using enhanced algorithm
 func GetRecommendations(c *gin.Context) {
 	userID, exists := c.Get("userID")
 	if !exists {
@@ -54,10 +66,10 @@ func GetRecommendations(c *gin.Context) {
 		return
 	}
 
-	// Get recommendations using our algorithm
-	recommendations, err := getRecommendedUsers(currentUserID)
+	// Get recommendations using enhanced algorithm
+	recommendations, err := getEnhancedRecommendedUsers(currentUserID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get recommendations"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get recommendations: " + err.Error()})
 		return
 	}
 
@@ -68,8 +80,8 @@ func GetRecommendations(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
-// getRecommendedUsers returns full user profiles instead of just IDs
-func getRecommendedUsers(currentUserID uint) ([]UserProfileResponse, error) {
+// getEnhancedRecommendedUsers implements the improved matching algorithm
+func getEnhancedRecommendedUsers(currentUserID uint) ([]UserProfileResponse, error) {
 	var recommendations []UserProfileResponse
 
 	// Get current user's profile
@@ -78,18 +90,14 @@ func getRecommendedUsers(currentUserID uint) ([]UserProfileResponse, error) {
 		return nil, err
 	}
 
-	// Get all other users' profiles
+	// Get all other users' profiles with efficient query
 	var otherProfiles []models.Profile
 	if err := database.DB.Where("user_id != ?", currentUserID).Find(&otherProfiles).Error; err != nil {
 		return nil, err
 	}
 
 	// Score and filter users
-	type scoredUser struct {
-		Profile models.Profile
-		Score   int
-	}
-	var scoredUsers []scoredUser
+	var scoredUsers []scoredProfile
 
 	for _, profile := range otherProfiles {
 		// Skip if already connected or dismissed
@@ -97,28 +105,24 @@ func getRecommendedUsers(currentUserID uint) ([]UserProfileResponse, error) {
 			continue
 		}
 
-		// Calculate match score
-		score := calculateMatchScore(currentProfile, profile)
+		// Calculate enhanced match score
+		matchScore := utils.CalculateEnhancedMatchScore(currentProfile, profile)
 		
-		// Only include users with positive scores (good matches)
-		if score > 0 {
-			scoredUsers = append(scoredUsers, scoredUser{
+		// Only include users with good enough scores (threshold: 30 points)
+		if matchScore.TotalScore >= 30 {
+			scoredUsers = append(scoredUsers, scoredProfile{
 				Profile: profile,
-				Score:   score,
+				Score:   matchScore,
 			})
 		}
 	}
 
-	// Sort by score (highest first)
-	for i := 0; i < len(scoredUsers)-1; i++ {
-		for j := i + 1; j < len(scoredUsers); j++ {
-			if scoredUsers[i].Score < scoredUsers[j].Score {
-				scoredUsers[i], scoredUsers[j] = scoredUsers[j], scoredUsers[i]
-			}
-		}
-	}
+	// Sort by total score (highest first)
+	sort.Slice(scoredUsers, func(i, j int) bool {
+		return scoredUsers[i].Score.TotalScore > scoredUsers[j].Score.TotalScore
+	})
 
-	// Take top 10 and convert to response format
+	// Take top 10 recommendations
 	maxResults := 10
 	if len(scoredUsers) < maxResults {
 		maxResults = len(scoredUsers)
@@ -126,15 +130,15 @@ func getRecommendedUsers(currentUserID uint) ([]UserProfileResponse, error) {
 
 	for i := 0; i < maxResults; i++ {
 		userProfile := UserProfileResponse{
-			ID:        scoredUsers[i].Profile.UserID,
-			FirstName: scoredUsers[i].Profile.FirstName,
-			LastName:  scoredUsers[i].Profile.LastName,
-			Bio:       scoredUsers[i].Profile.Bio,
-			Location:  scoredUsers[i].Profile.Location,
-			AvatarURL: scoredUsers[i].Profile.AvatarURL,
-			Interests: scoredUsers[i].Profile.Interests,
-			Music:     scoredUsers[i].Profile.Music,
-			Food:      scoredUsers[i].Profile.Food,
+			ID:         scoredUsers[i].Profile.UserID,
+			FirstName:  scoredUsers[i].Profile.FirstName,
+			LastName:   scoredUsers[i].Profile.LastName,
+			Bio:        scoredUsers[i].Profile.Bio,
+			Location:   scoredUsers[i].Profile.Location,
+			AvatarURL:  scoredUsers[i].Profile.AvatarURL,
+			Interests:  scoredUsers[i].Profile.Interests,
+			Music:      scoredUsers[i].Profile.Music,
+			Food:       scoredUsers[i].Profile.Food,
 			Activities: scoredUsers[i].Profile.Activities,
 		}
 		recommendations = append(recommendations, userProfile)
@@ -142,51 +146,29 @@ func getRecommendedUsers(currentUserID uint) ([]UserProfileResponse, error) {
 
 	return recommendations, nil
 }
+/*
+// getRecommendedUsers returns full user profiles instead of just IDs (legacy function)
+func getRecommendedUsers(currentUserID uint) ([]UserProfileResponse, error) {
+	// This now uses the enhanced algorithm
+	return getEnhancedRecommendedUsers(currentUserID)
+}
 
-// calculateMatchScore calculates compatibility score between two profiles
+// calculateMatchScore calculates compatibility score between two profiles (legacy function)
 func calculateMatchScore(profile1, profile2 models.Profile) int {
-	score := 0
-
-	// Location matching (basic - same location)
-	if profile1.Location == profile2.Location {
-		score += 30
-	}
-
-	// Interests matching (basic string contains check)
-	if hasCommonInterests(profile1.Interests, profile2.Interests) {
-		score += 25
-	}
-
-	// Music preference matching
-	if hasCommonInterests(profile1.Music, profile2.Music) {
-		score += 15
-	}
-
-	// Food preference matching
-	if hasCommonInterests(profile1.Food, profile2.Food) {
-		score += 15
-	}
-
-	// Activities matching
-	if hasCommonInterests(profile1.Activities, profile2.Activities) {
-		score += 15
-	}
-
-	return score
+	matchScore := utils.CalculateEnhancedMatchScore(profile1, profile2)
+	return matchScore.TotalScore
 }
 
-// hasCommonInterests checks if two interest strings have common elements
+// hasCommonInterests checks if two interest strings have common elements (legacy function)
 func hasCommonInterests(interests1, interests2 string) bool {
-	// Simple implementation - check if they share any common words
-	// This can be enhanced with proper JSON parsing later
-	if interests1 == "" || interests2 == "" {
-		return false
-	}
-	
-	// For now, do a simple contains check
-	// In a real implementation, you'd parse JSON and compare arrays
-	return len(interests1) > 0 && len(interests2) > 0
+	// Use the enhanced calculation
+	matchScore := utils.CalculateEnhancedMatchScore(
+		models.Profile{Interests: interests1},
+		models.Profile{Interests: interests2},
+	)
+	return matchScore.InterestScore > 0
 }
+*/
 
 // isAlreadyInteracted checks if users have any existing connection
 func isAlreadyInteracted(userID1, userID2 uint) bool {
@@ -197,6 +179,22 @@ func isAlreadyInteracted(userID1, userID2 uint) bool {
 		Count(&count)
 	return count > 0
 }
+
+/*
+// Get interaction type
+func getInteractionType(userID1, userID2 uint) string {
+	var connection models.Connection
+	err := database.DB.
+		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
+			userID1, userID2, userID2, userID1).
+		First(&connection).Error
+	
+	if err != nil {
+		return "none"
+	}
+	return connection.Status
+}
+*/
 
 // SendConnectionRequest sends a connection request to another user
 func SendConnectionRequest(c *gin.Context) {
@@ -296,7 +294,7 @@ func AcceptConnection(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message": "Connection accepted",
+		"message":    "Connection accepted",
 		"connection": connection,
 	})
 }
@@ -341,7 +339,7 @@ func DeclineConnection(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message": "Connection declined",
+		"message":    "Connection declined",
 		"connection": connection,
 	})
 }
@@ -362,6 +360,12 @@ func DismissRecommendation(c *gin.Context) {
 		return
 	}
 
+	var req DismissalRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		// If no reason provided, use default
+		req.Reason = "not_interested"
+	}
+
 	// Create a dismissed connection to track this dismissal
 	dismissedConnection := models.Connection{
 		UserID:       currentUserID,
@@ -374,5 +378,8 @@ func DismissRecommendation(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Recommendation dismissed"})
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Recommendation dismissed",
+		"reason":  req.Reason,
+	})
 }

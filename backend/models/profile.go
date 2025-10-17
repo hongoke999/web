@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -25,10 +26,10 @@ type Profile struct {
 
 // InterestsData struct for JSON unmarshaling
 type InterestsData struct {
-	Hobbies    []string `json:"hobbies"`
+	Hobbies     []string `json:"hobbies"`
 	MusicGenres []string `json:"music_genres"`
-	FoodTypes  []string `json:"food_types"`
-	Activities []string `json:"activities"`
+	FoodTypes   []string `json:"food_types"`
+	Activities  []string `json:"activities"`
 }
 
 // BeforeCreate hook
@@ -47,15 +48,33 @@ func (p *Profile) BeforeUpdate(tx *gorm.DB) error {
 // GetBiographicalPoints returns count of completed biographical data points
 func (p *Profile) GetBiographicalPoints() int {
 	points := 0
-	if p.FirstName != "" { points++ }
-	if p.LastName != "" { points++ }
-	if p.Bio != "" { points++ }
-	if p.Location != "" { points++ }
-	if p.Interests != "" { points++ }
-	if p.Music != "" { points++ }
-	if p.Food != "" { points++ }
-	if p.Activities != "" { points++ }
-	if p.LookingFor != "" { points++ }
+	if p.FirstName != "" {
+		points++
+	}
+	if p.LastName != "" {
+		points++
+	}
+	if p.Bio != "" {
+		points++
+	}
+	if p.Location != "" {
+		points++
+	}
+	if p.Interests != "" {
+		points++
+	}
+	if p.Music != "" {
+		points++
+	}
+	if p.Food != "" {
+		points++
+	}
+	if p.Activities != "" {
+		points++
+	}
+	if p.LookingFor != "" {
+		points++
+	}
 	return points
 }
 
@@ -74,4 +93,26 @@ func (p *Profile) ValidateProfile() error {
 		return fmt.Errorf("location is required")
 	}
 	return nil
+}
+
+// ParseInterests parses the Interests JSON string into InterestsData
+func (p *Profile) ParseInterests() (*InterestsData, error) {
+	var interests InterestsData
+	if p.Interests != "" {
+		if err := json.Unmarshal([]byte(p.Interests), &interests); err != nil {
+			return nil, err
+		}
+	}
+	return &interests, nil
+}
+
+// ParseLookingFor parses the LookingFor JSON string into string slice
+func (p *Profile) ParseLookingFor() ([]string, error) {
+	var lookingFor []string
+	if p.LookingFor != "" {
+		if err := json.Unmarshal([]byte(p.LookingFor), &lookingFor); err != nil {
+			return nil, err
+		}
+	}
+	return lookingFor, nil
 }
