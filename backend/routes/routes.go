@@ -19,6 +19,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB) {
 	connHandler := handlers.NewConnectionHandler(db)
 	uploadHandler := handlers.NewUploadHandler(db)
 	devHandler := handlers.NewDevHandler(db)
+	chatHandler := handlers.NewChatHandler(db)
 
 	// Public routes
 	public := router.Group("/auth")
@@ -79,6 +80,13 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB) {
 		api.POST("/connections/:id/accept", connHandler.AcceptConnection)
 		api.POST("/connections/:id/decline", connHandler.DeclineConnection)
 		api.POST("/connections/:id/disconnect", connHandler.Disconnect)
+
+		// Chat endpoints
+		api.GET("/chats", chatHandler.GetChats)
+		api.GET("/chats/:chat_id/messages", chatHandler.GetMessages)
+		api.POST("/chats/messages", chatHandler.SendMessage)
+		api.PUT("/chats/:chat_id/read", chatHandler.MarkMessagesAsRead)
+		api.GET("/chats/unread-count", chatHandler.GetUnreadCount)
 	}
 
 	// Serve static files for avatars

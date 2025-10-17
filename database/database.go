@@ -95,18 +95,71 @@ func InitPostgreSQL(databaseURL string) (*gorm.DB, error) {
 	return DB, nil
 }
 
+// RunMigrations runs database migrations for all models
 func RunMigrations(db *gorm.DB) error {
-	err := db.AutoMigrate(
+	modelsToMigrate := []interface{}{
 		&models.User{},
 		&models.Profile{},
 		&models.Connection{},
 		&models.Message{},
-	)
-	if err != nil {
-		return fmt.Errorf("failed to run migrations: %w", err)
 	}
 
-	log.Println("Database migrations completed")
+	for _, model := range modelsToMigrate {
+		if err := db.AutoMigrate(model); err != nil {
+			return err
+		}
+	}
+
+	// Create indexes for better performance
+	if err := createMessageIndexes(db); err != nil {
+		return err
+	}
+
+	log.Println("✅ Database migrations completed successfully")
+	return nil
+}
+
+
+// createMessageIndexes creates performance indexes for messages table
+func createMessageIndexes(db *gorm.DB) error {
+	// Check if SQLite or PostgreSQL
+	if IsSQLite() {
+		// SQLite indexes
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_messages_sender_id ON messages(sender_id)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_messages_receiver_id ON messages(receiver_id)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_messages_read_status ON messages(read)").Error; err != nil {
+			return err
+		}
+	} else {
+		// PostgreSQL indexes
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_messages_timestamp ON messages(timestamp)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_messages_sender_id ON messages(sender_id)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_messages_receiver_id ON messages(receiver_id)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_messages_read_status ON messages(read)").Error; err != nil {
+			return err
+		}
+	}
+
+	log.Println("✅ Message indexes created successfully")
 	return nil
 }
 
