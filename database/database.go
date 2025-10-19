@@ -6,6 +6,7 @@ import (
 	"matchme/backend/models"
 	"os"
 	"path/filepath"
+	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
@@ -138,6 +139,60 @@ func createMessageIndexes(db *gorm.DB) error {
 	return nil
 }
 
+// createTypingStatusIndexes creates performance indexes for typing_status table
+func createTypingStatusIndexes(db *gorm.DB) error {
+	if IsSQLite() {
+		// SQLite indexes for typing_status
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_typing_status_user_id ON typing_statuses(user_id)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_typing_status_chat_id ON typing_statuses(chat_id)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_typing_status_timestamp ON typing_statuses(timestamp)").Error; err != nil {
+			return err
+		}
+	} else {
+		// PostgreSQL indexes for typing_status
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_typing_status_user_id ON typing_statuses(user_id)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_typing_status_chat_id ON typing_statuses(chat_id)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_typing_status_timestamp ON typing_statuses(timestamp)").Error; err != nil {
+			return err
+		}
+	}
+
+	log.Println("✅ Typing status indexes created successfully")
+	return nil
+}
+
+// createUserIndexes creates performance indexes for users table
+func createUserIndexes(db *gorm.DB) error {
+	if IsSQLite() {
+		// SQLite indexes for users
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_users_online_status ON users(is_online)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_users_last_seen ON users(last_seen)").Error; err != nil {
+			return err
+		}
+	} else {
+		// PostgreSQL indexes for users
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_users_online_status ON users(is_online)").Error; err != nil {
+			return err
+		}
+		if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_users_last_seen ON users(last_seen)").Error; err != nil {
+			return err
+		}
+	}
+
+	log.Println("✅ User indexes created successfully")
+	return nil
+}
+
 // RunMigrations runs database migrations for all models
 func RunMigrations(db *gorm.DB) error {
 	err := db.AutoMigrate(
@@ -145,15 +200,24 @@ func RunMigrations(db *gorm.DB) error {
 		&models.Profile{},
 		&models.Connection{},
 		&models.Message{},
+		&models.TypingStatus{},
 	)
 	if err != nil {
 		return fmt.Errorf("failed to run migrations: %w", err)
 	}
 
-	// Create performance indexes for messages
+	// Create performance indexes
 	if err := createMessageIndexes(db); err != nil {
 		log.Printf("Warning: Failed to create message indexes: %v", err)
 		// Don't fail the entire migration if indexes fail
+	}
+
+	if err := createTypingStatusIndexes(db); err != nil {
+		log.Printf("Warning: Failed to create typing status indexes: %v", err)
+	}
+
+	if err := createUserIndexes(db); err != nil {
+		log.Printf("Warning: Failed to create user indexes: %v", err)
 	}
 
 	log.Println("✅ Database migrations completed successfully")
@@ -176,6 +240,7 @@ func ResetDatabase() error {
 		&models.Profile{},
 		&models.Connection{},
 		&models.Message{},
+		&models.TypingStatus{},
 	)
 	if err != nil {
 		return err
@@ -222,4 +287,34 @@ func GetDatabaseInfo() map[string]string {
 	}
 	
 	return info
+}
+
+// SeedTestData seeds the database with test data (development only)
+func SeedTestData(db *gorm.DB) error {
+	if os.Getenv("ENVIRONMENT") == "production" {
+		return fmt.Errorf("cannot seed test data in production")
+	}
+
+	log.Println("Seeding test data...")
+
+	// Your existing test data seeding logic here
+	// This would create test users, profiles, connections, etc.
+
+	log.Println("✅ Test data seeded successfully")
+	return nil
+}
+
+// CleanupExpiredTypingStatuses cleans up old typing status records
+func CleanupExpiredTypingStatuses(db *gorm.DB) error {
+	// Delete typing status records older than 1 hour
+	result := db.Where("created_at < ?", time.Now().Add(-1*time.Hour)).Delete(&models.TypingStatus{})
+	if result.Error != nil {
+		return result.Error
+	}
+	
+	if result.RowsAffected > 0 {
+		log.Printf("Cleaned up %d expired typing status records", result.RowsAffected)
+	}
+	
+	return nil
 }

@@ -200,3 +200,40 @@ func (h *WebSocketHandler) MarkMessageAsReadRealtime(c *gin.Context) {
 		},
 	})
 }
+
+// GetOnlineUsers returns list of all online users
+func (h *WebSocketHandler) GetOnlineUsers(c *gin.Context) {
+	userID := c.MustGet("userID").(uint)
+	
+	// Get user's connections to filter online status
+	var connections []models.Connection
+	if err := h.db.Where("(user_id = ? OR target_user_id = ?) AND status = ?", 
+		userID, userID, "accepted").Find(&connections).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get connections"})
+		return
+	}
+	
+	connectedUserIDs := make(map[uint]bool)
+	for _, conn := range connections {
+		if conn.UserID == userID {
+			connectedUserIDs[conn.TargetUserID] = true
+		} else {
+			connectedUserIDs[conn.UserID] = true
+		}
+	}
+	
+	// Get online status for connected users
+	onlineStatus := make(map[uint]bool)
+	h.hub.Mutex.RLock()
+	for userID := range connectedUserIDs {
+		_, onlineStatus[userID] = h.hub.Clients[userID]
+	}
+	h.hub.Mutex.RUnlock()
+	
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Operation successful",
+		"data": gin.H{
+			"online_users": onlineStatus,
+		},
+	})
+}

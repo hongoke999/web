@@ -44,9 +44,17 @@ func (h *ProfileHandler) GetCurrentUserProfile(c *gin.Context) {
 		return
 	}
 
+	// Get user online status
+	var user models.User
+	h.db.First(&user, userID)
+
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Operation successful",
-		"data":    profile,
+		"data": gin.H{
+			"profile":   profile,
+			"is_online": user.IsOnline,
+			"last_seen": user.LastSeen,
+		},
 	})
 }
 
@@ -145,6 +153,10 @@ func (h *ProfileHandler) GetUserBasicInfo(c *gin.Context) {
 		return
 	}
 
+	// Get user online status
+	var user models.User
+	h.db.First(&user, userID)
+
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Operation successful",
 		"data": gin.H{
@@ -152,6 +164,8 @@ func (h *ProfileHandler) GetUserBasicInfo(c *gin.Context) {
 			"first_name": profile.FirstName,
 			"last_name":  profile.LastName,
 			"avatar_url": profile.AvatarURL,
+			"is_online":  user.IsOnline,
+			"last_seen":  user.LastSeen,
 		},
 	})
 }
@@ -176,6 +190,10 @@ func (h *ProfileHandler) GetUserPublicProfile(c *gin.Context) {
 		return
 	}
 
+	// Get user online status
+	var user models.User
+	h.db.First(&user, userID)
+
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Operation successful",
 		"data": gin.H{
@@ -185,6 +203,8 @@ func (h *ProfileHandler) GetUserPublicProfile(c *gin.Context) {
 			"bio":        profile.Bio,
 			"location":   profile.Location,
 			"avatar_url": profile.AvatarURL,
+			"is_online":  user.IsOnline,
+			"last_seen":  user.LastSeen,
 			"created_at": profile.CreatedAt,
 		},
 	})
@@ -210,16 +230,22 @@ func (h *ProfileHandler) GetUserBio(c *gin.Context) {
 		return
 	}
 
+	// Get user online status
+	var user models.User
+	h.db.First(&user, userID)
+
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Operation successful",
 		"data": gin.H{
-			"user_id":    uint(userID),
-			"interests":  profile.Interests,
-			"music":      profile.Music,
-			"food":       profile.Food,
-			"activities": profile.Activities,
+			"user_id":     uint(userID),
+			"interests":   profile.Interests,
+			"music":       profile.Music,
+			"food":        profile.Food,
+			"activities":  profile.Activities,
 			"looking_for": profile.LookingFor,
-			"location":   profile.Location,
+			"location":    profile.Location,
+			"is_online":   user.IsOnline,
+			"last_seen":   user.LastSeen,
 		},
 	})
 }
@@ -240,8 +266,6 @@ func (h *ProfileHandler) canViewProfile(targetUserID, currentUserID uint) bool {
 	return err == nil
 }
 
-// Add to backend/handlers/profile.go
-
 func (h *ProfileHandler) GetCurrentUserBasicInfo(c *gin.Context) {
 	userID := c.MustGet("userID").(uint)
 
@@ -251,6 +275,10 @@ func (h *ProfileHandler) GetCurrentUserBasicInfo(c *gin.Context) {
 		return
 	}
 
+	// Get user online status
+	var user models.User
+	h.db.First(&user, userID)
+
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Operation successful",
 		"data": gin.H{
@@ -258,6 +286,8 @@ func (h *ProfileHandler) GetCurrentUserBasicInfo(c *gin.Context) {
 			"first_name": profile.FirstName,
 			"last_name":  profile.LastName,
 			"avatar_url": profile.AvatarURL,
+			"is_online":  user.IsOnline,
+			"last_seen":  user.LastSeen,
 		},
 	})
 }
@@ -271,16 +301,67 @@ func (h *ProfileHandler) GetCurrentUserBio(c *gin.Context) {
 		return
 	}
 
+	// Get user online status
+	var user models.User
+	h.db.First(&user, userID)
+
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Operation successful",
 		"data": gin.H{
-			"user_id":    userID,
-			"interests":  profile.Interests,
-			"music":      profile.Music,
-			"food":       profile.Food,
-			"activities": profile.Activities,
+			"user_id":     userID,
+			"interests":   profile.Interests,
+			"music":       profile.Music,
+			"food":        profile.Food,
+			"activities":  profile.Activities,
 			"looking_for": profile.LookingFor,
-			"location":   profile.Location,
+			"location":    profile.Location,
+			"is_online":   user.IsOnline,
+			"last_seen":   user.LastSeen,
+		},
+	})
+}
+
+// GetOnlineStatus returns the online status of multiple users
+func (h *ProfileHandler) GetOnlineStatus(c *gin.Context) {
+	currentUserID := c.MustGet("userID").(uint)
+	
+	var request struct {
+		UserIDs []uint `json:"user_ids" binding:"required"`
+	}
+
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request: " + err.Error()})
+		return
+	}
+
+	// Filter user IDs to only those the current user can view
+	allowedUserIDs := make([]uint, 0)
+	for _, userID := range request.UserIDs {
+		if h.canViewProfile(userID, currentUserID) {
+			allowedUserIDs = append(allowedUserIDs, userID)
+		}
+	}
+
+	// Get online status for allowed users
+	var users []models.User
+	if err := h.db.Where("id IN ?", allowedUserIDs).Find(&users).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get online status"})
+		return
+	}
+
+	// Create response map
+	onlineStatus := make(map[uint]gin.H)
+	for _, user := range users {
+		onlineStatus[user.ID] = gin.H{
+			"is_online": user.IsOnline,
+			"last_seen": user.LastSeen,
+		}
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Operation successful",
+		"data": gin.H{
+			"online_status": onlineStatus,
 		},
 	})
 }
