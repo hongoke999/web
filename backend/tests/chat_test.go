@@ -1,3 +1,4 @@
+// backend/tests/chat_test.go
 package tests
 
 import (
@@ -12,13 +13,13 @@ import (
 
 func TestChatIDGeneration(t *testing.T) {
 	chatID := models.GenerateChatID(1, 2)
-	assert.Equal(t, "1_2", chatID)
+	assert.Equal(t, "chat_1_2", chatID) // Updated to match new format
 
 	chatID2 := models.GenerateChatID(2, 1)
-	assert.Equal(t, "1_2", chatID2) // Should be the same regardless of order
+	assert.Equal(t, "chat_1_2", chatID2) // Should be the same regardless of order
 
 	chatID3 := models.GenerateChatID(100, 50)
-	assert.Equal(t, "50_100", chatID3)
+	assert.Equal(t, "chat_50_100", chatID3) // Updated to match new format
 }
 
 func TestChatHandlerCreation(t *testing.T) {
@@ -38,7 +39,7 @@ func TestMessageModel(t *testing.T) {
 
 	// Test creating a message
 	message := models.Message{
-		ChatID:      "1_2",
+		ChatID:      "chat_1_2", // Updated to match new format
 		SenderID:    1,
 		ReceiverID:  2,
 		Content:     "Hello, world!",

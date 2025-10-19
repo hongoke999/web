@@ -1,6 +1,6 @@
 # MatchMe API Specification
 
-**Generated**: 2025-10-17 12:56:36  
+**Generated**: 2025-10-19 00:08:38  
 **Base URL**: http://localhost:8080  
 **Environment**: Development
 
@@ -832,4 +832,4 @@ class MatchMeAPI {
 - File uploads restricted to images with size limits
 
 ---
-*Documentation generated automatically on 2025-10-17 12:56:36*
+*Documentation generated automatically on 2025-10-19 00:08:38*

@@ -95,31 +95,6 @@ func InitPostgreSQL(databaseURL string) (*gorm.DB, error) {
 	return DB, nil
 }
 
-// RunMigrations runs database migrations for all models
-func RunMigrations(db *gorm.DB) error {
-	modelsToMigrate := []interface{}{
-		&models.User{},
-		&models.Profile{},
-		&models.Connection{},
-		&models.Message{},
-	}
-
-	for _, model := range modelsToMigrate {
-		if err := db.AutoMigrate(model); err != nil {
-			return err
-		}
-	}
-
-	// Create indexes for better performance
-	if err := createMessageIndexes(db); err != nil {
-		return err
-	}
-
-	log.Println("✅ Database migrations completed successfully")
-	return nil
-}
-
-
 // createMessageIndexes creates performance indexes for messages table
 func createMessageIndexes(db *gorm.DB) error {
 	// Check if SQLite or PostgreSQL
@@ -160,6 +135,28 @@ func createMessageIndexes(db *gorm.DB) error {
 	}
 
 	log.Println("✅ Message indexes created successfully")
+	return nil
+}
+
+// RunMigrations runs database migrations for all models
+func RunMigrations(db *gorm.DB) error {
+	err := db.AutoMigrate(
+		&models.User{},
+		&models.Profile{},
+		&models.Connection{},
+		&models.Message{},
+	)
+	if err != nil {
+		return fmt.Errorf("failed to run migrations: %w", err)
+	}
+
+	// Create performance indexes for messages
+	if err := createMessageIndexes(db); err != nil {
+		log.Printf("Warning: Failed to create message indexes: %v", err)
+		// Don't fail the entire migration if indexes fail
+	}
+
+	log.Println("✅ Database migrations completed successfully")
 	return nil
 }
 

@@ -83,9 +83,10 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB) {
 
 		// Chat endpoints
 		api.GET("/chats", chatHandler.GetChats)
-		api.GET("/chats/:chat_id/messages", chatHandler.GetMessages)
+		api.GET("/chats/:chat_id/messages", chatHandler.GetChatMessages)
 		api.POST("/chats/messages", chatHandler.SendMessage)
-		api.PUT("/chats/:chat_id/read", chatHandler.MarkMessagesAsRead)
+		api.PUT("/chats/messages/:id/read", chatHandler.MarkMessageAsRead)
+		api.PUT("/chats/:chat_id/read", chatHandler.MarkChatAsRead)
 		api.GET("/chats/unread-count", chatHandler.GetUnreadCount)
 	}
 

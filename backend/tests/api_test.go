@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -70,8 +71,9 @@ func TestHealthEndpoint(t *testing.T) {
 }
 
 func TestRegisterEndpoint(t *testing.T) {
+	email := fmt.Sprintf("test%d@example.com", time.Now().UnixNano())
 	registerData := map[string]string{
-		"email":    "test@example.com",
+		"email":    email,
 		"password": "password123",
 	}
 	jsonData, _ := json.Marshal(registerData)
@@ -81,6 +83,10 @@ func TestRegisterEndpoint(t *testing.T) {
 	
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+
+	// Print the response for debugging
+	fmt.Printf("Status: %d\n", w.Code)
+	fmt.Printf("Response: %s\n", w.Body.String())
 
 	assert.Equal(t, http.StatusCreated, w.Code)
 	
@@ -183,8 +189,9 @@ func TestUserRegistrationValidation(t *testing.T) {
 // TestProfileCreation tests profile creation with authentication
 func TestProfileCreation(t *testing.T) {
 	// Register and login to get token
+	email := fmt.Sprintf("profiletest%d@example.com", time.Now().UnixNano())
 	registerData := map[string]string{
-		"email":    "profiletest@example.com",
+		"email":    email,
 		"password": "password123",
 	}
 	jsonData, _ := json.Marshal(registerData)
@@ -203,17 +210,18 @@ func TestProfileCreation(t *testing.T) {
 	data := registerResponse["data"].(map[string]interface{})
 	token := data["token"].(string)
 
-	// Create profile
-	profileData := map[string]string{
-		"first_name": "Test",
-		"last_name":  "User",
-		"bio":        "Test bio description",
-		"location":   "Test City",
-		"interests":  `{"hobbies":["reading","hiking"]}`,
-		"music":      "Rock, Jazz",
-		"food":       "Italian, Mexican",
-		"activities": "Hiking, Reading",
-		"looking_for": `["friendship"]`,
+	// Create profile with all required fields and enough data points
+	profileData := map[string]interface{}{
+		"first_name":  "Test",
+		"last_name":   "User", 
+		"bio":         "Test bio description with enough content to be valid",
+		"location":    "Test City",
+		"interests":   "reading,hiking,music", // Simple string instead of JSON
+		"music":       "Rock, Jazz, Classical",
+		"food":        "Italian, Mexican, Asian",
+		"activities":  "Hiking, Reading, Swimming",
+		"looking_for": "friendship, dating", // Simple string
+		"avatar_url":  "https://example.com/avatar.jpg",
 	}
 	jsonData, _ = json.Marshal(profileData)
 
@@ -224,20 +232,28 @@ func TestProfileCreation(t *testing.T) {
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
+	// Debug output
+	t.Logf("Profile Creation Status: %d", w.Code)
+	if w.Code != http.StatusCreated {
+		t.Logf("Profile Creation Error Response: %s", w.Body.String())
+	}
+
 	assert.Equal(t, http.StatusCreated, w.Code)
 	
-	var profileResponse map[string]interface{}
-	err = json.Unmarshal(w.Body.Bytes(), &profileResponse)
-	assert.NoError(t, err)
-	
-	assert.Equal(t, "Operation successful", profileResponse["message"])
+	if w.Code == http.StatusCreated {
+		var profileResponse map[string]interface{}
+		err = json.Unmarshal(w.Body.Bytes(), &profileResponse)
+		assert.NoError(t, err)
+		assert.Equal(t, "Operation successful", profileResponse["message"])
+	}
 }
 
 // TestChatEndpoints tests the new chat functionality
 func TestChatEndpoints(t *testing.T) {
-	// Register two users
+	// Register two users with unique emails
+	user1Email := fmt.Sprintf("chat_user1_%d@example.com", time.Now().UnixNano())
 	user1Data := map[string]string{
-		"email":    "chat_user1@example.com",
+		"email":    user1Email,
 		"password": "password123",
 	}
 	jsonData, _ := json.Marshal(user1Data)
@@ -247,6 +263,10 @@ func TestChatEndpoints(t *testing.T) {
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
+	t.Logf("User1 Registration Status: %d", w.Code)
+	if w.Code != http.StatusCreated {
+		t.Logf("User1 Registration Response: %s", w.Body.String())
+	}
 	assert.Equal(t, http.StatusCreated, w.Code)
 
 	var user1Response map[string]interface{}
@@ -255,8 +275,9 @@ func TestChatEndpoints(t *testing.T) {
 	user1Token := user1DataResp["token"].(string)
 	user1ID := uint(user1DataResp["user"].(map[string]interface{})["id"].(float64))
 
+	user2Email := fmt.Sprintf("chat_user2_%d@example.com", time.Now().UnixNano())
 	user2Data := map[string]string{
-		"email":    "chat_user2@example.com", 
+		"email":    user2Email,
 		"password": "password123",
 	}
 	jsonData, _ = json.Marshal(user2Data)
@@ -266,6 +287,10 @@ func TestChatEndpoints(t *testing.T) {
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
+	t.Logf("User2 Registration Status: %d", w.Code)
+	if w.Code != http.StatusCreated {
+		t.Logf("User2 Registration Response: %s", w.Body.String())
+	}
 	assert.Equal(t, http.StatusCreated, w.Code)
 
 	var user2Response map[string]interface{}
@@ -275,16 +300,16 @@ func TestChatEndpoints(t *testing.T) {
 	user2ID := uint(user2DataResp["user"].(map[string]interface{})["id"].(float64))
 
 	// Create profiles for both users
-	profileData := map[string]string{
-		"first_name": "Chat",
-		"last_name":  "User",
-		"bio":        "Test user for chat",
-		"location":   "Test City",
-		"interests":  `{"hobbies":["chatting"]}`,
-		"music":      "Test Music",
-		"food":       "Test Food",
-		"activities": "Testing",
-		"looking_for": `["friendship"]`,
+	profileData := map[string]interface{}{
+		"first_name":  "Chat",
+		"last_name":   "User",
+		"bio":         "Test user for chat",
+		"location":    "Test City",
+		"interests":   "chatting,socializing",
+		"music":       "Test Music",
+		"food":        "Test Food",
+		"activities":  "Testing,Chatting",
+		"looking_for": "friendship",
 	}
 	jsonData, _ = json.Marshal(profileData)
 
@@ -294,6 +319,7 @@ func TestChatEndpoints(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+user1Token)
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("User1 Profile Status: %d", w.Code)
 	assert.Equal(t, http.StatusCreated, w.Code)
 
 	// Create profile for user2
@@ -302,6 +328,7 @@ func TestChatEndpoints(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+user2Token)
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("User2 Profile Status: %d", w.Code)
 	assert.Equal(t, http.StatusCreated, w.Code)
 
 	// User1 sends connection request to User2
@@ -313,6 +340,7 @@ func TestChatEndpoints(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+user1Token)
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("Connection Request Status: %d", w.Code)
 	assert.Equal(t, http.StatusCreated, w.Code)
 
 	// Extract connection ID from response
@@ -327,6 +355,7 @@ func TestChatEndpoints(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+user2Token)
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("Connection Accept Status: %d", w.Code)
 	assert.Equal(t, http.StatusOK, w.Code)
 
 	// Test sending a message from user1 to user2
@@ -342,11 +371,12 @@ func TestChatEndpoints(t *testing.T) {
 	
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("Send Message Status: %d", w.Code)
 	assert.Equal(t, http.StatusCreated, w.Code)
 
 	// Test sending a message from user2 to user1
 	messageData2 := map[string]interface{}{
-		"receiver_id": user1ID, // Now using user1ID
+		"receiver_id": user1ID,
 		"content":     "Hello back from user2!",
 	}
 	jsonData, _ = json.Marshal(messageData2)
@@ -357,6 +387,7 @@ func TestChatEndpoints(t *testing.T) {
 	
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("Send Message 2 Status: %d", w.Code)
 	assert.Equal(t, http.StatusCreated, w.Code)
 
 	// Test getting chats for user1
@@ -365,14 +396,14 @@ func TestChatEndpoints(t *testing.T) {
 	
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("Get Chats User1 Status: %d", w.Code)
 	assert.Equal(t, http.StatusOK, w.Code)
 
 	// Verify chats response
 	var chatsResponse map[string]interface{}
 	json.Unmarshal(w.Body.Bytes(), &chatsResponse)
-	chatsData := chatsResponse["data"].(map[string]interface{})
-	chats := chatsData["chats"].([]interface{})
-	assert.Greater(t, len(chats), 0, "User1 should have at least one chat")
+	chatsData := chatsResponse["data"].([]interface{})
+	assert.Greater(t, len(chatsData), 0, "User1 should have at least one chat")
 
 	// Test getting chats for user2
 	req, _ = http.NewRequest("GET", "/api/chats", nil)
@@ -380,6 +411,7 @@ func TestChatEndpoints(t *testing.T) {
 	
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("Get Chats User2 Status: %d", w.Code)
 	assert.Equal(t, http.StatusOK, w.Code)
 
 	// Test getting unread count for user1
@@ -388,6 +420,7 @@ func TestChatEndpoints(t *testing.T) {
 	
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("Unread Count User1 Status: %d", w.Code)
 	assert.Equal(t, http.StatusOK, w.Code)
 
 	// Test getting unread count for user2
@@ -396,9 +429,10 @@ func TestChatEndpoints(t *testing.T) {
 	
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("Unread Count User2 Status: %d", w.Code)
 	assert.Equal(t, http.StatusOK, w.Code)
 
-	// Get chat ID from the first chat (they should have the same chat ID)
+	// Get chat ID
 	chatID := models.GenerateChatID(user1ID, user2ID)
 
 	// Test getting messages for the chat (as user1)
@@ -407,6 +441,7 @@ func TestChatEndpoints(t *testing.T) {
 	
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("Get Messages User1 Status: %d", w.Code)
 	assert.Equal(t, http.StatusOK, w.Code)
 
 	// Test getting messages for the chat (as user2)
@@ -415,5 +450,6 @@ func TestChatEndpoints(t *testing.T) {
 	
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, req)
+	t.Logf("Get Messages User2 Status: %d", w.Code)
 	assert.Equal(t, http.StatusOK, w.Code)
 }
