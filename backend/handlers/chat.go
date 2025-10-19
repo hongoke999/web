@@ -1,9 +1,9 @@
-// backend/handlers/chat.go
 package handlers
 
 import (
 	"matchme/backend/models"
 	"matchme/backend/services"
+	"matchme/backend/ws"
 	"net/http"
 	"strconv"
 	"time"
@@ -15,12 +15,14 @@ import (
 type ChatHandler struct {
 	db          *gorm.DB
 	chatService *services.ChatService
+	wsHandler   *WebSocketHandler
 }
 
-func NewChatHandler(db *gorm.DB) *ChatHandler {
+func NewChatHandler(db *gorm.DB, hub *ws.ChatHub) *ChatHandler {
 	return &ChatHandler{
 		db:          db,
 		chatService: services.NewChatService(db),
+		wsHandler:   NewWebSocketHandler(hub, db),
 	}
 }
 
@@ -118,33 +120,7 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 
 // MarkMessageAsRead marks a specific message as read
 func (h *ChatHandler) MarkMessageAsRead(c *gin.Context) {
-	userID := c.MustGet("userID").(uint)
-	messageID, err := strconv.ParseUint(c.Param("id"), 10, 32)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid message ID"})
-		return
-	}
-
-	var message models.Message
-	if err := h.db.Where("id = ? AND receiver_id = ?", messageID, userID).First(&message).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Message not found"})
-		return
-	}
-
-	message.Read = true
-	message.ReadAt = time.Now()
-
-	if err := h.db.Save(&message).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to mark message as read"})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Operation successful",
-		"data": gin.H{
-			"message": "Message marked as read",
-		},
-	})
+	h.wsHandler.MarkMessageAsReadRealtime(c)
 }
 
 // MarkChatAsRead marks all messages in a chat as read
@@ -165,6 +141,25 @@ func (h *ChatHandler) MarkChatAsRead(c *gin.Context) {
 	if err := h.chatService.MarkMessagesAsRead(chatID, userID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to mark messages as read"})
 		return
+	}
+
+	// Send read receipts for all messages in this chat
+	var unreadMessages []models.Message
+	h.db.Where("chat_id = ? AND receiver_id = ? AND read = ?", chatID, userID, false).Find(&unreadMessages)
+	
+	for _, msg := range unreadMessages {
+		readReceipt := &ws.WebSocketMessage{
+			Type:   "read_receipt",
+			ChatID: chatID,
+			UserID: userID,
+			Data: map[string]interface{}{
+				"message_id": msg.ID,
+				"chat_id":    chatID,
+				"reader_id":  userID,
+				"timestamp":  time.Now(),
+			},
+		}
+		h.wsHandler.hub.BroadcastToUser(msg.SenderID, readReceipt)
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -191,4 +186,14 @@ func (h *ChatHandler) GetUnreadCount(c *gin.Context) {
 			"unread_count": count,
 		},
 	})
+}
+
+// SendTypingIndicator sends typing status
+func (h *ChatHandler) SendTypingIndicator(c *gin.Context) {
+	h.wsHandler.SendTypingIndicator(c)
+}
+
+// GetOnlineStatus checks if a user is online
+func (h *ChatHandler) GetOnlineStatus(c *gin.Context) {
+	h.wsHandler.GetOnlineStatus(c)
 }

@@ -24,7 +24,7 @@ func TestChatIDGeneration(t *testing.T) {
 
 func TestChatHandlerCreation(t *testing.T) {
 	db, _ := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	handler := handlers.NewChatHandler(db)
+	handler := handlers.NewChatHandler(db, nil)
 	assert.NotNil(t, handler)
 }
 

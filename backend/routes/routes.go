@@ -3,12 +3,13 @@ package routes
 import (
 	"matchme/backend/handlers"
 	"matchme/backend/middleware"
+	"matchme/backend/ws"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
-func SetupRoutes(router *gin.Engine, db *gorm.DB) {
+func SetupRoutes(router *gin.Engine, db *gorm.DB, hub *ws.ChatHub) {
 	// Middleware
 	router.Use(middleware.CORSMiddleware())
 
@@ -19,7 +20,8 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB) {
 	connHandler := handlers.NewConnectionHandler(db)
 	uploadHandler := handlers.NewUploadHandler(db)
 	devHandler := handlers.NewDevHandler(db)
-	chatHandler := handlers.NewChatHandler(db)
+	chatHandler := handlers.NewChatHandler(db, hub)
+	wsHandler := handlers.NewWebSocketHandler(hub, db)
 
 	// Public routes
 	public := router.Group("/auth")
@@ -35,6 +37,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB) {
 			"status":      "ok",
 			"environment": "development",
 			"database":    "connected",
+			"websocket":   "available",
 		})
 	})
 
@@ -46,6 +49,9 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB) {
 		dev.POST("/seed-data", devHandler.SeedTestData)
 		dev.POST("/test-matching", devHandler.TestMatchingAlgorithm)
 	}
+
+	// WebSocket route
+	router.GET("/ws", middleware.AuthMiddleware(), wsHandler.HandleWebSocket)
 
 	// Protected API routes
 	api := router.Group("/api")
@@ -88,6 +94,10 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB) {
 		api.PUT("/chats/messages/:id/read", chatHandler.MarkMessageAsRead)
 		api.PUT("/chats/:chat_id/read", chatHandler.MarkChatAsRead)
 		api.GET("/chats/unread-count", chatHandler.GetUnreadCount)
+		
+		// Real-time features
+		api.POST("/chats/typing", chatHandler.SendTypingIndicator)
+		api.GET("/users/:id/online", chatHandler.GetOnlineStatus)
 	}
 
 	// Serve static files for avatars

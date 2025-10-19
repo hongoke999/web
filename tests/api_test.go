@@ -39,7 +39,7 @@ func setup() {
 	// Setup router
 	gin.SetMode(gin.TestMode)
 	router = gin.Default()
-	routes.SetupRoutes(router, db)
+	routes.SetupRoutes(router, db, nil)
 }
 
 func teardown() {

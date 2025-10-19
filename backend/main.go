@@ -4,6 +4,7 @@ import (
 	"log"
 	"matchme/backend/config"
 	"matchme/backend/routes"
+	"matchme/backend/ws"
 	"matchme/database"
 	"os"
 
@@ -39,6 +40,10 @@ func main() {
 		log.Fatal("Failed to run migrations:", migrationErr)
 	}
 
+	// Initialize WebSocket hub
+	hub := ws.NewChatHub(db)
+	go hub.Run()
+
 	// Setup Gin router with mode based on environment
 	if cfg.Environment == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -49,7 +54,7 @@ func main() {
 	router := gin.Default()
 
 	// Setup routes
-	routes.SetupRoutes(router, db)
+	routes.SetupRoutes(router, db, hub)
 
 	// Log startup information
 	log.Printf("🎯 Environment: %s", cfg.Environment)
@@ -63,6 +68,7 @@ func main() {
 	}
 	log.Printf("🌐 Server starting on port %s", cfg.Port)
 	log.Printf("🔐 JWT Secret: %s", maskSecret(cfg.JWTSecret))
+	log.Printf("📡 WebSocket Hub: Initialized and running")
 
 	// Start server
 	log.Fatal(router.Run(":" + cfg.Port))
