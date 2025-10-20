@@ -3,11 +3,15 @@ package main
 import (
 	"log"
 	"matchme/backend/config"
+	"matchme/backend/handlers"
 	"matchme/backend/models"
 	"matchme/backend/routes"
 	"matchme/backend/ws"
 	"matchme/database"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
@@ -54,25 +58,59 @@ func main() {
 
 	router := gin.Default()
 
-	// Setup routes
-	routes.SetupRoutes(router, db, hub)
+	// Add recovery middleware for production
+	if cfg.IsProduction() {
+		router.Use(gin.Recovery())
+	}
+
+	// Setup routes with health checks
+	healthHandler := handlers.NewHealthHandler(db, hub)
+	routes.SetupRoutes(router, db, hub, healthHandler)
+
+	// Add graceful shutdown
+	setupGracefulShutdown(healthHandler)
 
 	// Log startup information
 	log.Printf("🎯 Environment: %s", cfg.Environment)
 	if database.IsSQLite() {
-			log.Println("💾 Database: SQLite")
-			log.Printf("   Path: %s", database.GetSQLitePath())
+		log.Println("💾 Database: SQLite")
+		log.Printf("   Path: %s", database.GetSQLitePath())
 	} else if database.IsPostgreSQL() {
-			log.Println("🐘 Database: PostgreSQL")
+		log.Println("🐘 Database: PostgreSQL")
 	} else {
-			log.Println("❓ Database: Unknown")
+		log.Println("❓ Database: Unknown")
 	}
 	log.Printf("🌐 Server starting on port %s", cfg.Port)
 	log.Printf("🔐 JWT Secret: %s", maskSecret(cfg.JWTSecret))
 	log.Printf("📡 WebSocket Hub: Initialized and running")
+	log.Printf("⚡ Rate Limiting: %d RPS, %d burst", cfg.RateLimitRPS, cfg.RateLimitBurst)
 
 	// Start server
 	log.Fatal(router.Run(":" + cfg.Port))
+}
+
+// loadEnvironment loads the appropriate .env file
+func loadEnvironment() {
+	env := os.Getenv("ENVIRONMENT")
+	if env == "" {
+		env = "development"
+	}
+
+	// Try to load environment-specific file
+	filename := ".env." + env
+	if _, err := os.Stat(filename); err == nil {
+		if err := godotenv.Load(filename); err != nil {
+			log.Printf("Warning: Failed to load %s: %v", filename, err)
+		} else {
+			log.Printf("Loaded environment from %s", filename)
+			return
+		}
+	}
+
+	// Fallback to default .env file
+	if err := godotenv.Load(); err != nil {
+		log.Printf("Warning: No .env file found, using default values")
+	}
 }
 
 // runCompleteMigrations ensures all tables are created including typing_status
@@ -100,28 +138,27 @@ func runCompleteMigrations(db *gorm.DB) error {
 	return nil
 }
 
-// loadEnvironment loads the appropriate .env file
-func loadEnvironment() {
-	env := os.Getenv("ENVIRONMENT")
-	if env == "" {
-		env = "development"
-	}
+// setupGracefulShutdown sets up graceful shutdown handling
+func setupGracefulShutdown(healthHandler *handlers.HealthHandler) {
+	// Channel to listen for interrupt or terminate signals
+	sigChan := make(chan os.Signal, 1)
+	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
-	// Try to load environment-specific file
-	filename := ".env." + env
-	if _, err := os.Stat(filename); err == nil {
-		if err := godotenv.Load(filename); err != nil {
-			log.Printf("Warning: Failed to load %s: %v", filename, err)
-		} else {
-			log.Printf("Loaded environment from %s", filename)
-			return
-		}
-	}
+	go func() {
+		// Wait for shutdown signal
+		sig := <-sigChan
+		log.Printf("Received signal %v, initiating graceful shutdown...", sig)
 
-	// Fallback to default .env file
-	if err := godotenv.Load(); err != nil {
-		log.Printf("Warning: No .env file found, using default values")
-	}
+		// Mark service as not ready
+		healthHandler.SetReady(false)
+
+		// Give load balancer time to stop sending traffic
+		log.Println("Waiting for connections to drain...")
+		time.Sleep(5 * time.Second)
+
+		log.Println("Graceful shutdown completed")
+		os.Exit(0)
+	}()
 }
 
 // maskSecret masks the JWT secret for logging

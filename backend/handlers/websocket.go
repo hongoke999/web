@@ -155,6 +155,7 @@ func (h *WebSocketHandler) SendTypingIndicator(c *gin.Context) {
 }
 
 // MarkMessageAsReadRealtime sends read receipt in realtime
+// MarkMessageAsReadRealtime sends read receipt in realtime
 func (h *WebSocketHandler) MarkMessageAsReadRealtime(c *gin.Context) {
 	userID := c.MustGet("userID").(uint)
 	messageID, err := strconv.ParseUint(c.Param("id"), 10, 32)
@@ -177,21 +178,24 @@ func (h *WebSocketHandler) MarkMessageAsReadRealtime(c *gin.Context) {
 		return
 	}
 
-	// Send read receipt via WebSocket
-	readReceipt := &ws.WebSocketMessage{
-		Type:   "read_receipt",
-		ChatID: message.ChatID,
-		UserID: userID,
-		Data: map[string]interface{}{
-			"message_id": message.ID,
-			"chat_id":    message.ChatID,
-			"reader_id":  userID,
-			"timestamp":  time.Now(),
-		},
-	}
+	// Only send WebSocket notification if hub is available
+	if h.hub != nil {
+		// Send read receipt via WebSocket
+		readReceipt := &ws.WebSocketMessage{
+			Type:   "read_receipt",
+			ChatID: message.ChatID,
+			UserID: userID,
+			Data: map[string]interface{}{
+				"message_id": message.ID,
+				"chat_id":    message.ChatID,
+				"reader_id":  userID,
+				"timestamp":  time.Now(),
+			},
+		}
 
-	// Broadcast to sender
-	h.hub.BroadcastToUser(message.SenderID, readReceipt)
+		// Broadcast to sender
+		h.hub.BroadcastToUser(message.SenderID, readReceipt)
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Operation successful",
