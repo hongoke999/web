@@ -575,26 +575,6 @@ func TestTypingTimeout(t *testing.T) {
 	})
 }
 
-// Helper functions
-func createTestUser(t *testing.T, email string) *models.User {
-	user := &models.User{
-		Email:        email,
-		PasswordHash: "test_hash",
-		CreatedAt:    time.Now(),
-		UpdatedAt:    time.Now(),
-	}
-	result := db.Create(user)
-	assert.NoError(t, result.Error)
-	return user
-}
-
-// Remove unused parameter from generateTestToken
-func generateTestToken(userID uint, email string) string {
-	// In a real test, you would use your JWT utility
-	// For testing purposes, we'll use a simple string
-	return fmt.Sprintf("test_token_%d_%s", userID, email)
-}
-
 // TestWebSocketConcurrent tests concurrent WebSocket operations
 func TestWebSocketConcurrent(t *testing.T) {
 	setup()

@@ -30,10 +30,36 @@ func setup() {
 		panic("Failed to connect to test database: " + err.Error())
 	}
 
-	// Run migrations
+	// Run migrations first to ensure ALL tables exist
 	err = database.RunMigrations(db)
 	if err != nil {
 		panic("Failed to run migrations: " + err.Error())
+	}
+
+	// Clear all tables in correct order to avoid foreign key constraints
+	// Now ALL tables should exist including typing_status
+	tables := []string{"messages", "typing_status", "connections", "profiles", "users"}
+	for _, table := range tables {
+		if err := db.Exec("DELETE FROM " + table).Error; err != nil {
+			// This should not happen now since migrations ran
+			fmt.Printf("Warning: Could not clear table %s: %v\n", table, err)
+		}
+	}
+
+	// Reset auto-increment counters (SQLite specific)
+	db.Exec("DELETE FROM sqlite_sequence")
+
+	// Verify the database is clean
+	var userCount int64
+	db.Model(&models.User{}).Count(&userCount)
+	if userCount > 0 {
+		panic("Database not properly cleaned - users still exist")
+	}
+
+	var profileCount int64
+	db.Model(&models.Profile{}).Count(&profileCount)
+	if profileCount > 0 {
+		panic("Database not properly cleaned - profiles still exist")
 	}
 
 	// Setup router
@@ -45,7 +71,10 @@ func setup() {
 func teardown() {
 	// Clean up test database
 	if db != nil {
-		db.Migrator().DropTable(&models.User{}, &models.Profile{}, &models.Connection{}, &models.Message{})
+		sqlDB, _ := db.DB()
+		if sqlDB != nil {
+			sqlDB.Close()
+		}
 	}
 }
 

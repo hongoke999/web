@@ -63,8 +63,8 @@ func (h *ProfileHandler) CreateOrUpdateProfile(c *gin.Context) {
 
 	var req ProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request: " + err.Error()})
-			return
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request: " + err.Error()})
+		return
 	}
 
 	// Count biographical data points (must have at least 5)
@@ -78,11 +78,50 @@ func (h *ProfileHandler) CreateOrUpdateProfile(c *gin.Context) {
 	if req.LookingFor != "" { dataPoints++ }
 
 	if dataPoints < 5 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "At least 5 biographical data points are required"})
-			return
+		c.JSON(http.StatusBadRequest, gin.H{"error": "At least 5 biographical data points are required"})
+		return
 	}
 
-	profile := models.Profile{
+	// Check if profile already exists
+	var existingProfile models.Profile
+	err := h.db.Where("user_id = ?", userID).First(&existingProfile).Error
+
+	// Use tagged switch for better clarity
+	switch err {
+	case gorm.ErrRecordNotFound:
+		// Create new profile - return 201 Created
+		profile := models.Profile{
+			UserID:     userID,
+			FirstName:  req.FirstName,
+			LastName:   req.LastName,
+			Bio:        req.Bio,
+			Location:   req.Location,
+			Interests:  req.Interests,
+			Music:      req.Music,
+			Food:       req.Food,
+			Activities: req.Activities,
+			LookingFor: req.LookingFor,
+			AvatarURL:  req.AvatarURL,
+			CreatedAt:  time.Now(),
+			UpdatedAt:  time.Now(),
+		}
+
+		if createErr := h.db.Create(&profile).Error; createErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create profile"})
+			return
+		}
+
+		c.JSON(http.StatusCreated, gin.H{
+			"message": "Operation successful",
+			"data": gin.H{
+				"message": "Profile created successfully",
+				"profile": profile,
+			},
+		})
+
+	case nil:
+		// Update existing profile - return 200 OK
+		profile := models.Profile{
 			UserID:     userID,
 			FirstName:  req.FirstName,
 			LastName:   req.LastName,
@@ -95,41 +134,26 @@ func (h *ProfileHandler) CreateOrUpdateProfile(c *gin.Context) {
 			LookingFor: req.LookingFor,
 			AvatarURL:  req.AvatarURL,
 			UpdatedAt:  time.Now(),
-	}
+		}
 
-	var existingProfile models.Profile
-	err := h.db.Where("user_id = ?", userID).First(&existingProfile).Error
+		if updateErr := h.db.Model(&existingProfile).Updates(profile).Error; updateErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update profile"})
+			return
+		}
 
-	switch err {
-	case gorm.ErrRecordNotFound:
-			// Create new profile
-			profile.CreatedAt = time.Now()
-			if createErr := h.db.Create(&profile).Error; createErr != nil {
-					c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create profile"})
-					return
-			}
-			c.JSON(http.StatusCreated, gin.H{
-					"message": "Operation successful",
-					"data": gin.H{
-							"message": "Profile created successfully",
-							"profile": profile,
-					},
-			})
-	case nil:
-			// Update existing profile
-			if updateErr := h.db.Model(&existingProfile).Updates(profile).Error; updateErr != nil {
-					c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update profile"})
-					return
-			}
-			c.JSON(http.StatusOK, gin.H{
-					"message": "Operation successful",
-					"data": gin.H{
-							"message": "Profile updated successfully",
-							"profile": existingProfile,
-					},
-			})
+		// Reload the updated profile
+		h.db.Where("user_id = ?", userID).First(&existingProfile)
+
+		c.JSON(http.StatusOK, gin.H{
+			"message": "Operation successful",
+			"data": gin.H{
+				"message": "Profile updated successfully",
+				"profile": existingProfile,
+			},
+		})
+
 	default:
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process profile"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to process profile"})
 	}
 }
 
