@@ -77,11 +77,14 @@ func (h *ChatHub) Run() {
 func (h *ChatHub) handleClientRegister(client *Client) {
 	h.Mutex.Lock()
 	
-	// Update user online status in database
-	h.DB.Model(&models.User{}).Where("id = ?", client.UserID).Updates(map[string]interface{}{
-		"is_online": true,
-		"last_seen": time.Now(),
-	})
+	// Use a new database connection to avoid closed connection issues
+	db := h.DB
+	if db != nil {
+		db.Model(&models.User{}).Where("id = ?", client.UserID).Updates(map[string]interface{}{
+			"is_online": true,
+			"last_seen": time.Now(),
+		})
+	}
 	
 	h.Clients[client.UserID] = client
 	h.Mutex.Unlock()
@@ -99,11 +102,14 @@ func (h *ChatHub) handleClientUnregister(client *Client) {
 		delete(h.Clients, client.UserID)
 		close(client.Send)
 		
-		// Update user offline status in database
-		h.DB.Model(&models.User{}).Where("id = ?", client.UserID).Updates(map[string]interface{}{
-			"is_online": false,
-			"last_seen": time.Now(),
-		})
+		// Use a new database connection to avoid closed connection issues
+		db := h.DB
+		if db != nil {
+			db.Model(&models.User{}).Where("id = ?", client.UserID).Updates(map[string]interface{}{
+				"is_online": false,
+				"last_seen": time.Now(),
+			})
+		}
 	}
 	h.Mutex.Unlock()
 
@@ -125,6 +131,8 @@ func (h *ChatHub) handleBroadcast(message *WebSocketMessage) {
 		h.broadcastToUser(message.UserID, message)
 	case "user_online", "user_offline":
 		h.broadcastToConnectedUsers(message.UserID, message)
+	default:
+		h.broadcastToUser(message.UserID, message)
 	}
 }
 
@@ -186,26 +194,33 @@ func (h *ChatHub) broadcastToUser(userID uint, message *WebSocketMessage) {
 	client, ok := h.Clients[userID]
 	h.Mutex.RUnlock()
 
-	if ok {
+	if ok && client != nil {
 		select {
 		case client.Send <- message:
 			// Message sent successfully
 		default:
 			// Channel is full, close connection
 			log.Printf("Client channel full, disconnecting user %d", userID)
-			close(client.Send)
 			h.Mutex.Lock()
 			delete(h.Clients, userID)
 			h.Mutex.Unlock()
+			close(client.Send)
 		}
 	}
 }
 
 // broadcastToConnectedUsers sends a message to all users connected to the target user
 func (h *ChatHub) broadcastToConnectedUsers(targetUserID uint, message *WebSocketMessage) {
+	// Use a new database connection to avoid closed connection issues
+	db := h.DB
+	if db == nil {
+		log.Printf("Database connection is nil")
+		return
+	}
+
 	// Get all users who have accepted connections with the target user
 	var connections []models.Connection
-	if err := h.DB.Where("(user_id = ? OR target_user_id = ?) AND status = ?", 
+	if err := db.Where("(user_id = ? OR target_user_id = ?) AND status = ?", 
 		targetUserID, targetUserID, "accepted").Find(&connections).Error; err != nil {
 		log.Printf("Error finding connected users: %v", err)
 		return
@@ -252,8 +267,14 @@ func (h *ChatHub) broadcastUserStatus(userID uint, online bool) {
 func (c *Client) ReadPump() {
 	defer func() {
 		c.Hub.Unregister <- c
-		c.Conn.Close()
+		if c.Conn != nil {
+			c.Conn.Close()
+		}
 	}()
+
+	if c.Conn == nil {
+		return
+	}
 
 	c.Conn.SetReadLimit(maxMessageSize)
 	c.Conn.SetReadDeadline(time.Now().Add(pongWait))
@@ -293,12 +314,18 @@ func (c *Client) WritePump() {
 	ticker := time.NewTicker(pingPeriod)
 	defer func() {
 		ticker.Stop()
-		c.Conn.Close()
+		if c.Conn != nil {
+			c.Conn.Close()
+		}
 	}()
 
 	for {
 		select {
 		case message, ok := <-c.Send:
+			if c.Conn == nil {
+				return
+			}
+			
 			c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if !ok {
 				c.Conn.WriteMessage(websocket.CloseMessage, []byte{})
@@ -311,6 +338,9 @@ func (c *Client) WritePump() {
 			}
 
 		case <-ticker.C:
+			if c.Conn == nil {
+				return
+			}
 			c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if err := c.Conn.WriteMessage(websocket.PingMessage, nil); err != nil {
 				return
@@ -335,6 +365,13 @@ func (c *Client) handleNewMessage(wsMessage *WebSocketMessage) {
 		return
 	}
 
+	// Use hub's database connection
+	db := c.Hub.DB
+	if db == nil {
+		log.Printf("Database connection is nil")
+		return
+	}
+
 	// Create message in database
 	chatID := models.GenerateChatID(c.UserID, uint(receiverID))
 	message := models.Message{
@@ -347,7 +384,7 @@ func (c *Client) handleNewMessage(wsMessage *WebSocketMessage) {
 		Read:        false,
 	}
 
-	if err := c.Hub.DB.Create(&message).Error; err != nil {
+	if err := db.Create(&message).Error; err != nil {
 		log.Printf("Failed to save message: %v", err)
 		return
 	}

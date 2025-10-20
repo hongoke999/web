@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"matchme/backend/config"
+	"matchme/backend/models"
 	"matchme/backend/routes"
 	"matchme/backend/ws"
 	"matchme/database"
@@ -34,8 +35,8 @@ func main() {
 		log.Fatal("Failed to connect to database:", dbErr)
 	}
 
-	// Run migrations
-	migrationErr := database.RunMigrations(db)
+	// Run migrations including all models
+	migrationErr := runCompleteMigrations(db)
 	if migrationErr != nil {
 		log.Fatal("Failed to run migrations:", migrationErr)
 	}
@@ -72,6 +73,31 @@ func main() {
 
 	// Start server
 	log.Fatal(router.Run(":" + cfg.Port))
+}
+
+// runCompleteMigrations ensures all tables are created including typing_status
+func runCompleteMigrations(db *gorm.DB) error {
+	// Migrate all models including the new TypingStatus
+	err := db.AutoMigrate(
+		&models.User{},
+		&models.Profile{},
+		&models.Connection{},
+		&models.Message{},
+		&models.TypingStatus{},
+	)
+	
+	if err != nil {
+		return err
+	}
+	
+	log.Println("✅ Database migrations completed successfully")
+	log.Println("✅ User table migrated")
+	log.Println("✅ Profile table migrated") 
+	log.Println("✅ Connection table migrated")
+	log.Println("✅ Message table migrated")
+	log.Println("✅ TypingStatus table migrated")
+	
+	return nil
 }
 
 // loadEnvironment loads the appropriate .env file

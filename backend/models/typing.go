@@ -11,6 +11,7 @@ type TypingStatus struct {
 	IsTyping  bool      `gorm:"not null" json:"is_typing"`
 	Timestamp time.Time `json:"timestamp"`
 	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // TypingTimeout is the duration after which typing status automatically resets

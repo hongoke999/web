@@ -40,11 +40,23 @@ func (h *DevHandler) GetDatabaseInfo(c *gin.Context) {
 
 // ResetDatabase resets database to initial state
 func (h *DevHandler) ResetDatabase(c *gin.Context) {
-	// Drop all tables
-	h.db.Migrator().DropTable(&models.User{}, &models.Profile{}, &models.Connection{}, &models.Message{})
+	// Drop all tables including the new TypingStatus
+	h.db.Migrator().DropTable(
+		&models.User{}, 
+		&models.Profile{}, 
+		&models.Connection{}, 
+		&models.Message{},
+		&models.TypingStatus{},
+	)
 	
-	// Run migrations again
-	database.RunMigrations(h.db)
+	// Run migrations again including all models
+	h.db.AutoMigrate(
+		&models.User{},
+		&models.Profile{},
+		&models.Connection{},
+		&models.Message{},
+		&models.TypingStatus{},
+	)
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Operation successful", 
