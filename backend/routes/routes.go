@@ -76,6 +76,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, hub *ws.ChatHub) {
 
 		// Recommendations
 		api.GET("/recommendations", recHandler.GetRecommendations)
+		api.GET("/recommendations/enhanced", recHandler.GetEnhancedRecommendations) 
 		api.POST("/recommendations/:id/dismiss", recHandler.DismissRecommendation)
 
 		// Connections
@@ -98,6 +99,10 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, hub *ws.ChatHub) {
 		// Real-time features
 		api.POST("/chats/typing", chatHandler.SendTypingIndicator)
 		api.GET("/users/:id/online", chatHandler.GetOnlineStatus)
+		api.POST("/online-status", profileHandler.GetOnlineStatus) 
+
+		// WebSocket-related endpoints
+		api.GET("/ws/online-users", wsHandler.GetOnlineUsers)
 	}
 
 	// Serve static files for avatars

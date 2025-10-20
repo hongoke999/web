@@ -10,7 +10,9 @@ type Profile struct {
 	LastName   string    `json:"last_name"`
 	Bio        string    `json:"bio"`
 	Location   string    `json:"location"`
-	Interests  string    `json:"interests"` // JSON string
+	Latitude   float64   `json:"latitude"`    // Add this field
+	Longitude  float64   `json:"longitude"`   // Add this field
+	Interests  string    `json:"interests"`   // JSON string
 	Music      string    `json:"music"`
 	Food       string    `json:"food"`
 	Activities string    `json:"activities"`

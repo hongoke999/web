@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"matchme/backend/models"
+	"matchme/backend/utils"
 	"net/http"
 	"strconv"
 	"time"
@@ -158,40 +159,75 @@ func (h *RecommendationHandler) calculateRecommendations(currentProfile models.P
 
 // calculateMatchScore calculates a simple match score based on profile compatibility
 func (h *RecommendationHandler) calculateMatchScore(profile1, profile2 models.Profile) int {
-	score := 0
+    // Use the enhanced matching algorithm
+    enhancedScore := utils.CalculateEnhancedCompatibility(profile1, profile2)
+    return enhancedScore.TotalScore
+}
 
-	// Location match (highest weight)
-	if profile1.Location == profile2.Location {
-		score += 30
-	}
+// GetEnhancedRecommendations returns recommendations with detailed compatibility scores
+func (h *RecommendationHandler) GetEnhancedRecommendations(c *gin.Context) {
+    userID := c.MustGet("userID").(uint)
 
-	// Basic interest matching (simplified)
-	if profile1.Interests != "" && profile2.Interests != "" {
-		// In a real implementation, you'd parse the JSON and compare arrays
-		if len(profile1.Interests) > 0 && len(profile2.Interests) > 0 {
-			score += 20
-		}
-	}
+    // Check if user has complete profile
+    var profile models.Profile
+    if err := h.db.Where("user_id = ?", userID).First(&profile).Error; err != nil {
+        c.JSON(http.StatusForbidden, gin.H{"error": "Profile not complete"})
+        return
+    }
 
-	// Music preference matching
-	if profile1.Music != "" && profile2.Music != "" {
-		score += 15
-	}
+    // Count biographical data points
+    dataPoints := 0
+    if profile.Bio != "" { dataPoints++ }
+    if profile.Location != "" { dataPoints++ }
+    if profile.Interests != "" { dataPoints++ }
+    if profile.Music != "" { dataPoints++ }
+    if profile.Food != "" { dataPoints++ }
+    if profile.Activities != "" { dataPoints++ }
+    if profile.LookingFor != "" { dataPoints++ }
 
-	// Food preference matching  
-	if profile1.Food != "" && profile2.Food != "" {
-		score += 15
-	}
+    if dataPoints < 5 {
+        c.JSON(http.StatusForbidden, gin.H{"error": "Profile must have at least 5 biographical data points"})
+        return
+    }
 
-	// Activities matching
-	if profile1.Activities != "" && profile2.Activities != "" {
-		score += 10
-	}
+    // Get all other users with complete profiles
+    var otherProfiles []models.Profile
+    if err := h.db.Where("user_id != ?", userID).Find(&otherProfiles).Error; err != nil {
+        c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get recommendations"})
+        return
+    }
 
-	// Looking for compatibility
-	if profile1.LookingFor != "" && profile2.LookingFor != "" {
-		score += 10
-	}
+    // Calculate enhanced match scores and get top 10
+    recommendations := utils.GetMatchRecommendations(userID, otherProfiles, 10)
 
-	return score
+    // Return detailed recommendations with scores
+    enhancedRecommendations := make([]map[string]interface{}, len(recommendations))
+    for i, rec := range recommendations {
+        compatibility := utils.CalculateEnhancedCompatibility(profile, rec)
+        enhancedRecommendations[i] = map[string]interface{}{
+            "user_id":       rec.UserID,
+            "first_name":    rec.FirstName,
+            "last_name":     rec.LastName,
+            "avatar_url":    rec.AvatarURL,
+            "location":      rec.Location,
+            "total_score":   compatibility.TotalScore,
+            "compatibility": compatibility.Compatibility,
+            "breakdown": map[string]int{
+                "location":   compatibility.LocationScore,
+                "interests":  compatibility.InterestScore,
+                "music":      compatibility.MusicScore,
+                "food":       compatibility.FoodScore,
+                "activities": compatibility.ActivityScore,
+                "goals":      compatibility.LookingForScore,
+                "distance":   compatibility.DistanceScore,
+            },
+        }
+    }
+
+    c.JSON(http.StatusOK, gin.H{
+        "message": "Operation successful",
+        "data": gin.H{
+            "recommendations": enhancedRecommendations,
+        },
+    })
 }
