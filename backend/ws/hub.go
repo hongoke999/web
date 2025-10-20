@@ -120,20 +120,40 @@ func (h *ChatHub) handleClientUnregister(client *Client) {
 
 // handleBroadcast handles different types of broadcast messages
 func (h *ChatHub) handleBroadcast(message *WebSocketMessage) {
-	switch message.Type {
-	case "message":
-		h.broadcastToUser(message.UserID, message)
-	case "typing_start":
-		h.handleTypingStart(message)
-	case "typing_stop":
-		h.handleTypingStop(message)
-	case "read_receipt":
-		h.broadcastToUser(message.UserID, message)
-	case "user_online", "user_offline":
-		h.broadcastToConnectedUsers(message.UserID, message)
-	default:
-		h.broadcastToUser(message.UserID, message)
-	}
+    // Add nil check for message
+    if message == nil {
+        log.Printf("Warning: Received nil message in broadcast")
+        return
+    }
+    
+    // Add nil check for hub
+    if h == nil {
+        log.Printf("Error: Hub is nil")
+        return
+    }
+
+    switch message.Type {
+    case "message":
+        if message.UserID != 0 {
+            h.broadcastToUser(message.UserID, message)
+        }
+    case "typing_start":
+        h.handleTypingStart(message)
+    case "typing_stop":
+        h.handleTypingStop(message)
+    case "read_receipt":
+        if message.UserID != 0 {
+            h.broadcastToUser(message.UserID, message)
+        }
+    case "user_online", "user_offline":
+        if message.UserID != 0 {
+            h.broadcastToConnectedUsers(message.UserID, message)
+        }
+    default:
+        if message.UserID != 0 {
+            h.broadcastToUser(message.UserID, message)
+        }
+    }
 }
 
 // handleTypingStart handles typing start events with auto-timeout
