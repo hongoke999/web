@@ -21,23 +21,26 @@ import (
 func TestWebSocketEndToEnd(t *testing.T) {
 	// Setup router with WebSocket - use a properly initialized hub
 	hub := &ws.ChatHub{
-		Clients:        make(map[uint]*ws.Client),
-		Broadcast:      make(chan *ws.WebSocketMessage, 100),
-		Register:       make(chan *ws.Client, 10),
-		Unregister:     make(chan *ws.Client, 10),
-		TypingTimeouts: make(map[string]*time.Timer),
-		DB:             testDB,
+			Clients:        make(map[uint]*ws.Client),
+			Broadcast:      make(chan *ws.WebSocketMessage, 100),
+			Register:       make(chan *ws.Client, 10),
+			Unregister:     make(chan *ws.Client, 10),
+			TypingTimeouts: make(map[string]*time.Timer),
+			DB:             testDB,
 	}
 
-	// Run hub with panic recovery
+	// Run hub with panic recovery and proper cleanup
 	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				t.Logf("Hub recovered from panic: %v", r)
-			}
-		}()
-		hub.Run()
+			defer func() {
+					if r := recover(); r != nil {
+							t.Logf("Hub recovered from panic: %v", r)
+					}
+			}()
+			hub.Run()
 	}()
+
+	// Give hub time to start
+	time.Sleep(100 * time.Millisecond)
 
 	router := gin.New()
 	router.Use(middleware.CORSMiddleware())
@@ -155,8 +158,10 @@ func TestWebSocketEndToEnd(t *testing.T) {
 		t.Logf("Online status response: %+v", data)
 	})
 	
-	// Clean up hub
-	close(hub.Broadcast)
-	close(hub.Register) 
-	close(hub.Unregister)
+	// Proper cleanup at the end
+	defer func() {
+			close(hub.Broadcast)
+			close(hub.Register)
+			close(hub.Unregister)
+	}()
 }

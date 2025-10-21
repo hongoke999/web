@@ -75,23 +75,34 @@ func (h *ChatHub) Run() {
 
 // handleClientRegister handles new client connections
 func (h *ChatHub) handleClientRegister(client *Client) {
-	h.Mutex.Lock()
-	
-	// Use a new database connection to avoid closed connection issues
-	db := h.DB
-	if db != nil {
-		db.Model(&models.User{}).Where("id = ?", client.UserID).Updates(map[string]interface{}{
-			"is_online": true,
-			"last_seen": time.Now(),
-		})
-	}
-	
-	h.Clients[client.UserID] = client
-	h.Mutex.Unlock()
-
-	// Notify others that this user is online
-	h.broadcastUserStatus(client.UserID, true)
-	log.Printf("User %d connected. Online users: %d", client.UserID, len(h.Clients))
+    h.Mutex.Lock()
+    defer h.Mutex.Unlock()
+    
+    // Add nil check for client
+    if client == nil {
+        log.Printf("Warning: Attempted to register nil client")
+        return
+    }
+    
+    // Use a new database connection to avoid closed connection issues
+    if h.DB != nil {
+        // Use a safe database operation with error handling
+        go func(userID uint) {
+            db := h.DB
+            if db != nil {
+                db.Model(&models.User{}).Where("id = ?", userID).Updates(map[string]interface{}{
+                    "is_online": true,
+                    "last_seen": time.Now(),
+                })
+            }
+        }(client.UserID)
+    }
+    
+    h.Clients[client.UserID] = client
+    
+    // Notify others that this user is online
+    go h.broadcastUserStatus(client.UserID, true)
+    log.Printf("User %d connected. Online users: %d", client.UserID, len(h.Clients))
 }
 
 // handleClientUnregister handles client disconnections

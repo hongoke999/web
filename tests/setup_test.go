@@ -34,6 +34,10 @@ func TestMain(m *testing.M) {
 
 // setupTestEnvironment initializes test database and router
 func setupTestEnvironment() {
+	// Set test environment variables
+	os.Setenv("ENVIRONMENT", "test")
+	os.Setenv("JWT_SECRET", "test-secret-key-for-testing-only")
+
 	// Use in-memory SQLite for testing
 	var err error
 	testDB, err = gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{})
