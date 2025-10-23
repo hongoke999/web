@@ -5,3 +5,6 @@ data/matchme.db
 
 # Temporary files
 server.log
+
+# node packages
+frontend/node_modules
