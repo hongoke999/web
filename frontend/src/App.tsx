@@ -33,6 +33,10 @@ const ScreenManager: React.FC = () => {
   const { state } = useApp();
   const { currentScreen, isLoggedIn } = state;
 
+  // Screens that should NOT show navigation
+  const noNavigationScreens = ['login', 'profile-setup'];
+  const shouldShowNavigation = isLoggedIn && !noNavigationScreens.includes(currentScreen);
+
   const renderScreen = () => {
     switch (currentScreen) {
       case 'login':
@@ -62,8 +66,8 @@ const ScreenManager: React.FC = () => {
 
   return (
     <div>
-      {isLoggedIn && <Navigation />}
-      <main className="container">
+      {shouldShowNavigation && <Navigation />}
+      <main className={`container ${!shouldShowNavigation ? 'full-height' : ''}`}>
         {renderScreen()}
       </main>
     </div>
@@ -78,17 +82,8 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (user) {
       setLoggedIn(true);
-      
-      // If user exists but no profile data in localStorage, they should complete profile
-      // This handles edge cases where profile data might be lost
-      const hasProfile = localStorage.getItem('userProfile');
-      if (!hasProfile && state.currentScreen !== 'profile-setup') {
-        // This would normally be handled by the backend, but for demo purposes
-        // we'll assume returning users have profiles
-        console.log('User logged in but no profile found - this should not happen for returning users');
-      }
     }
-  }, [user, setLoggedIn, state.currentScreen]);
+  }, [user, setLoggedIn]);
 
   if (isLoading) {
     return (
