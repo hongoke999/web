@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useApp } from '../contexts/AppContext';
 
 const Navigation: React.FC = () => {
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
   const { state, setCurrentScreen } = useApp();
   const { isLoggedIn, isAdmin, profile } = state;
   const [dropdownOpen, setDropdownOpen] = useState(false);

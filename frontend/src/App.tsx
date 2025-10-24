@@ -76,7 +76,7 @@ const ScreenManager: React.FC = () => {
 
 const AppContent: React.FC = () => {
   const { user, isLoading } = useAuth();
-  const { state, setLoggedIn } = useApp();
+  const { setLoggedIn } = useApp();
   
   // Sync authentication state between AuthContext and AppContext
   useEffect(() => {

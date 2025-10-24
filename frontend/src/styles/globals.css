@@ -295,6 +295,9 @@ select {
   padding: 12px 16px;
   border: var(--border);
   font-family: 'Inter', sans-serif;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
 }
 
 input:focus {
@@ -688,6 +691,8 @@ input:focus {
   outline: none;
   margin: 1rem 0;
   -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
 }
 
 .distance-slider::-webkit-slider-thumb {
