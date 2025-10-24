@@ -28,13 +28,8 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
       // Set logged in state
       setLoggedIn(true);
       
-      // Check if profile needs setup
-      const hasProfile = localStorage.getItem('userProfile');
-      if (!hasProfile) {
-        setCurrentScreen('profile-setup');
-      } else {
-        setCurrentScreen('recommendations');
-      }
+      // Login always goes to recommendations - profile should already exist
+      setCurrentScreen('recommendations');
     } catch (err: any) {
       console.error('Login error:', err);
       const errorMessage = err.response?.data?.error 

@@ -44,7 +44,7 @@ const ProfileSetup: React.FC = () => {
     updateProfile(profileData);
     localStorage.setItem('userProfile', JSON.stringify(profileData));
     
-    // Ensure user is logged in
+    // Ensure user is logged in and go to recommendations
     setLoggedIn(true);
     setCurrentScreen('recommendations');
   };
@@ -52,7 +52,10 @@ const ProfileSetup: React.FC = () => {
   return (
     <div className="profile-card">
       <div className="card-header">
-        <h3>Profile Setup</h3>
+        <h3>Complete Your Profile</h3>
+        <p style={{ marginTop: '8px', color: '#666', fontSize: '0.9rem' }}>
+          Tell us about yourself to get better recommendations
+        </p>
       </div>
       <div className="card-body">
         <form id="profile-setup-form" onSubmit={handleSubmit}>
@@ -193,7 +196,7 @@ const ProfileSetup: React.FC = () => {
 
           <div className="text-center mt-6">
             <Button type="submit" variant="primary" className="btn-lg">
-              Save Profile
+              Complete Profile & Start Matching
             </Button>
           </div>
         </form>

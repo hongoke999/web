@@ -36,6 +36,7 @@ const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
       await register(email, password);
       // Set logged in state
       setLoggedIn(true);
+      // Registration goes to profile setup for new users
       setCurrentScreen('profile-setup');
     } catch (err: any) {
       setError(err.response?.data?.error || 'Registration failed');
