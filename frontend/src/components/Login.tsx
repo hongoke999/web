@@ -13,7 +13,7 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { login } = useAuth();
-  const { setCurrentScreen } = useApp();
+  const { setCurrentScreen, setLoggedIn } = useApp();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,6 +24,9 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
       console.log('Attempting login with:', { email });
       await login(email, password);
       console.log('Login successful');
+      
+      // Set logged in state
+      setLoggedIn(true);
       
       // Check if profile needs setup
       const hasProfile = localStorage.getItem('userProfile');

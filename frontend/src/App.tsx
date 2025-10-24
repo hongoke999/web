@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { AppProvider, useApp } from './contexts/AppContext';
 import Navigation from './components/Navigation';
@@ -31,7 +31,7 @@ const AuthScreen: React.FC = () => {
 
 const ScreenManager: React.FC = () => {
   const { state } = useApp();
-  const { currentScreen } = state;
+  const { currentScreen, isLoggedIn } = state;
 
   const renderScreen = () => {
     switch (currentScreen) {
@@ -62,7 +62,7 @@ const ScreenManager: React.FC = () => {
 
   return (
     <div>
-      <Navigation />
+      {isLoggedIn && <Navigation />}
       <main className="container">
         {renderScreen()}
       </main>
@@ -70,11 +70,39 @@ const ScreenManager: React.FC = () => {
   );
 };
 
+const AppContent: React.FC = () => {
+  const { user, isLoading } = useAuth();
+  const { state, setLoggedIn } = useApp();
+  
+  // Sync authentication state between AuthContext and AppContext
+  useEffect(() => {
+    if (user) {
+      setLoggedIn(true);
+    }
+  }, [user, setLoggedIn]);
+
+  if (isLoading) {
+    return (
+      <div style={{ 
+        display: 'flex', 
+        justifyContent: 'center', 
+        alignItems: 'center', 
+        height: '100vh',
+        background: 'var(--warm-white)'
+      }}>
+        <div>Loading...</div>
+      </div>
+    );
+  }
+
+  return <ScreenManager />;
+};
+
 const App: React.FC = () => {
   return (
     <AuthProvider>
       <AppProvider>
-        <ScreenManager />
+        <AppContent />
       </AppProvider>
     </AuthProvider>
   );

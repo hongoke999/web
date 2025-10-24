@@ -19,6 +19,7 @@ const Navigation: React.FC = () => {
     setDropdownOpen(false);
   };
 
+  // Only show navigation if user is logged in
   if (!isLoggedIn) {
     return null;
   }

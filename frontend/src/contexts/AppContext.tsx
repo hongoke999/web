@@ -41,7 +41,7 @@ const initialAppState: AppState = {
   },
   connections: [],
   profile: initialProfile,
-  isLoggedIn: false,
+  isLoggedIn: false, // This should be updated when user logs in
   isAdmin: false,
   activePreviewChat: null,
   currentScreen: 'login',
@@ -62,6 +62,7 @@ interface AppContextType {
   setCurrentScreen: (screen: string) => void;
   setViewingUser: (userId: number | null) => void;
   updateProximityFilter: (filter: Partial<ProximityFilter>) => void;
+  setLoggedIn: (loggedIn: boolean) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -177,6 +178,10 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
     }));
   };
 
+  const setLoggedIn = (loggedIn: boolean) => {
+    setState(prev => ({ ...prev, isLoggedIn: loggedIn }));
+  };
+
   const value: AppContextType = {
     state,
     setState,
@@ -190,6 +195,7 @@ export const AppProvider: React.FC<AppProviderProps> = ({ children }) => {
     setCurrentScreen,
     setViewingUser,
     updateProximityFilter,
+    setLoggedIn,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -4,7 +4,7 @@ import Button from './common/Button';
 import AvatarUpload from './common/AvatarUpload';
 
 const ProfileSetup: React.FC = () => {
-  const { updateProfile, setCurrentScreen } = useApp();
+  const { updateProfile, setCurrentScreen, setLoggedIn } = useApp();
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -43,6 +43,9 @@ const ProfileSetup: React.FC = () => {
 
     updateProfile(profileData);
     localStorage.setItem('userProfile', JSON.stringify(profileData));
+    
+    // Ensure user is logged in
+    setLoggedIn(true);
     setCurrentScreen('recommendations');
   };
 

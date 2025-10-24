@@ -14,7 +14,7 @@ const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const { register } = useAuth();
-  const { setCurrentScreen } = useApp();
+  const { setCurrentScreen, setLoggedIn } = useApp();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,6 +34,8 @@ const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
 
     try {
       await register(email, password);
+      // Set logged in state
+      setLoggedIn(true);
       setCurrentScreen('profile-setup');
     } catch (err: any) {
       setError(err.response?.data?.error || 'Registration failed');
