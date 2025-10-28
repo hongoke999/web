@@ -12,9 +12,9 @@ import (
 	"gorm.io/gorm"
 )
 
-// RecommendationResponse returns full user profiles instead of just IDs
+// RecommendationResponse returns only user IDs as per requirements
 type RecommendationResponse struct {
-	Users []UserProfileResponse `json:"users"`
+	Users []uint `json:"users"`
 }
 
 // UserProfileResponse contains public profile data for recommendations
@@ -67,20 +67,75 @@ func GetRecommendations(c *gin.Context) {
 	}
 
 	// Get recommendations using enhanced algorithm
-	recommendations, err := getEnhancedRecommendedUsers(currentUserID)
+	recommendationIDs, err := getEnhancedRecommendedUserIDs(currentUserID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get recommendations: " + err.Error()})
 		return
 	}
 
 	response := RecommendationResponse{
-		Users: recommendations,
+		Users: recommendationIDs,
 	}
 
 	c.JSON(http.StatusOK, response)
 }
 
-// getEnhancedRecommendedUsers implements the improved matching algorithm
+// getEnhancedRecommendedUserIDs returns only user IDs as per requirements
+func getEnhancedRecommendedUserIDs(currentUserID uint) ([]uint, error) {
+	var recommendationIDs []uint
+
+	// Get current user's profile
+	var currentProfile models.Profile
+	if err := database.DB.Where("user_id = ?", currentUserID).First(&currentProfile).Error; err != nil {
+		return nil, err
+	}
+
+	// Get all other users' profiles with efficient query
+	var otherProfiles []models.Profile
+	if err := database.DB.Where("user_id != ?", currentUserID).Find(&otherProfiles).Error; err != nil {
+		return nil, err
+	}
+
+	// Score and filter users
+	var scoredUsers []scoredProfile
+
+	for _, profile := range otherProfiles {
+		// Skip if already connected or dismissed
+		if isAlreadyInteracted(currentUserID, profile.UserID) {
+			continue
+		}
+
+		// Calculate enhanced match score
+		matchScore := utils.CalculateEnhancedMatchScore(currentProfile, profile)
+		
+		// Only include users with good enough scores (threshold: 30 points)
+		if matchScore.TotalScore >= 30 {
+			scoredUsers = append(scoredUsers, scoredProfile{
+				Profile: profile,
+				Score:   matchScore,
+			})
+		}
+	}
+
+	// Sort by total score (highest first)
+	sort.Slice(scoredUsers, func(i, j int) bool {
+		return scoredUsers[i].Score.TotalScore > scoredUsers[j].Score.TotalScore
+	})
+
+	// Take top 10 recommendations
+	maxResults := 10
+	if len(scoredUsers) < maxResults {
+		maxResults = len(scoredUsers)
+	}
+
+	for i := 0; i < maxResults; i++ {
+		recommendationIDs = append(recommendationIDs, scoredUsers[i].Profile.UserID)
+	}
+
+	return recommendationIDs, nil
+}
+
+// getEnhancedRecommendedUsers implements the improved matching algorithm (legacy function for internal use)
 func getEnhancedRecommendedUsers(currentUserID uint) ([]UserProfileResponse, error) {
 	var recommendations []UserProfileResponse
 

@@ -52,6 +52,14 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 			profile.POST("/avatar", handlers.UploadAvatar)
 		}
 
+		// Me routes (shortcuts to users/{id})
+		me := protected.Group("/me")
+		{
+			me.GET("", handlers.GetMe)
+			me.GET("/profile", handlers.GetMeProfile)
+			me.GET("/bio", handlers.GetMeBio)
+		}
+
 		// User routes
 		users := protected.Group("/users")
 		{
@@ -70,9 +78,12 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 		// Connection routes
 		connections := protected.Group("/connections")
 		{
+			connections.GET("", handlers.GetConnections)
+			connections.GET("/requests", handlers.GetConnectionRequests)
 			connections.POST("/request", handlers.SendConnectionRequest)
 			connections.POST("/:id/accept", handlers.AcceptConnection)
 			connections.POST("/:id/decline", handlers.DeclineConnection)
+			connections.DELETE("/:id", handlers.DisconnectUser)
 		}
 	}
 

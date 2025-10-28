@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
-import Button from './common/Button';
+import { useAuth } from '../../contexts/AuthContext';
+import Button from '../ui/Button';
 
 interface LoginProps {
   onSwitchToRegister: () => void;
@@ -58,12 +58,12 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
           />
         </div>
         {error && (
-          <div style={{ color: 'var(--primary-coral)', marginBottom: '1rem', textAlign: 'center' }}>
+          <div className="error-message" style={{ marginBottom: '1rem', textAlign: 'center' }}>
             {error}
           </div>
         )}
-        <Button type="submit" variant="primary" disabled={isLoading} className="w-100">
-          {isLoading ? 'Logging in...' : 'Login'}
+        <Button type="submit" variant="primary" loading={isLoading} className="w-100">
+          Login
         </Button>
       </form>
       <p className="register-text">
