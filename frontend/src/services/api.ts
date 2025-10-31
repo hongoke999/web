@@ -26,9 +26,13 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-      window.location.href = '/login';
+      // Only redirect if not already on login/register pages
+      const currentPath = window.location.pathname;
+      if (currentPath !== '/login' && currentPath !== '/register' && currentPath !== '/') {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        window.location.href = '/';
+      }
     }
     return Promise.reject(error);
   }
@@ -53,6 +57,46 @@ export const authAPI = {
 export const userAPI = {
   getCurrentUser: async (): Promise<User> => {
     const response = await api.get('/api/protected');
+    return response.data;
+  },
+};
+
+export interface ProfileRequest {
+  first_name: string;
+  last_name: string;
+  bio?: string;
+  location: string;
+  interests?: string;
+  music?: string;
+  food?: string;
+  activities?: string;
+  looking_for?: string;
+}
+
+export interface ProfileResponse {
+  user_id: number;
+  first_name: string;
+  last_name: string;
+  bio: string;
+  location: string;
+  interests: string;
+  music: string;
+  food: string;
+  activities: string;
+  looking_for: string;
+  avatar_url: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export const profileAPI = {
+  getProfile: async (): Promise<ProfileResponse> => {
+    const response = await api.get('/api/me/profile');
+    return response.data;
+  },
+
+  createOrUpdateProfile: async (data: ProfileRequest): Promise<ProfileResponse> => {
+    const response = await api.put('/api/me/profile', data);
     return response.data;
   },
 };

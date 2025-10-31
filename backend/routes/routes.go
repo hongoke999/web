@@ -44,28 +44,22 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 	{
 		protected.GET("/protected", handlers.ProtectedRoute)
 
-		// Profile routes
-		profile := protected.Group("/me")
-		{
-			profile.GET("/profile", handlers.GetCurrentUserProfile)
-			profile.PUT("/profile", handlers.CreateOrUpdateProfile)
-			profile.POST("/avatar", handlers.UploadAvatar)
-		}
-
-		// Me routes (shortcuts to users/{id})
+		// Me routes (user's own data)
 		me := protected.Group("/me")
 		{
 			me.GET("", handlers.GetMe)
-			me.GET("/profile", handlers.GetMeProfile)
+			me.GET("/profile", handlers.GetCurrentUserProfile) // Full profile with all fields
+			me.PUT("/profile", handlers.CreateOrUpdateProfile)
+			me.POST("/avatar", handlers.UploadAvatar)
 			me.GET("/bio", handlers.GetMeBio)
 		}
 
 		// User routes
 		users := protected.Group("/users")
 		{
-			users.GET("/:id", handlers.GetUserPublicProfile)       // Basic info
+			users.GET("/:id", handlers.GetUserPublicProfile)         // Basic info
 			users.GET("/:id/profile", handlers.GetUserPublicProfile) // Full public profile
-			users.GET("/:id/bio", handlers.GetUserBio)             // Biographical data for matching
+			users.GET("/:id/bio", handlers.GetUserBio)               // Biographical data for matching
 		}
 
 		// Recommendation routes

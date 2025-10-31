@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { profileAPI } from '../../services/api';
 import Button from '../ui/Button';
 
 interface LoginProps {
@@ -7,11 +9,14 @@ interface LoginProps {
 }
 
 const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
+  const navigate = useNavigate();
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const { login } = useAuth();
+
+  // Redirect only after successful login (handled in handleSubmit)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -20,6 +25,19 @@ const Login: React.FC<LoginProps> = ({ onSwitchToRegister }) => {
 
     try {
       await login(email, password);
+      // After login, check if user has a profile
+      try {
+        await profileAPI.getProfile();
+        // Profile exists, go to dashboard
+        navigate('/dashboard', { replace: true });
+      } catch (err: any) {
+        // Profile doesn't exist, go to profile setup
+        if (err.response?.status === 404) {
+          navigate('/profile-setup', { replace: true });
+        } else {
+          navigate('/dashboard', { replace: true });
+        }
+      }
     } catch (err: any) {
       setError(err.response?.data?.error || 'Login failed');
     } finally {

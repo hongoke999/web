@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"matchme/backend/models"
-	"matchme/backend/utils"
-	"matchme/database"
 
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -17,15 +15,15 @@ import (
 
 // Comprehensive test data with 100+ users
 var testUsers = []struct {
-	Email     string
-	Password  string
-	FirstName string
-	LastName  string
-	Bio       string
-	Location  string
-	Interests []string
-	Music     []string
-	Food      []string
+	Email      string
+	Password   string
+	FirstName  string
+	LastName   string
+	Bio        string
+	Location   string
+	Interests  []string
+	Music      []string
+	Food       []string
 	Activities []string
 	LookingFor []string
 }{
@@ -33,41 +31,41 @@ var testUsers = []struct {
 	{"alex.chen@tech.com", "password123", "Alex", "Chen", "Software engineer passionate about AI and machine learning", "San Francisco, CA", []string{"coding", "AI", "gaming", "hiking"}, []string{"electronic", "jazz", "classical"}, []string{"sushi", "ramen", "vegan"}, []string{"hackathons", "conferences", "rock climbing"}, []string{"tech professionals", "AI enthusiasts", "gamers"}},
 	{"sarah.johnson@dev.com", "password123", "Sarah", "Johnson", "Full-stack developer who loves building web apps", "Seattle, WA", []string{"web development", "photography", "yoga"}, []string{"indie", "pop", "acoustic"}, []string{"mediterranean", "thai", "healthy"}, []string{"yoga", "photography", "travel"}, []string{"developers", "creative types", "health enthusiasts"}},
 	{"mike.rodriguez@startup.com", "password123", "Mike", "Rodriguez", "Startup founder looking for co-founders and mentors", "Austin, TX", []string{"entrepreneurship", "networking", "fitness"}, []string{"rock", "hip-hop", "electronic"}, []string{"mexican", "bbq", "craft beer"}, []string{"networking events", "gym", "startup meetups"}, []string{"entrepreneurs", "investors", "mentors"}},
-	
+
 	// Creative Professionals
 	{"emma.wilson@design.com", "password123", "Emma", "Wilson", "UI/UX designer who loves creating beautiful experiences", "New York, NY", []string{"design", "art", "travel", "coffee"}, []string{"indie", "folk", "electronic"}, []string{"italian", "french", "coffee"}, []string{"art galleries", "museums", "travel"}, []string{"designers", "artists", "travelers"}},
 	{"james.brown@music.com", "password123", "James", "Brown", "Music producer and DJ looking for collaborators", "Los Angeles, CA", []string{"music production", "DJing", "concerts"}, []string{"electronic", "hip-hop", "jazz"}, []string{"street food", "sushi", "cocktails"}, []string{"concerts", "clubs", "music festivals"}, []string{"musicians", "DJs", "music lovers"}},
 	{"lisa.garcia@art.com", "password123", "Lisa", "Garcia", "Visual artist and art teacher", "Portland, OR", []string{"painting", "sculpture", "teaching"}, []string{"classical", "world music", "ambient"}, []string{"organic", "vegetarian", "local"}, []string{"art studios", "galleries", "nature walks"}, []string{"artists", "teachers", "nature lovers"}},
-	
+
 	// Health & Fitness
 	{"david.kim@fitness.com", "password123", "David", "Kim", "Personal trainer and nutritionist", "Denver, CO", []string{"fitness", "nutrition", "outdoor activities"}, []string{"workout music", "rock", "electronic"}, []string{"protein", "vegetables", "smoothies"}, []string{"gym", "hiking", "martial arts"}, []string{"fitness enthusiasts", "health conscious", "outdoor lovers"}},
 	{"maria.silva@wellness.com", "password123", "Maria", "Silva", "Yoga instructor and meditation teacher", "Boulder, CO", []string{"yoga", "meditation", "mindfulness"}, []string{"ambient", "classical", "nature sounds"}, []string{"plant-based", "organic", "tea"}, []string{"yoga studios", "nature", "retreats"}, []string{"yogis", "meditators", "spiritual seekers"}},
 	{"tom.anderson@running.com", "password123", "Tom", "Anderson", "Marathon runner and running coach", "Boston, MA", []string{"running", "marathons", "coaching"}, []string{"upbeat", "rock", "electronic"}, []string{"carbs", "protein", "hydration"}, []string{"running trails", "races", "gym"}, []string{"runners", "athletes", "coaches"}},
-	
+
 	// Food & Culinary
 	{"chef.anna@culinary.com", "password123", "Anna", "Martinez", "Professional chef and food blogger", "Chicago, IL", []string{"cooking", "food photography", "travel"}, []string{"jazz", "latin", "world music"}, []string{"everything", "experimental", "local"}, []string{"cooking classes", "food tours", "restaurants"}, []string{"chefs", "food lovers", "travelers"}},
 	{"baker.chris@bakery.com", "password123", "Chris", "Taylor", "Artisan baker and pastry chef", "San Diego, CA", []string{"baking", "pastry", "coffee"}, []string{"jazz", "classical", "indie"}, []string{"fresh bread", "pastries", "coffee"}, []string{"bakeries", "coffee shops", "markets"}, []string{"bakers", "coffee lovers", "food artisans"}},
-	
+
 	// Outdoor & Adventure
 	{"hiker.sam@outdoor.com", "password123", "Sam", "Wilson", "Outdoor enthusiast and hiking guide", "Salt Lake City, UT", []string{"hiking", "camping", "photography"}, []string{"folk", "acoustic", "nature sounds"}, []string{"trail mix", "dehydrated", "local"}, []string{"mountains", "trails", "camping"}, []string{"hikers", "outdoor lovers", "adventurers"}},
 	{"climber.jess@rock.com", "password123", "Jess", "Thompson", "Rock climber and adventure photographer", "Moab, UT", []string{"rock climbing", "photography", "adventure"}, []string{"rock", "electronic", "indie"}, []string{"energy bars", "water", "local"}, []string{"climbing gyms", "outdoor walls", "adventure"}, []string{"climbers", "adventurers", "photographers"}},
-	
+
 	// Gaming & Tech
 	{"gamer.ryan@esports.com", "password123", "Ryan", "Lee", "Professional gamer and streamer", "Las Vegas, NV", []string{"gaming", "streaming", "esports"}, []string{"electronic", "rock", "hip-hop"}, []string{"energy drinks", "pizza", "snacks"}, []string{"gaming tournaments", "streaming", "LAN parties"}, []string{"gamers", "streamers", "esports players"}},
 	{"dev.amy@indie.com", "password123", "Amy", "Chen", "Indie game developer and pixel artist", "Portland, OR", []string{"game development", "pixel art", "retro gaming"}, []string{"chiptune", "electronic", "indie"}, []string{"ramen", "boba", "asian"}, []string{"game jams", "art galleries", "retro gaming"}, []string{"game developers", "artists", "retro gamers"}},
-	
+
 	// Music & Entertainment
 	{"musician.jake@band.com", "password123", "Jake", "Rodriguez", "Guitarist and songwriter in a local band", "Nashville, TN", []string{"music", "songwriting", "performing"}, []string{"rock", "blues", "folk"}, []string{"bbq", "whiskey", "local"}, []string{"concerts", "open mics", "recording studios"}, []string{"musicians", "songwriters", "music lovers"}},
 	{"dj.sophia@nightlife.com", "password123", "Sophia", "Kumar", "DJ and nightlife promoter", "Miami, FL", []string{"DJing", "nightlife", "music production"}, []string{"electronic", "house", "techno"}, []string{"cocktails", "tapas", "late night"}, []string{"clubs", "festivals", "parties"}, []string{"DJs", "party people", "music producers"}},
-	
+
 	// Academic & Research
 	{"prof.michael@university.com", "password123", "Michael", "Johnson", "Physics professor and researcher", "Cambridge, MA", []string{"physics", "research", "teaching"}, []string{"classical", "jazz", "ambient"}, []string{"coffee", "sandwiches", "wine"}, []string{"libraries", "conferences", "museums"}, []string{"academics", "researchers", "intellectuals"}},
 	{"grad.student@phd.com", "password123", "Rachel", "Davis", "PhD student in psychology", "Berkeley, CA", []string{"psychology", "research", "writing"}, []string{"indie", "folk", "classical"}, []string{"coffee", "healthy", "vegetarian"}, []string{"libraries", "coffee shops", "research"}, []string{"grad students", "researchers", "academics"}},
-	
+
 	// Business & Finance
 	{"banker.mark@finance.com", "password123", "Mark", "Williams", "Investment banker and financial advisor", "New York, NY", []string{"finance", "investing", "networking"}, []string{"jazz", "classical", "electronic"}, []string{"fine dining", "wine", "steak"}, []string{"networking events", "golf", "wine tastings"}, []string{"professionals", "investors", "entrepreneurs"}},
 	{"consultant.lisa@strategy.com", "password123", "Lisa", "Anderson", "Management consultant and strategy expert", "Chicago, IL", []string{"strategy", "consulting", "travel"}, []string{"pop", "electronic", "jazz"}, []string{"business lunches", "international", "wine"}, []string{"business events", "travel", "networking"}, []string{"consultants", "executives", "professionals"}},
-	
+
 	// Add more users to reach 100+
 	{"user1@example.com", "password123", "User", "One", "Looking for meaningful connections", "Phoenix, AZ", []string{"reading", "movies", "coffee"}, []string{"pop", "rock", "indie"}, []string{"italian", "mexican", "asian"}, []string{"book clubs", "movie nights", "coffee shops"}, []string{"readers", "movie lovers", "coffee enthusiasts"}},
 	{"user2@example.com", "password123", "User", "Two", "Love outdoor activities and adventure", "Tucson, AZ", []string{"hiking", "biking", "photography"}, []string{"rock", "electronic", "folk"}, []string{"healthy", "local", "organic"}, []string{"trails", "parks", "outdoor events"}, []string{"outdoor lovers", "adventurers", "photographers"}},
@@ -114,10 +112,10 @@ var locations = []string{
 // Interest categories for random generation
 var interestCategories = map[string][]string{
 	"hobbies": {"reading", "writing", "photography", "painting", "drawing", "sculpture", "music", "singing", "dancing", "acting", "theater", "movies", "gaming", "board games", "puzzles", "gardening", "cooking", "baking", "crafts", "knitting", "sewing", "woodworking", "pottery", "jewelry making", "collecting", "antiques", "coins", "stamps", "comics", "books"},
-	"sports": {"running", "cycling", "swimming", "hiking", "climbing", "yoga", "pilates", "dancing", "martial arts", "boxing", "tennis", "golf", "basketball", "soccer", "football", "baseball", "volleyball", "badminton", "table tennis", "skiing", "snowboarding", "surfing", "skateboarding", "roller skating", "ice skating", "gymnastics", "weightlifting", "crossfit", "fitness", "aerobics"},
-	"tech": {"programming", "web development", "mobile development", "AI", "machine learning", "data science", "cybersecurity", "gaming", "streaming", "podcasting", "blogging", "vlogging", "social media", "digital marketing", "graphic design", "video editing", "photography", "drones", "robotics", "electronics", "3D printing", "VR", "AR", "blockchain", "cryptocurrency"},
+	"sports":  {"running", "cycling", "swimming", "hiking", "climbing", "yoga", "pilates", "dancing", "martial arts", "boxing", "tennis", "golf", "basketball", "soccer", "football", "baseball", "volleyball", "badminton", "table tennis", "skiing", "snowboarding", "surfing", "skateboarding", "roller skating", "ice skating", "gymnastics", "weightlifting", "crossfit", "fitness", "aerobics"},
+	"tech":    {"programming", "web development", "mobile development", "AI", "machine learning", "data science", "cybersecurity", "gaming", "streaming", "podcasting", "blogging", "vlogging", "social media", "digital marketing", "graphic design", "video editing", "photography", "drones", "robotics", "electronics", "3D printing", "VR", "AR", "blockchain", "cryptocurrency"},
 	"outdoor": {"hiking", "camping", "backpacking", "rock climbing", "mountain biking", "kayaking", "canoeing", "fishing", "hunting", "bird watching", "nature photography", "gardening", "farming", "beekeeping", "outdoor cooking", "stargazing", "astronomy", "geocaching", "orienteering", "survival skills", "bushcraft", "wildlife", "conservation", "environmentalism"},
-	"social": {"networking", "volunteering", "community service", "mentoring", "teaching", "coaching", "public speaking", "debate", "politics", "activism", "charity work", "fundraising", "event planning", "party planning", "hosting", "entertaining", "social media", "online communities", "forums", "discussion groups"},
+	"social":  {"networking", "volunteering", "community service", "mentoring", "teaching", "coaching", "public speaking", "debate", "politics", "activism", "charity work", "fundraising", "event planning", "party planning", "hosting", "entertaining", "social media", "online communities", "forums", "discussion groups"},
 }
 
 var musicGenres = []string{"rock", "pop", "jazz", "classical", "electronic", "hip-hop", "country", "folk", "blues", "reggae", "latin", "world music", "ambient", "indie", "alternative", "metal", "punk", "funk", "soul", "R&B", "gospel", "opera", "choral", "instrumental", "acoustic", "symphonic", "orchestral", "chamber music", "baroque", "romantic", "modern", "contemporary"}
@@ -174,17 +172,17 @@ func clearExistingData(db *gorm.DB) error {
 }
 
 func createUserWithProfile(db *gorm.DB, userData struct {
-	Email       string
-	Password    string
-	FirstName   string
-	LastName    string
-	Bio         string
-	Location    string
-	Interests   []string
-	Music       []string
-	Food        []string
-	Activities  []string
-	LookingFor  []string
+	Email      string
+	Password   string
+	FirstName  string
+	LastName   string
+	Bio        string
+	Location   string
+	Interests  []string
+	Music      []string
+	Food       []string
+	Activities []string
+	LookingFor []string
 }) error {
 	// Hash password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(userData.Password), bcrypt.DefaultCost)
@@ -228,17 +226,17 @@ func createUserWithProfile(db *gorm.DB, userData struct {
 }
 
 func generateRandomUser(userNum int) struct {
-	Email       string
-	Password    string
-	FirstName   string
-	LastName    string
-	Bio         string
-	Location    string
-	Interests   []string
-	Music       []string
-	Food        []string
-	Activities  []string
-	LookingFor  []string
+	Email      string
+	Password   string
+	FirstName  string
+	LastName   string
+	Bio        string
+	Location   string
+	Interests  []string
+	Music      []string
+	Food       []string
+	Activities []string
+	LookingFor []string
 } {
 	rand.Seed(time.Now().UnixNano() + int64(userNum))
 
@@ -246,7 +244,7 @@ func generateRandomUser(userNum int) struct {
 	firstName := generateRandomName("first")
 	lastName := generateRandomName("last")
 	location := locations[rand.Intn(len(locations))]
-	
+
 	// Generate interests from different categories
 	interests := generateRandomInterests()
 	music := generateRandomMusic()
@@ -258,36 +256,36 @@ func generateRandomUser(userNum int) struct {
 	bio := generateBioFromInterests(interests, firstName)
 
 	return struct {
-		Email       string
-		Password    string
-		FirstName   string
-		LastName    string
-		Bio         string
-		Location    string
-		Interests   []string
-		Music       []string
-		Food        []string
-		Activities  []string
-		LookingFor  []string
+		Email      string
+		Password   string
+		FirstName  string
+		LastName   string
+		Bio        string
+		Location   string
+		Interests  []string
+		Music      []string
+		Food       []string
+		Activities []string
+		LookingFor []string
 	}{
-		Email:       fmt.Sprintf("user%d@example.com", userNum),
-		Password:    "password123",
-		FirstName:   firstName,
-		LastName:    lastName,
-		Bio:         bio,
-		Location:    location,
-		Interests:   interests,
-		Music:       music,
-		Food:        food,
-		Activities:  activities,
-		LookingFor:  lookingFor,
+		Email:      fmt.Sprintf("user%d@example.com", userNum),
+		Password:   "password123",
+		FirstName:  firstName,
+		LastName:   lastName,
+		Bio:        bio,
+		Location:   location,
+		Interests:  interests,
+		Music:      music,
+		Food:       food,
+		Activities: activities,
+		LookingFor: lookingFor,
 	}
 }
 
 func generateRandomName(nameType string) string {
 	firstNames := []string{"Alex", "Sam", "Jordan", "Taylor", "Casey", "Morgan", "Riley", "Avery", "Quinn", "Blake", "Cameron", "Drew", "Emery", "Finley", "Hayden", "Jamie", "Kendall", "Logan", "Parker", "Reese", "Sage", "Skyler", "Spencer", "Sydney", "Tatum"}
 	lastNames := []string{"Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas", "Taylor", "Moore", "Jackson", "Martin", "Lee", "Perez", "Thompson", "White", "Harris"}
-	
+
 	if nameType == "first" {
 		return firstNames[rand.Intn(len(firstNames))]
 	}
@@ -297,13 +295,13 @@ func generateRandomName(nameType string) string {
 func generateRandomInterests() []string {
 	var interests []string
 	categories := []string{"hobbies", "sports", "tech", "outdoor", "social"}
-	
+
 	// Pick 3-6 random interests from different categories
 	numInterests := rand.Intn(4) + 3
 	for i := 0; i < numInterests; i++ {
 		category := categories[rand.Intn(len(categories))]
 		interest := interestCategories[category][rand.Intn(len(interestCategories[category]))]
-		
+
 		// Avoid duplicates
 		duplicate := false
 		for _, existing := range interests {
@@ -316,7 +314,7 @@ func generateRandomInterests() []string {
 			interests = append(interests, interest)
 		}
 	}
-	
+
 	return interests
 }
 
@@ -404,14 +402,14 @@ func generateBioFromInterests(interests []string, firstName string) string {
 		"Hi! I'm %s. I enjoy %s, %s, and %s. Looking forward to meaningful connections!",
 		"Hello! I'm %s and I'm into %s and %s. Always looking to learn and grow with others!",
 	}
-	
+
 	template := bioTemplates[rand.Intn(len(bioTemplates))]
-	
+
 	if len(interests) >= 2 {
 		return fmt.Sprintf(template, firstName, interests[0], interests[1])
 	} else if len(interests) >= 1 {
 		return fmt.Sprintf("Hi, I'm %s! I'm passionate about %s. Looking to connect with like-minded people!", firstName, interests[0])
 	}
-	
+
 	return fmt.Sprintf("Hi, I'm %s! Looking to connect with interesting people!", firstName)
 }

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import Button from '../ui/Button';
 
@@ -7,6 +8,7 @@ interface RegisterProps {
 }
 
 const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
+  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -32,8 +34,20 @@ const Register: React.FC<RegisterProps> = ({ onSwitchToLogin }) => {
 
     try {
       await register(email, password);
+      // Redirect to profile setup after successful registration
+      navigate('/profile-setup');
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Registration failed');
+      console.error('Registration error:', err);
+      if (err.response) {
+        // Server responded with error status
+        setError(err.response?.data?.error || `Registration failed: ${err.response.status} ${err.response.statusText}`);
+      } else if (err.request) {
+        // Request was made but no response received
+        setError('Unable to connect to server. Please check if the backend is running.');
+      } else {
+        // Something else happened
+        setError(err.message || 'Registration failed');
+      }
     } finally {
       setIsLoading(false);
     }

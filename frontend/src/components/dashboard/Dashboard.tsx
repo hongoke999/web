@@ -1,20 +1,76 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { profileAPI } from '../../services/api';
 import Button from '../ui/Button';
+
+interface ProfileField {
+  name: string;
+  label: string;
+  completed: boolean;
+  required: boolean;
+}
 
 const Dashboard: React.FC = () => {
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [profileComplete, setProfileComplete] = useState(0);
+  const [profileFields, setProfileFields] = useState<ProfileField[]>([]);
   const [stats, setStats] = useState({
     matches: 0,
     connections: 0,
     recommendations: 0
   });
 
-  // Mock data - replace with real API calls
+  // Load profile data and calculate completion
   useEffect(() => {
-    // Simulate loading user stats
-    setProfileComplete(75);
+    const loadProfile = async () => {
+      try {
+        const profileData = await profileAPI.getProfile();
+        
+        // Calculate profile completion
+        const fields: ProfileField[] = [
+          { name: 'first_name', label: 'First Name', completed: !!profileData.first_name, required: true },
+          { name: 'last_name', label: 'Last Name', completed: !!profileData.last_name, required: true },
+          { name: 'location', label: 'Location', completed: !!profileData.location, required: true },
+          { name: 'bio', label: 'Bio', completed: !!profileData.bio, required: false },
+          { name: 'interests', label: 'Interests', completed: !!profileData.interests && profileData.interests !== '[]', required: false },
+          { name: 'music', label: 'Music Preferences', completed: !!profileData.music && profileData.music !== '[]', required: false },
+          { name: 'food', label: 'Food Preferences', completed: !!profileData.food && profileData.food !== '[]', required: false },
+          { name: 'activities', label: 'Activities', completed: !!profileData.activities && profileData.activities !== '[]', required: false },
+          { name: 'looking_for', label: 'Looking For', completed: !!profileData.looking_for && profileData.looking_for !== '[]', required: false },
+        ];
+        
+        setProfileFields(fields);
+        
+        // Calculate completion percentage
+        const completed = fields.filter(f => f.completed).length;
+        const percentage = Math.round((completed / fields.length) * 100);
+        setProfileComplete(percentage);
+      } catch (err: any) {
+        // Profile doesn't exist or error loading
+        if (err.response?.status === 404) {
+          // No profile yet, show all fields as incomplete
+          const fields: ProfileField[] = [
+            { name: 'first_name', label: 'First Name', completed: false, required: true },
+            { name: 'last_name', label: 'Last Name', completed: false, required: true },
+            { name: 'location', label: 'Location', completed: false, required: true },
+            { name: 'bio', label: 'Bio', completed: false, required: false },
+            { name: 'interests', label: 'Interests', completed: false, required: false },
+            { name: 'music', label: 'Music Preferences', completed: false, required: false },
+            { name: 'food', label: 'Food Preferences', completed: false, required: false },
+            { name: 'activities', label: 'Activities', completed: false, required: false },
+            { name: 'looking_for', label: 'Looking For', completed: false, required: false },
+          ];
+          setProfileFields(fields);
+          setProfileComplete(0);
+        }
+      }
+    };
+    
+    loadProfile();
+    
+    // Mock stats - replace with real API calls later
     setStats({
       matches: 12,
       connections: 8,
@@ -23,36 +79,34 @@ const Dashboard: React.FC = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-primary-50">
+    <div style={{ minHeight: '100vh', backgroundColor: 'var(--warm-white)' }}>
       {/* Header */}
-      <header className="bg-white/95 backdrop-blur-sm border-b border-gray-200 sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex justify-between items-center">
-            <div className="logo">match-me</div>
-            <nav className="hidden md:flex">
-              <ul className="flex gap-8">
-                <li><a href="#" className="nav-link active">Discover</a></li>
-                <li><a href="#" className="nav-link">Connections</a></li>
-                <li><a href="#" className="nav-link">Messages</a></li>
-              </ul>
-            </nav>
-            <div className="profile-menu">
-              <div className="profile-toggle">
-                <div className="avatar status-online">
-                  {user?.name ? user.name.charAt(0).toUpperCase() : 'ME'}
-                </div>
-                <div className="username">{user?.name || 'Profile'}</div>
+      <header>
+        <div className="container header-content">
+          <div className="logo">match-me</div>
+          <nav>
+            <ul>
+              <li><a href="#" className="nav-link active">Discover</a></li>
+              <li><a href="#" className="nav-link">Connections</a></li>
+              <li><a href="#" className="nav-link">Messages</a></li>
+            </ul>
+          </nav>
+          <div className="profile-menu">
+            <div className="profile-toggle">
+              <div className="avatar status-online">
+                {user?.name ? user.name.charAt(0).toUpperCase() : 'ME'}
               </div>
-              <Button variant="ghost" onClick={logout} size="sm">
-                Logout
-              </Button>
+              <div className="username">{user?.name || 'Profile'}</div>
             </div>
+            <Button variant="ghost" onClick={logout} size="sm">
+              Logout
+            </Button>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="container mx-auto px-4 py-8">
+      <main className="container">
         {/* Welcome Section */}
         <div className="card card-gradient mb-8">
           <div className="card-header">
@@ -96,8 +150,34 @@ const Dashboard: React.FC = () => {
             <p className="text-gray-600 mb-4">
               Complete your profile to get better matches and increase your visibility!
             </p>
-            <Button variant="primary" size="lg">
-              Complete Profile
+            
+            {/* Profile Fields Checklist */}
+            <div className="mb-6">
+              <h3 className="text-lg font-semibold mb-3">Profile Fields</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {profileFields.map((field) => (
+                  <div 
+                    key={field.name} 
+                    className={`flex items-center gap-2 p-2 rounded ${field.completed ? 'bg-green-50' : 'bg-gray-50'}`}
+                  >
+                    <span className={`text-lg ${field.completed ? 'text-green-600' : 'text-gray-400'}`}>
+                      {field.completed ? '✓' : '○'}
+                    </span>
+                    <span className={`flex-1 ${field.completed ? 'text-gray-700' : 'text-gray-600'}`}>
+                      {field.label}
+                      {field.required && <span className="text-red-500 ml-1">*</span>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            
+            <Button 
+              variant="primary" 
+              size="lg"
+              onClick={() => navigate('/profile-setup')}
+            >
+              {profileComplete === 100 ? 'Edit Profile' : 'Complete Profile'}
             </Button>
           </div>
         </div>

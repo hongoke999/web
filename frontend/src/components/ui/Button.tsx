@@ -33,9 +33,9 @@ const Button: React.FC<ButtonProps> = ({
   };
   
   const sizeClasses = {
-    sm: 'text-sm px-3 py-2',
-    md: 'text-base px-6 py-3',
-    lg: 'text-lg px-8 py-4',
+    sm: 'btn-sm',
+    md: '',
+    lg: 'btn-lg',
   };
 
   const loadingClasses = loading ? 'btn-loading' : '';
