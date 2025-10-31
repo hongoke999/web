@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { profileAPI } from '../../services/api';
 import Button from '../ui/Button';
@@ -86,9 +86,9 @@ const Dashboard: React.FC = () => {
           <div className="logo">match-me</div>
           <nav>
             <ul>
-              <li><a href="#" className="nav-link active">Discover</a></li>
-              <li><a href="#" className="nav-link">Connections</a></li>
-              <li><a href="#" className="nav-link">Messages</a></li>
+              <li><Link to="/discover" className="nav-link">Discover</Link></li>
+              <li><Link to="/connections" className="nav-link">Connections</Link></li>
+              <li><Link to="/messages" className="nav-link">Messages</Link></li>
             </ul>
           </nav>
           <div className="profile-menu">
@@ -191,7 +191,7 @@ const Dashboard: React.FC = () => {
               </div>
               <h3 className="card-title mb-2">Discover</h3>
               <p className="text-gray-600 mb-4">Find new people to connect with</p>
-              <Button variant="outline" className="w-full">
+              <Button variant="outline" className="w-full" onClick={() => navigate('/discover')}>
                 Start Exploring
               </Button>
             </div>
@@ -204,7 +204,7 @@ const Dashboard: React.FC = () => {
               </div>
               <h3 className="card-title mb-2">Messages</h3>
               <p className="text-gray-600 mb-4">Chat with your connections</p>
-              <Button variant="outline" className="w-full">
+              <Button variant="outline" className="w-full" onClick={() => navigate('/messages')}>
                 View Messages
               </Button>
             </div>

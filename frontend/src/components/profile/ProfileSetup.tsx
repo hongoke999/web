@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { profileAPI } from '../../services/api';
 import Button from '../ui/Button';
 
@@ -98,9 +98,9 @@ const ProfileSetup: React.FC = () => {
           <div className="logo">match-me</div>
           <nav>
             <ul>
-              <li><a href="#" className="nav-link">Discover</a></li>
-              <li><a href="#" className="nav-link">Connections</a></li>
-              <li><a href="#" className="nav-link">Messages</a></li>
+              <li><Link to="/discover" className="nav-link">Discover</Link></li>
+              <li><Link to="/connections" className="nav-link">Connections</Link></li>
+              <li><Link to="/messages" className="nav-link">Messages</Link></li>
             </ul>
           </nav>
         </div>

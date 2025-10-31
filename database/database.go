@@ -61,6 +61,7 @@ func RunMigrations(db *gorm.DB) error {
         &models.User{},
         &models.Profile{},
         &models.Connection{},
+        &models.Message{},
     )
     
     if err != nil {

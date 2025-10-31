@@ -101,4 +101,148 @@ export const profileAPI = {
   },
 };
 
+// User API
+export interface UserResponse {
+  id: number;
+  name?: string;
+  avatar_url?: string;
+}
+
+export interface UserBioResponse {
+  id: number;
+  interests: string;
+  music: string;
+  food: string;
+  activities: string;
+  looking_for: string;
+  location: string;
+}
+
+export const usersAPI = {
+  getUser: async (id: number): Promise<UserResponse> => {
+    const response = await api.get(`/api/users/${id}`);
+    return response.data;
+  },
+
+  getUserProfile: async (id: number): Promise<ProfileResponse> => {
+    const response = await api.get(`/api/users/${id}/profile`);
+    return response.data;
+  },
+
+  getUserBio: async (id: number): Promise<UserBioResponse> => {
+    const response = await api.get(`/api/users/${id}/bio`);
+    return response.data;
+  },
+};
+
+// Recommendations API
+export interface RecommendationResponse {
+  users: number[];
+}
+
+export const recommendationsAPI = {
+  getRecommendations: async (): Promise<RecommendationResponse> => {
+    const response = await api.get('/api/recommendations');
+    return response.data;
+  },
+
+  dismissRecommendation: async (userId: number): Promise<void> => {
+    await api.post(`/api/recommendations/${userId}/dismiss`);
+  },
+};
+
+// Connections API
+export interface ConnectionResponse {
+  id: number;
+  user_id: number;
+  target_user_id: number;
+  status: string;
+  created_at: string;
+}
+
+export interface ConnectionRequestPayload {
+  target_user_id: number;
+}
+
+export const connectionsAPI = {
+  getConnections: async (): Promise<ConnectionResponse[]> => {
+    const response = await api.get('/api/connections');
+    return response.data;
+  },
+
+  getConnectionRequests: async (): Promise<{
+    incoming: ConnectionResponse[];
+    outgoing: ConnectionResponse[];
+  }> => {
+    const response = await api.get('/api/connections/requests');
+    return response.data;
+  },
+
+  sendConnectionRequest: async (targetUserId: number): Promise<void> => {
+    await api.post('/api/connections/request', { target_user_id: targetUserId });
+  },
+
+  acceptConnection: async (connectionId: number): Promise<void> => {
+    await api.post(`/api/connections/${connectionId}/accept`);
+  },
+
+  declineConnection: async (connectionId: number): Promise<void> => {
+    await api.post(`/api/connections/${connectionId}/decline`);
+  },
+
+  disconnectUser: async (connectionId: number): Promise<void> => {
+    await api.delete(`/api/connections/${connectionId}`);
+  },
+};
+
+// Messages/Chat API
+export interface MessageResponse {
+  id: number;
+  sender_id: number;
+  receiver_id: number;
+  content: string;
+  read: boolean;
+  read_at?: string;
+  created_at: string;
+}
+
+export interface ChatListResponse {
+  user_id: number;
+  other_user_id: number;
+  last_message_id?: number;
+  last_message_at?: string;
+  unread_count: number;
+}
+
+export interface SendMessageRequest {
+  receiver_id: number;
+  content: string;
+}
+
+export const messagesAPI = {
+  getChats: async (): Promise<ChatListResponse[]> => {
+    const response = await api.get('/api/messages/chats');
+    return response.data;
+  },
+
+  getMessages: async (otherUserId: number, page: number = 1, limit: number = 50): Promise<{
+    messages: MessageResponse[];
+    total: number;
+    page: number;
+    limit: number;
+  }> => {
+    const response = await api.get(`/api/messages/${otherUserId}?page=${page}&limit=${limit}`);
+    return response.data;
+  },
+
+  sendMessage: async (data: SendMessageRequest): Promise<MessageResponse> => {
+    const response = await api.post('/api/messages', data);
+    return response.data;
+  },
+
+  markAsRead: async (messageId: number): Promise<void> => {
+    await api.put(`/api/messages/${messageId}/read`);
+  },
+};
+
 export default api;

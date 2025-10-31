@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, Link } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Login from './components/auth/Login';
 import Register from './components/auth/Register';
 import Dashboard from './components/dashboard/Dashboard';
 import ProfileSetup from './components/profile/ProfileSetup';
+import Recommendations from './components/recommendations/Recommendations';
+import Connections from './components/connections/Connections';
+import Messages from './components/messages/Messages';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import { profileAPI } from './services/api';
 import './styles/globals.css';
@@ -186,6 +189,36 @@ const AppRoutes: React.FC = () => {
           <ProtectedRoute>
             <ProfileGuard>
               <Dashboard />
+            </ProfileGuard>
+          </ProtectedRoute>
+        } 
+      />
+      <Route 
+        path="/discover" 
+        element={
+          <ProtectedRoute>
+            <ProfileGuard>
+              <Recommendations />
+            </ProfileGuard>
+          </ProtectedRoute>
+        } 
+      />
+      <Route 
+        path="/connections" 
+        element={
+          <ProtectedRoute>
+            <ProfileGuard>
+              <Connections />
+            </ProfileGuard>
+          </ProtectedRoute>
+        } 
+      />
+      <Route 
+        path="/messages" 
+        element={
+          <ProtectedRoute>
+            <ProfileGuard>
+              <Messages />
             </ProfileGuard>
           </ProtectedRoute>
         } 
