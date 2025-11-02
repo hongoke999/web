@@ -1,9 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
 import { recommendationsAPI, usersAPI, connectionsAPI } from '../../services/api';
 import Button from '../ui/Button';
-import { UserResponse, UserBioResponse, ProfileResponse } from '../../services/api';
+import { UserBioResponse, ProfileResponse } from '../../services/api';
 
 interface RecommendationUser {
   id: number;
@@ -14,7 +13,6 @@ interface RecommendationUser {
 }
 
 const Recommendations: React.FC = () => {
-  const { user } = useAuth();
   const navigate = useNavigate();
   const [recommendations, setRecommendations] = useState<RecommendationUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,22 +47,22 @@ const Recommendations: React.FC = () => {
             usersAPI.getUserBio(userId).catch(() => null),
           ]);
 
-          return {
+          const recUser: RecommendationUser = {
             id: userId,
             name: userData.name || `User ${userId}`,
             avatar_url: userData.avatar_url || '',
-            bio: userBio || undefined,
-            profile: userProfile || undefined,
           };
+          if (userBio) recUser.bio = userBio;
+          if (userProfile) recUser.profile = userProfile;
+          return recUser;
         } catch (err) {
           console.error(`Error loading user ${userId}:`, err);
           return null;
         }
       });
 
-      const loadedUsers = (await Promise.all(userPromises)).filter(
-        (u): u is RecommendationUser => u !== null
-      );
+      const loadedUsers: RecommendationUser[] = (await Promise.all(userPromises))
+        .filter((u): u is RecommendationUser => u !== null && u !== undefined);
 
       setRecommendations(loadedUsers);
     } catch (err: any) {
@@ -176,12 +174,26 @@ const Recommendations: React.FC = () => {
                 {recommendations.map((rec) => (
                   <div key={rec.id} className="card hover:shadow-lg transition-all">
                     <div className="card-body text-center">
-                      <div className="avatar status-online mx-auto mb-4" style={{ width: '80px', height: '80px', fontSize: '2rem' }}>
-                        {rec.avatar_url ? (
-                          <img src={rec.avatar_url} alt={rec.name} />
-                        ) : (
-                          rec.name.charAt(0).toUpperCase()
-                        )}
+                      <div style={{ position: 'relative', display: 'inline-block', marginBottom: '16px' }}>
+                        <div className="avatar mx-auto" style={{ width: '80px', height: '80px', fontSize: '2rem' }}>
+                          {rec.avatar_url ? (
+                            <img src={rec.avatar_url} alt={rec.name} />
+                          ) : (
+                            rec.name.charAt(0).toUpperCase()
+                          )}
+                        </div>
+                        {/* Online indicator */}
+                        <span style={{
+                          position: 'absolute',
+                          bottom: '4px',
+                          right: '4px',
+                          width: '16px',
+                          height: '16px',
+                          borderRadius: '50%',
+                          backgroundColor: 'var(--secondary-mint)',
+                          border: '3px solid white',
+                          display: 'inline-block'
+                        }}></span>
                       </div>
                       <h3 className="card-title mb-2">{rec.name}</h3>
                       {rec.profile?.location && (

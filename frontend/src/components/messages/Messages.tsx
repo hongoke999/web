@@ -26,7 +26,7 @@ const Messages: React.FC = () => {
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     loadChats();
@@ -43,25 +43,65 @@ const Messages: React.FC = () => {
     scrollToBottom();
   }, [messages]);
 
+  // WebSocket connection for real-time updates (with polling fallback)
   useEffect(() => {
-    // Auto-refresh chats every 5 seconds
+    // Note: Backend WebSocket server needs to be implemented
+    // For now, we'll use a longer polling interval as fallback
+    // This will be replaced with WebSocket once backend is ready
+    const pollInterval = 30000; // 30 seconds fallback (reduced from 5 seconds)
+    
     const interval = setInterval(() => {
       loadChats();
       if (selectedChat) {
         loadMessages(selectedChat, 1, false);
       }
-    }, 5000);
+    }, pollInterval);
 
     return () => clearInterval(interval);
   }, [selectedChat]);
 
+  // Real-time WebSocket connection (to be implemented when backend supports it)
+  // useEffect(() => {
+  //   if (!user) return;
+  //   
+  //   const ws = new WebSocket(`ws://localhost:8080/ws?token=${localStorage.getItem('token')}`);
+  //   
+  //   ws.onmessage = (event) => {
+  //     const data = JSON.parse(event.data);
+  //     if (data.type === 'new_message') {
+  //       if (data.message.receiver_id === user.id || data.message.sender_id === user.id) {
+  //         loadChats(); // Refresh chat list
+  //         if (selectedChat === data.message.sender_id || selectedChat === data.message.receiver_id) {
+  //           loadMessages(selectedChat, 1, false); // Refresh messages
+  //         }
+  //       }
+  //     }
+  //   };
+  //   
+  //   return () => ws.close();
+  // }, [user, selectedChat]);
+
   const loadChats = async () => {
     try {
       const chatsData = await messagesAPI.getChats();
-      setChats(chatsData);
+      
+      // Sort chats by most recently active (last_message_at DESC, then by updated_at)
+      const sortedChats = [...chatsData].sort((a, b) => {
+        // Chats with messages should come first
+        if (a.last_message_at && !b.last_message_at) return -1;
+        if (!a.last_message_at && b.last_message_at) return 1;
+        // Both have messages, sort by most recent
+        if (a.last_message_at && b.last_message_at) {
+          return new Date(b.last_message_at).getTime() - new Date(a.last_message_at).getTime();
+        }
+        // Neither has messages, sort by other criteria (user_id as fallback)
+        return a.other_user_id - b.other_user_id;
+      });
+      
+      setChats(sortedChats);
       
       // Load user info for each chat
-      const userIds = chatsData.map(c => c.other_user_id);
+      const userIds = sortedChats.map(c => c.other_user_id);
       const usersData = await Promise.all(
         userIds.map(async (userId) => {
           try {
@@ -157,12 +197,39 @@ const Messages: React.FC = () => {
     const date = new Date(dateString);
     const now = new Date();
     const diff = now.getTime() - date.getTime();
-    const hours = Math.floor(diff / (1000 * 60 * 60));
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
     
-    if (hours < 24) {
+    // Show date and time
+    if (days === 0) {
+      // Today - show time only
       return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    } else if (days === 1) {
+      // Yesterday
+      return `Yesterday ${date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+    } else if (days < 7) {
+      // This week - show day and time
+      return date.toLocaleDateString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
     } else {
-      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      // Older - show date and time
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined }) + 
+             ' ' + date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    }
+  };
+
+  const formatMessageTime = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diff = now.getTime() - date.getTime();
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    
+    if (days === 0) {
+      return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    } else if (days === 1) {
+      return 'Yesterday';
+    } else if (days < 7) {
+      return date.toLocaleDateString('en-US', { weekday: 'short' });
+    } else {
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
     }
   };
 
@@ -262,12 +329,26 @@ const Messages: React.FC = () => {
                     }}
                   >
                     <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                      <div className="avatar status-online" style={{ width: '50px', height: '50px', fontSize: '1.2rem', flexShrink: 0 }}>
-                        {chatUser.avatar_url ? (
-                          <img src={chatUser.avatar_url} alt={chatUser.name} />
-                        ) : (
-                          (chatUser.name || `U${chatUser.id}`).charAt(0).toUpperCase()
-                        )}
+                      <div style={{ position: 'relative', flexShrink: 0 }}>
+                        <div className="avatar" style={{ width: '50px', height: '50px', fontSize: '1.2rem' }}>
+                          {chatUser.avatar_url ? (
+                            <img src={chatUser.avatar_url} alt={chatUser.name} />
+                          ) : (
+                            (chatUser.name || `U${chatUser.id}`).charAt(0).toUpperCase()
+                          )}
+                        </div>
+                        {/* Online indicator */}
+                        <span style={{
+                          position: 'absolute',
+                          bottom: '2px',
+                          right: '2px',
+                          width: '12px',
+                          height: '12px',
+                          borderRadius: '50%',
+                          backgroundColor: 'var(--secondary-mint)',
+                          border: '2px solid white',
+                          display: 'inline-block'
+                        }}></span>
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
@@ -310,18 +391,39 @@ const Messages: React.FC = () => {
                 alignItems: 'center',
                 gap: '12px'
               }}>
-                <div className="avatar status-online" style={{ width: '40px', height: '40px', fontSize: '1rem' }}>
-                  {chatUsers[selectedChat]?.avatar_url ? (
-                    <img src={chatUsers[selectedChat].avatar_url} alt={chatUsers[selectedChat]?.name} />
-                  ) : (
-                    (chatUsers[selectedChat]?.name || `U${selectedChat}`).charAt(0).toUpperCase()
-                  )}
+                <div style={{ position: 'relative' }}>
+                  <div className="avatar" style={{ width: '40px', height: '40px', fontSize: '1rem' }}>
+                    {chatUsers[selectedChat]?.avatar_url ? (
+                      <img src={chatUsers[selectedChat].avatar_url} alt={chatUsers[selectedChat]?.name} />
+                    ) : (
+                      (chatUsers[selectedChat]?.name || `U${selectedChat}`).charAt(0).toUpperCase()
+                    )}
+                  </div>
+                  {/* Online indicator */}
+                  <span style={{
+                    position: 'absolute',
+                    bottom: '0px',
+                    right: '0px',
+                    width: '10px',
+                    height: '10px',
+                    borderRadius: '50%',
+                    backgroundColor: 'var(--secondary-mint)',
+                    border: '2px solid white',
+                    display: 'inline-block'
+                  }}></span>
                 </div>
                 <div>
                   <div style={{ fontWeight: 600 }}>
                     {chatUsers[selectedChat]?.name || `User ${selectedChat}`}
                   </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-gray)' }}>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--text-gray)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <span style={{
+                      width: '8px',
+                      height: '8px',
+                      borderRadius: '50%',
+                      backgroundColor: 'var(--secondary-mint)',
+                      display: 'inline-block'
+                    }}></span>
                     Online
                   </div>
                 </div>
@@ -374,10 +476,14 @@ const Messages: React.FC = () => {
                         <div style={{
                           fontSize: '0.7rem',
                           opacity: 0.7,
-                          textAlign: 'right'
+                          textAlign: 'right',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          justifyContent: 'flex-end'
                         }}>
-                          {formatTime(msg.created_at)}
-                          {isOwn && msg.read && ' ✓✓'}
+                          <span>{formatMessageTime(msg.created_at)}</span>
+                          {isOwn && msg.read && <span>✓✓</span>}
                         </div>
                       </div>
                     </div>

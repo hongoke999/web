@@ -3,7 +3,6 @@ import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { connectionsAPI, usersAPI } from '../../services/api';
 import Button from '../ui/Button';
-import { ConnectionResponse, UserResponse } from '../../services/api';
 
 interface ConnectionUser {
   id: number;
@@ -213,12 +212,26 @@ const Connections: React.FC = () => {
                 {incomingRequests.map((req) => (
                   <div key={req.id} className="card hover:shadow-lg transition-all">
                     <div className="card-body text-center">
-                      <div className="avatar status-online mx-auto mb-4" style={{ width: '80px', height: '80px', fontSize: '2rem' }}>
-                        {req.avatar_url ? (
-                          <img src={req.avatar_url} alt={req.name} />
-                        ) : (
-                          req.name.charAt(0).toUpperCase()
-                        )}
+                      <div style={{ position: 'relative', display: 'inline-block', marginBottom: '16px' }}>
+                        <div className="avatar mx-auto" style={{ width: '80px', height: '80px', fontSize: '2rem' }}>
+                          {req.avatar_url ? (
+                            <img src={req.avatar_url} alt={req.name} />
+                          ) : (
+                            req.name.charAt(0).toUpperCase()
+                          )}
+                        </div>
+                        {/* Online indicator */}
+                        <span style={{
+                          position: 'absolute',
+                          bottom: '4px',
+                          right: '4px',
+                          width: '16px',
+                          height: '16px',
+                          borderRadius: '50%',
+                          backgroundColor: 'var(--secondary-mint)',
+                          border: '3px solid white',
+                          display: 'inline-block'
+                        }}></span>
                       </div>
                       <h3 className="card-title mb-2">{req.name}</h3>
                       <div className="flex gap-2 justify-center mt-4">
@@ -272,12 +285,26 @@ const Connections: React.FC = () => {
                 {connections.map((conn) => (
                   <div key={conn.id} className="card hover:shadow-lg transition-all">
                     <div className="card-body text-center">
-                      <div className="avatar status-online mx-auto mb-4" style={{ width: '80px', height: '80px', fontSize: '2rem' }}>
-                        {conn.avatar_url ? (
-                          <img src={conn.avatar_url} alt={conn.name} />
-                        ) : (
-                          conn.name.charAt(0).toUpperCase()
-                        )}
+                      <div style={{ position: 'relative', display: 'inline-block', marginBottom: '16px' }}>
+                        <div className="avatar mx-auto" style={{ width: '80px', height: '80px', fontSize: '2rem' }}>
+                          {conn.avatar_url ? (
+                            <img src={conn.avatar_url} alt={conn.name} />
+                          ) : (
+                            conn.name.charAt(0).toUpperCase()
+                          )}
+                        </div>
+                        {/* Online indicator */}
+                        <span style={{
+                          position: 'absolute',
+                          bottom: '4px',
+                          right: '4px',
+                          width: '16px',
+                          height: '16px',
+                          borderRadius: '50%',
+                          backgroundColor: 'var(--secondary-mint)',
+                          border: '3px solid white',
+                          display: 'inline-block'
+                        }}></span>
                       </div>
                       <h3 className="card-title mb-2">{conn.name}</h3>
                       <div className="flex gap-2 justify-center mt-4">
