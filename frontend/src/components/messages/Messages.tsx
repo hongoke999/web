@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { messagesAPI, usersAPI } from '../../services/api';
+import { messagesAPI, usersAPI, BACKEND_URL } from '../../services/api';
 import Button from '../ui/Button';
 import { MessageResponse, ChatListResponse, UserResponse } from '../../services/api';
 
@@ -43,7 +43,7 @@ const Messages: React.FC = () => {
     scrollToBottom();
   }, [messages]);
 
-  // WebSocket connection for real-time updates (with polling fallback)
+  // Polling mechanism for real-time updates (fallback until WebSocket is implemented)
   useEffect(() => {
     // Note: Backend WebSocket server needs to be implemented
     // For now, we'll use a longer polling interval as fallback
@@ -60,26 +60,55 @@ const Messages: React.FC = () => {
     return () => clearInterval(interval);
   }, [selectedChat]);
 
-  // Real-time WebSocket connection (to be implemented when backend supports it)
+  // TODO: Real-time WebSocket connection (to be implemented when backend supports WebSocket)
+  // This will replace the polling mechanism above for real-time message updates
+  // 
   // useEffect(() => {
   //   if (!user) return;
   //   
-  //   const ws = new WebSocket(`ws://localhost:8080/ws?token=${localStorage.getItem('token')}`);
+  //   const BACKEND_WS_URL = BACKEND_URL.replace('http://', 'ws://').replace('https://', 'wss://');
+  //   const ws = new WebSocket(`${BACKEND_WS_URL}/ws?token=${localStorage.getItem('token')}`);
+  //   
+  //   ws.onopen = () => {
+  //     console.log('WebSocket connected');
+  //   };
   //   
   //   ws.onmessage = (event) => {
-  //     const data = JSON.parse(event.data);
-  //     if (data.type === 'new_message') {
-  //       if (data.message.receiver_id === user.id || data.message.sender_id === user.id) {
-  //         loadChats(); // Refresh chat list
-  //         if (selectedChat === data.message.sender_id || selectedChat === data.message.receiver_id) {
-  //           loadMessages(selectedChat, 1, false); // Refresh messages
+  //     try {
+  //       const data = JSON.parse(event.data);
+  //       if (data.type === 'new_message') {
+  //         if (data.message.receiver_id === user.id || data.message.sender_id === user.id) {
+  //           loadChats(); // Refresh chat list
+  //           if (selectedChat === data.message.sender_id || selectedChat === data.message.receiver_id) {
+  //             loadMessages(selectedChat, 1, false); // Refresh messages
+  //           }
   //         }
+  //       } else if (data.type === 'typing') {
+  //         // Handle typing indicators
+  //         setTypingUsers(prev => ({ ...prev, [data.user_id]: data.is_typing }));
+  //       } else if (data.type === 'user_online') {
+  //         // Handle online status updates
+  //         setOnlineUsers(prev => ({ ...prev, [data.user_id]: data.is_online }));
   //       }
+  //     } catch (err) {
+  //       console.error('Error parsing WebSocket message:', err);
   //     }
   //   };
   //   
-  //   return () => ws.close();
-  // }, [user, selectedChat]);
+  //   ws.onerror = (error) => {
+  //     console.error('WebSocket error:', error);
+  //   };
+  //   
+  //   ws.onclose = () => {
+  //     console.log('WebSocket disconnected');
+  //   };
+  //   
+  //   return () => {
+  //     if (ws.readyState === WebSocket.OPEN) {
+  //       ws.close();
+  //     }
+  //   };
+  // }, [user, selectedChat, loadChats, loadMessages]);
 
   const loadChats = async () => {
     try {
@@ -177,7 +206,7 @@ const Messages: React.FC = () => {
   };
 
   const handleTyping = () => {
-    // Simulate typing indicator (in real implementation, this would use WebSocket)
+    // TODO: Typing indicator - in real implementation, this would use WebSocket
     if (selectedChat) {
       setTyping(selectedChat);
       if (typingTimeoutRef.current) {

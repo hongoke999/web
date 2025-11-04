@@ -1,10 +1,19 @@
 import axios from 'axios';
 import { RegisterRequest, LoginRequest, AuthResponse, User } from '../types/auth';
 
-const API_BASE_URL = 'http://localhost:8080';
+// Backend URL - consistent across the app
+// In development, this is used for static file URLs (avatars, etc.)
+// API calls use relative URLs to leverage Vite proxy
+export const BACKEND_URL = 'http://localhost:8080';
+
+// Use relative URLs to leverage Vite proxy during development
+// In production, this would be the actual backend URL
+// Vite sets import.meta.env.MODE - 'development' means use proxy
+const API_BASE_URL = (import.meta as any).env?.MODE === 'development' ? '' : BACKEND_URL;
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 10000, // 10 second timeout
 });
 
 // Request interceptor to add auth token
@@ -71,6 +80,7 @@ export interface ProfileRequest {
   food?: string;
   activities?: string;
   looking_for?: string;
+  avatar_url?: string;
 }
 
 export interface ProfileResponse {
@@ -97,6 +107,17 @@ export const profileAPI = {
 
   createOrUpdateProfile: async (data: ProfileRequest): Promise<ProfileResponse> => {
     const response = await api.put('/api/me/profile', data);
+    return response.data;
+  },
+
+  uploadAvatar: async (file: File): Promise<{ url: string }> => {
+    const formData = new FormData();
+    formData.append('avatar', file);
+    const response = await api.post('/api/me/avatar', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
     return response.data;
   },
 };

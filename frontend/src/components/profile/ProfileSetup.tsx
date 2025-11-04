@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { profileAPI } from '../../services/api';
+import { profileAPI, BACKEND_URL } from '../../services/api';
 import Button from '../ui/Button';
 
 interface ProfileFormData {
@@ -18,7 +18,11 @@ interface ProfileFormData {
 const ProfileSetup: React.FC = () => {
   const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [error, setError] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string>('');
+  const [avatarPreview, setAvatarPreview] = useState<string>('');
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [formData, setFormData] = useState<ProfileFormData>({
     first_name: '',
     last_name: '',
@@ -48,6 +52,15 @@ const ProfileSetup: React.FC = () => {
           activities: profileData.activities || JSON.stringify([]),
           looking_for: profileData.looking_for || JSON.stringify([]),
         });
+        // Load avatar if exists
+        if (profileData.avatar_url) {
+          setAvatarUrl(profileData.avatar_url);
+          // Convert relative URL to full URL for display
+          const fullAvatarUrl = profileData.avatar_url.startsWith('http') 
+            ? profileData.avatar_url 
+            : `${BACKEND_URL}${profileData.avatar_url}`;
+          setAvatarPreview(fullAvatarUrl);
+        }
       } catch (err: any) {
         // Profile doesn't exist (404) - that's fine, stay on page with empty form
         if (err.response?.status !== 404) {
@@ -75,13 +88,73 @@ const ProfileSetup: React.FC = () => {
     }));
   };
 
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      setError('Please select an image file');
+      return;
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Image size should be less than 5MB');
+      return;
+    }
+
+    // Show preview
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setAvatarPreview(event.target?.result as string);
+    };
+    reader.readAsDataURL(file);
+
+    // Upload avatar
+    try {
+      setUploadingAvatar(true);
+      setError('');
+      const response = await profileAPI.uploadAvatar(file);
+      // Backend returns relative URL like /uploads/avatars/filename.jpg
+      // Store it as-is - it will be used when saving profile
+      setAvatarUrl(response.url);
+      // Update preview to use the backend URL for display
+      setAvatarPreview(response.url.startsWith('http') ? response.url : `${BACKEND_URL}${response.url}`);
+    } catch (err: any) {
+      setError(err.response?.data?.error || 'Failed to upload avatar. Please try again.');
+      setAvatarPreview('');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatar = () => {
+    setAvatarUrl('');
+    setAvatarPreview('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
 
     try {
-      await profileAPI.createOrUpdateProfile(formData);
+      // Include avatar_url in profile update if it exists
+      // Note: If avatar was just uploaded, backend already saved it, but we include it here to ensure it's saved
+      const profileData: any = {
+        ...formData,
+      };
+      
+      // Only include avatar_url if we have one (either newly uploaded or existing)
+      if (avatarUrl) {
+        profileData.avatar_url = avatarUrl;
+      }
+      
+      await profileAPI.createOrUpdateProfile(profileData);
       // Redirect to dashboard after successful profile creation
       navigate('/dashboard');
     } catch (err: any) {
@@ -117,6 +190,102 @@ const ProfileSetup: React.FC = () => {
                 {error}
               </div>
             )}
+
+            {/* Avatar Upload Section */}
+            <div className="form-group" style={{ textAlign: 'center', marginBottom: '32px' }}>
+              <label style={{ display: 'block', marginBottom: '12px', fontWeight: 600 }}>
+                Profile Picture
+              </label>
+              <div style={{ 
+                position: 'relative', 
+                display: 'inline-block',
+                marginBottom: '12px'
+              }}>
+                <div 
+                  className="avatar" 
+                  style={{ 
+                    width: '120px', 
+                    height: '120px', 
+                    fontSize: '3rem',
+                    cursor: 'pointer',
+                    border: '3px solid var(--border-black)',
+                    transition: 'transform 0.2s'
+                  }}
+                  onClick={() => !uploadingAvatar && fileInputRef.current?.click()}
+                  onMouseEnter={(e) => {
+                    if (!uploadingAvatar) e.currentTarget.style.transform = 'scale(1.05)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'scale(1)';
+                  }}
+                >
+                  {avatarPreview ? (
+                    <img 
+                      src={avatarPreview} 
+                      alt="Avatar preview" 
+                      style={{ 
+                        width: '100%', 
+                        height: '100%', 
+                        objectFit: 'cover',
+                        borderRadius: '50%'
+                      }} 
+                    />
+                  ) : (
+                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
+                      👤
+                    </span>
+                  )}
+                  {uploadingAvatar && (
+                    <div style={{
+                      position: 'absolute',
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      backgroundColor: 'rgba(0,0,0,0.5)',
+                      borderRadius: '50%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: 'white',
+                      fontSize: '0.8rem'
+                    }}>
+                      Uploading...
+                    </div>
+                  )}
+                </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/gif,image/jpg"
+                  onChange={handleFileChange}
+                  style={{ display: 'none' }}
+                  disabled={uploadingAvatar || isLoading}
+                />
+              </div>
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'center' }}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => !uploadingAvatar && fileInputRef.current?.click()}
+                  disabled={uploadingAvatar || isLoading}
+                >
+                  {avatarUrl ? 'Change' : 'Upload'} Photo
+                </Button>
+                {avatarUrl && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleRemoveAvatar}
+                    disabled={uploadingAvatar || isLoading}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </div>
+            </div>
 
             <div className="grid grid-2">
               <div className="form-group">
