@@ -54,7 +54,7 @@ func GetDatabaseInfo(c *gin.Context) {
 // SeedTestData seeds the database with test users
 func SeedTestData(c *gin.Context) {
 	db := database.GetDB()
-	if err := scripts.SeedTestData(db); err != nil {
+	if err := scripts.SeedComprehensiveData(db); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
