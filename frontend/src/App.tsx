@@ -9,6 +9,7 @@ import Recommendations from './components/recommendations/Recommendations';
 import Connections from './components/connections/Connections';
 import Messages from './components/messages/Messages';
 import UserProfile from './components/profile/UserProfile';
+import Settings from './components/settings/Settings';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import { profileAPI } from './services/api';
 import './styles/globals.css';
@@ -230,6 +231,16 @@ const AppRoutes: React.FC = () => {
           <ProtectedRoute>
             <ProfileGuard>
               <UserProfile />
+            </ProfileGuard>
+          </ProtectedRoute>
+        } 
+      />
+      <Route 
+        path="/settings" 
+        element={
+          <ProtectedRoute>
+            <ProfileGuard>
+              <Settings />
             </ProfileGuard>
           </ProtectedRoute>
         } 

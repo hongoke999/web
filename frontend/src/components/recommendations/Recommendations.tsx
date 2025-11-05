@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { recommendationsAPI, usersAPI, connectionsAPI } from '../../services/api';
+import { recommendationsAPI, usersAPI, connectionsAPI, BACKEND_URL } from '../../services/api';
 import Button from '../ui/Button';
+import Header from '../ui/Header';
 import { UserBioResponse, ProfileResponse } from '../../services/api';
 
 interface RecommendationUser {
@@ -30,9 +31,10 @@ const Recommendations: React.FC = () => {
       setError('');
       
       // Get recommendation IDs
-      const { users: userIds } = await recommendationsAPI.getRecommendations();
+      const response = await recommendationsAPI.getRecommendations();
+      const userIds = response?.users || [];
       
-      if (userIds.length === 0) {
+      if (!userIds || userIds.length === 0) {
         setRecommendations([]);
         setLoading(false);
         return;
@@ -47,13 +49,33 @@ const Recommendations: React.FC = () => {
             usersAPI.getUserBio(userId).catch(() => null),
           ]);
 
+          // Convert avatar URL to full URL if it's relative
+          let avatarUrl = userData.avatar_url || '';
+          if (avatarUrl && !avatarUrl.startsWith('http')) {
+            avatarUrl = `${BACKEND_URL}${avatarUrl}`;
+          }
+          
+          // Also check profile avatar_url
+          if (!avatarUrl && userProfile?.avatar_url) {
+            avatarUrl = userProfile.avatar_url;
+            if (!avatarUrl.startsWith('http')) {
+              avatarUrl = `${BACKEND_URL}${avatarUrl}`;
+            }
+          }
+
           const recUser: RecommendationUser = {
             id: userId,
             name: userData.name || `User ${userId}`,
-            avatar_url: userData.avatar_url || '',
+            avatar_url: avatarUrl,
           };
           if (userBio) recUser.bio = userBio;
-          if (userProfile) recUser.profile = userProfile;
+          if (userProfile) {
+            // Also fix avatar_url in profile if needed
+            if (userProfile.avatar_url && !userProfile.avatar_url.startsWith('http')) {
+              userProfile.avatar_url = `${BACKEND_URL}${userProfile.avatar_url}`;
+            }
+            recUser.profile = userProfile;
+          }
           return recUser;
         } catch (err) {
           console.error(`Error loading user ${userId}:`, err);
@@ -66,8 +88,14 @@ const Recommendations: React.FC = () => {
 
       setRecommendations(loadedUsers);
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to load recommendations');
+      const errorMessage = err.response?.data?.error || err.message || 'Failed to load recommendations';
+      setError(errorMessage);
       console.error('Error loading recommendations:', err);
+      console.error('Error details:', {
+        status: err.response?.status,
+        data: err.response?.data,
+        message: err.message
+      });
     } finally {
       setLoading(false);
     }
@@ -135,24 +163,7 @@ const Recommendations: React.FC = () => {
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--warm-white)' }}>
-      <header>
-        <div className="container header-content">
-          <div className="logo">match-me</div>
-          <nav>
-            <ul>
-              <li>
-                <Link to="/discover" className="nav-link active">Discover</Link>
-              </li>
-              <li>
-                <Link to="/connections" className="nav-link">Connections</Link>
-              </li>
-              <li>
-                <Link to="/messages" className="nav-link">Messages</Link>
-              </li>
-            </ul>
-          </nav>
-        </div>
-      </header>
+      <Header />
 
       <main className="container" style={{ paddingTop: '40px', paddingBottom: '40px' }}>
         <div className="card mb-8">

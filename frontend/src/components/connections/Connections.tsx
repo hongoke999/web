@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { connectionsAPI, usersAPI } from '../../services/api';
+import { connectionsAPI, usersAPI, BACKEND_URL } from '../../services/api';
 import Button from '../ui/Button';
+import Header from '../ui/Header';
 
 interface ConnectionUser {
   id: number;
-  connectionId: number;
+  connectionId: number | null; // May be null if we don't have connection ID
   name: string;
   avatar_url: string;
   status: string;
@@ -32,33 +33,33 @@ const Connections: React.FC = () => {
       setLoading(true);
       setError('');
 
-      const [connectionsData, requestsData] = await Promise.all([
-        connectionsAPI.getConnections(),
-        connectionsAPI.getConnectionRequests(),
-      ]);
+      // Backend returns {connections: [user_id1, user_id2, ...]} for accepted connections
+      const connectedUserIds = await connectionsAPI.getConnections();
+      
+      // Backend returns {connections: [user_id1, user_id2, ...]} for incoming requests only
+      const requestsData = await connectionsAPI.getConnectionRequests();
+      const incomingUserIds = requestsData.incoming || [];
 
-      // Load connected users
-      const connectedUserIds = connectionsData
-        .filter(c => c.status === 'accepted')
-        .map(c => c.target_user_id === user?.id ? c.user_id : c.target_user_id);
-
+      // Load connected users (accepted connections)
       const connectedUsers = await Promise.all(
         connectedUserIds.map(async (userId) => {
           try {
             const userData = await usersAPI.getUser(userId);
-            const conn = connectionsData.find(
-              c => (c.user_id === userId && c.target_user_id === user?.id) ||
-                   (c.target_user_id === userId && c.user_id === user?.id)
-            );
+            const avatarUrl = userData.avatar_url 
+              ? (userData.avatar_url.startsWith('http') 
+                  ? userData.avatar_url 
+                  : `${BACKEND_URL}${userData.avatar_url}`)
+              : '';
             return {
               id: userId,
-              connectionId: conn?.id || 0,
+              connectionId: null, // We don't have connection ID from backend
               name: userData.name || `User ${userId}`,
-              avatar_url: userData.avatar_url || '',
+              avatar_url: avatarUrl,
               status: 'accepted',
-              createdAt: conn?.created_at || '',
+              createdAt: '',
             };
           } catch (err) {
+            console.error(`Error loading user ${userId}:`, err);
             return null;
           }
         })
@@ -67,21 +68,28 @@ const Connections: React.FC = () => {
       setConnections(connectedUsers.filter((u): u is ConnectionUser => u !== null));
 
       // Load incoming requests
-      const incomingUserIds = requestsData.incoming.map(r => r.user_id);
+      // Note: We need connection IDs to accept/decline, but backend only gives us user IDs
+      // We'll need to fetch connection details or modify backend to accept user IDs
       const incomingUsers = await Promise.all(
         incomingUserIds.map(async (userId) => {
           try {
             const userData = await usersAPI.getUser(userId);
-            const req = requestsData.incoming.find(r => r.user_id === userId);
+            const avatarUrl = userData.avatar_url 
+              ? (userData.avatar_url.startsWith('http') 
+                  ? userData.avatar_url 
+                  : `${BACKEND_URL}${userData.avatar_url}`)
+              : '';
+            // We'll try to get connection ID by making a request or use userId as fallback
             return {
               id: userId,
-              connectionId: req?.id || 0,
+              connectionId: userId, // Temporarily use userId, backend may need to be updated
               name: userData.name || `User ${userId}`,
-              avatar_url: userData.avatar_url || '',
+              avatar_url: avatarUrl,
               status: 'pending',
-              createdAt: req?.created_at || '',
+              createdAt: '',
             };
           } catch (err) {
+            console.error(`Error loading incoming request user ${userId}:`, err);
             return null;
           }
         })
@@ -89,28 +97,9 @@ const Connections: React.FC = () => {
 
       setIncomingRequests(incomingUsers.filter((u): u is ConnectionUser => u !== null));
 
-      // Load outgoing requests
-      const outgoingUserIds = requestsData.outgoing.map(r => r.target_user_id);
-      const outgoingUsers = await Promise.all(
-        outgoingUserIds.map(async (userId) => {
-          try {
-            const userData = await usersAPI.getUser(userId);
-            const req = requestsData.outgoing.find(r => r.target_user_id === userId);
-            return {
-              id: userId,
-              connectionId: req?.id || 0,
-              name: userData.name || `User ${userId}`,
-              avatar_url: userData.avatar_url || '',
-              status: 'pending',
-              createdAt: req?.created_at || '',
-            };
-          } catch (err) {
-            return null;
-          }
-        })
-      );
-
-      setOutgoingRequests(outgoingUsers.filter((u): u is ConnectionUser => u !== null));
+      // Outgoing requests - backend doesn't provide this endpoint
+      // For now, we'll leave it empty or handle it differently
+      setOutgoingRequests([]);
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to load connections');
       console.error('Error loading connections:', err);
@@ -119,40 +108,52 @@ const Connections: React.FC = () => {
     }
   };
 
-  const handleAccept = async (connectionId: number) => {
+  const handleAccept = async (userId: number) => {
     try {
-      setProcessing(connectionId);
-      await connectionsAPI.acceptConnection(connectionId);
+      setProcessing(userId);
+      // Backend expects connection ID, but we only have user ID
+      // This will fail unless backend is updated to accept user IDs
+      // For now, we'll try with user ID and show error if it fails
+      await connectionsAPI.acceptConnection(userId);
       await loadConnections();
     } catch (err: any) {
       console.error('Error accepting connection:', err);
+      const errorMsg = err.response?.data?.error || 'Failed to accept connection. Backend may need connection ID instead of user ID.';
+      alert(errorMsg);
     } finally {
       setProcessing(null);
     }
   };
 
-  const handleDecline = async (connectionId: number) => {
+  const handleDecline = async (userId: number) => {
     try {
-      setProcessing(connectionId);
-      await connectionsAPI.declineConnection(connectionId);
+      setProcessing(userId);
+      // Backend expects connection ID, but we only have user ID
+      // This will fail unless backend is updated to accept user IDs
+      // For now, we'll try with user ID and show error if it fails
+      await connectionsAPI.declineConnection(userId);
       await loadConnections();
     } catch (err: any) {
       console.error('Error declining connection:', err);
+      const errorMsg = err.response?.data?.error || 'Failed to decline connection. Backend may need connection ID instead of user ID.';
+      alert(errorMsg);
     } finally {
       setProcessing(null);
     }
   };
 
-  const handleDisconnect = async (connectionId: number) => {
+  const handleDisconnect = async (userId: number) => {
     if (!window.confirm('Are you sure you want to disconnect?')) {
       return;
     }
     try {
-      setProcessing(connectionId);
-      await connectionsAPI.disconnectUser(connectionId);
+      setProcessing(userId);
+      // Backend disconnect accepts user ID, not connection ID
+      await connectionsAPI.disconnectUser(userId);
       await loadConnections();
     } catch (err: any) {
       console.error('Error disconnecting:', err);
+      alert(err.response?.data?.error || 'Failed to disconnect. Please try again.');
     } finally {
       setProcessing(null);
     }
@@ -174,24 +175,7 @@ const Connections: React.FC = () => {
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--warm-white)' }}>
-      <header>
-        <div className="container header-content">
-          <div className="logo">match-me</div>
-          <nav>
-            <ul>
-              <li>
-                <Link to="/discover" className="nav-link">Discover</Link>
-              </li>
-              <li>
-                <Link to="/connections" className="nav-link active">Connections</Link>
-              </li>
-              <li>
-                <Link to="/messages" className="nav-link">Messages</Link>
-              </li>
-            </ul>
-          </nav>
-        </div>
-      </header>
+      <Header />
 
       <main className="container" style={{ paddingTop: '40px', paddingBottom: '40px' }}>
         {error && (
@@ -238,8 +222,8 @@ const Connections: React.FC = () => {
                         <Button
                           variant="primary"
                           size="sm"
-                          onClick={() => handleAccept(req.connectionId)}
-                          loading={processing === req.connectionId}
+                          onClick={() => handleAccept(req.id)}
+                          loading={processing === req.id}
                           disabled={processing !== null}
                         >
                           Accept
@@ -247,8 +231,8 @@ const Connections: React.FC = () => {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleDecline(req.connectionId)}
-                          loading={processing === req.connectionId}
+                          onClick={() => handleDecline(req.id)}
+                          loading={processing === req.id}
                           disabled={processing !== null}
                         >
                           Decline
@@ -318,8 +302,8 @@ const Connections: React.FC = () => {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => handleDisconnect(conn.connectionId)}
-                          loading={processing === conn.connectionId}
+                          onClick={() => handleDisconnect(conn.id)}
+                          loading={processing === conn.id}
                           disabled={processing !== null}
                         >
                           Disconnect

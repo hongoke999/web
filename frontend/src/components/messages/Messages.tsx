@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { messagesAPI, usersAPI, BACKEND_URL } from '../../services/api';
+import { messagesAPI, usersAPI } from '../../services/api';
 import Button from '../ui/Button';
+import Header from '../ui/Header';
 import { MessageResponse, ChatListResponse, UserResponse } from '../../services/api';
 
 const Messages: React.FC = () => {
@@ -38,6 +39,18 @@ const Messages: React.FC = () => {
       loadChatUser(selectedChat);
     }
   }, [selectedChat]);
+
+  // Handle URL parameter for direct navigation to chat
+  useEffect(() => {
+    const userIdParam = searchParams.get('user');
+    if (userIdParam) {
+      const userId = parseInt(userIdParam);
+      if (!isNaN(userId) && userId !== selectedChat) {
+        setSelectedChat(userId);
+        navigate(`/messages?user=${userId}`, { replace: true });
+      }
+    }
+  }, [searchParams, navigate]);
 
   useEffect(() => {
     scrollToBottom();
@@ -113,9 +126,10 @@ const Messages: React.FC = () => {
   const loadChats = async () => {
     try {
       const chatsData = await messagesAPI.getChats();
+      const chats = chatsData || [];
       
       // Sort chats by most recently active (last_message_at DESC, then by updated_at)
-      const sortedChats = [...chatsData].sort((a, b) => {
+      const sortedChats = [...chats].sort((a, b) => {
         // Chats with messages should come first
         if (a.last_message_at && !b.last_message_at) return -1;
         if (!a.last_message_at && b.last_message_at) return 1;
@@ -169,12 +183,13 @@ const Messages: React.FC = () => {
   const loadMessages = async (otherUserId: number, pageNum: number = 1, append: boolean = false) => {
     try {
       const response = await messagesAPI.getMessages(otherUserId, pageNum);
+      const messages = response?.messages || [];
       if (append) {
-        setMessages(prev => [...response.messages, ...prev]);
+        setMessages(prev => [...messages, ...prev]);
       } else {
-        setMessages(response.messages);
+        setMessages(messages);
       }
-      setHasMore(response.messages.length === 50);
+      setHasMore(messages.length === 50);
       setPage(pageNum);
     } catch (err: any) {
       console.error('Error loading messages:', err);
@@ -194,12 +209,15 @@ const Messages: React.FC = () => {
       setMessages(prev => [...prev, sentMessage]);
       setNewMessage('');
       await loadChats(); // Refresh chat list to update order
+      scrollToBottom(); // Scroll to show new message
       
       if (inputRef.current) {
         inputRef.current.focus();
       }
     } catch (err: any) {
       console.error('Error sending message:', err);
+      const errorMsg = err.response?.data?.error || 'Failed to send message. Please make sure you are connected with this user.';
+      alert(errorMsg);
     } finally {
       setSending(false);
     }
@@ -282,24 +300,7 @@ const Messages: React.FC = () => {
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--warm-white)', display: 'flex', flexDirection: 'column' }}>
-      <header>
-        <div className="container header-content">
-          <div className="logo">match-me</div>
-          <nav>
-            <ul>
-              <li>
-                <Link to="/discover" className="nav-link">Discover</Link>
-              </li>
-              <li>
-                <Link to="/connections" className="nav-link">Connections</Link>
-              </li>
-              <li>
-                <Link to="/messages" className="nav-link active">Messages</Link>
-              </li>
-            </ul>
-          </nav>
-        </div>
-      </header>
+      <Header />
 
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
         {/* Chat List Sidebar */}

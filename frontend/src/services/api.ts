@@ -186,33 +186,46 @@ export interface ConnectionRequestPayload {
 }
 
 export const connectionsAPI = {
-  getConnections: async (): Promise<ConnectionResponse[]> => {
+  getConnections: async (): Promise<number[]> => {
+    // Backend returns {connections: [user_id1, user_id2, ...]}
     const response = await api.get('/api/connections');
-    return response.data;
+    return response.data.connections || [];
   },
 
   getConnectionRequests: async (): Promise<{
-    incoming: ConnectionResponse[];
-    outgoing: ConnectionResponse[];
+    incoming: number[];
+    outgoing: number[];
   }> => {
+    // Backend returns {connections: [user_id1, user_id2, ...]} for incoming only
+    // We'll need to fetch outgoing separately or handle it differently
     const response = await api.get('/api/connections/requests');
-    return response.data;
+    return {
+      incoming: response.data.connections || [],
+      outgoing: [] // Backend doesn't provide outgoing, will need to handle differently
+    };
   },
 
   sendConnectionRequest: async (targetUserId: number): Promise<void> => {
     await api.post('/api/connections/request', { target_user_id: targetUserId });
   },
 
-  acceptConnection: async (connectionId: number): Promise<void> => {
-    await api.post(`/api/connections/${connectionId}/accept`);
+  // Note: Backend expects connection ID, but we often only have user ID
+  // This is a limitation that may need backend partner to fix
+  acceptConnection: async (connectionIdOrUserId: number): Promise<void> => {
+    // Backend expects connection ID, but we may only have user ID
+    // Try with the provided value - if it's a user ID, backend will reject
+    await api.post(`/api/connections/${connectionIdOrUserId}/accept`);
   },
 
-  declineConnection: async (connectionId: number): Promise<void> => {
-    await api.post(`/api/connections/${connectionId}/decline`);
+  declineConnection: async (connectionIdOrUserId: number): Promise<void> => {
+    // Backend expects connection ID, but we may only have user ID
+    // Try with the provided value - if it's a user ID, backend will reject
+    await api.post(`/api/connections/${connectionIdOrUserId}/decline`);
   },
 
-  disconnectUser: async (connectionId: number): Promise<void> => {
-    await api.delete(`/api/connections/${connectionId}`);
+  disconnectUser: async (userId: number): Promise<void> => {
+    // Backend disconnect endpoint accepts user ID (not connection ID)
+    await api.delete(`/api/connections/${userId}`);
   },
 };
 
