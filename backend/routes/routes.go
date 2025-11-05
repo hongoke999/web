@@ -4,6 +4,7 @@ import (
 	"matchme/backend/config"
 	"matchme/backend/handlers"
 	"matchme/backend/middleware"
+	"matchme/backend/models"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -34,7 +35,8 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 			dev.POST("/backup-db", handlers.BackupDatabase)
 			dev.GET("/db-info", handlers.GetDatabaseInfo)
 			dev.POST("/seed-data", handlers.SeedTestData)
-			dev.POST("/test-matching", handlers.TestMatchingAlgorithm) // New endpoint
+			dev.GET("/seed-status", handlers.GetSeedStatus)
+			dev.POST("/test-matching", handlers.TestMatchingAlgorithm)
 		}
 	}
 
@@ -83,10 +85,15 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 
 	// Health check
 	r.GET("/health", func(c *gin.Context) {
+		var userCount int64
+		db.Model(&models.User{}).Count(&userCount)
+		
 		c.JSON(200, gin.H{
 			"status":      "ok",
 			"environment": cfg.Environment,
 			"database":    "connected",
+			"seeded":      userCount > 0,
+			"user_count":  userCount,
 		})
 	})
 }
