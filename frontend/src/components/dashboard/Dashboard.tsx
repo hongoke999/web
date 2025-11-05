@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { profileAPI, BACKEND_URL } from '../../services/api';
+import { profileAPI } from '../../services/api';
 import Button from '../ui/Button';
+import Header from '../ui/Header';
 
 interface ProfileField {
   name: string;
@@ -12,12 +13,11 @@ interface ProfileField {
 }
 
 const Dashboard: React.FC = () => {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [profileComplete, setProfileComplete] = useState(0);
   const [profileFields, setProfileFields] = useState<ProfileField[]>([]);
-  const [avatarUrl, setAvatarUrl] = useState<string>('');
   const [stats, setStats] = useState({
     matches: 0,
     connections: 0,
@@ -30,16 +30,6 @@ const Dashboard: React.FC = () => {
     const loadProfile = async () => {
       try {
         const profileData = await profileAPI.getProfile();
-        
-        // Load avatar URL and convert to full URL for display
-        if (profileData.avatar_url) {
-          const fullAvatarUrl = profileData.avatar_url.startsWith('http') 
-            ? profileData.avatar_url 
-            : `${BACKEND_URL}${profileData.avatar_url}`;
-          setAvatarUrl(fullAvatarUrl);
-        } else {
-          setAvatarUrl('');
-        }
         
         // Calculate profile completion (including avatar)
         const fields: ProfileField[] = [
@@ -65,7 +55,6 @@ const Dashboard: React.FC = () => {
         // Profile doesn't exist or error loading
         if (err.response?.status === 404) {
           // No profile yet, show all fields as incomplete
-          setAvatarUrl('');
           const fields: ProfileField[] = [
             { name: 'avatar', label: 'Profile Picture', completed: false, required: false },
             { name: 'first_name', label: 'First Name', completed: false, required: true },
@@ -94,73 +83,10 @@ const Dashboard: React.FC = () => {
     });
   }, [location.pathname]); // Reload when pathname changes (including navigation to /dashboard)
 
-  // Reload profile when navigating back to dashboard
-  useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        // Reload profile data when page becomes visible
-        const reloadProfile = async () => {
-          try {
-            const profileData = await profileAPI.getProfile();
-            if (profileData.avatar_url) {
-              const fullAvatarUrl = profileData.avatar_url.startsWith('http') 
-                ? profileData.avatar_url 
-                : `${BACKEND_URL}${profileData.avatar_url}`;
-              setAvatarUrl(fullAvatarUrl);
-            } else {
-              setAvatarUrl('');
-            }
-          } catch (err) {
-            // Ignore errors on background refresh
-          }
-        };
-        reloadProfile();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, []);
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--warm-white)' }}>
-      {/* Header */}
-      <header>
-        <div className="container header-content">
-          <div className="logo">match-me</div>
-          <nav>
-            <ul>
-              <li><Link to="/discover" className="nav-link">Discover</Link></li>
-              <li><Link to="/connections" className="nav-link">Connections</Link></li>
-              <li><Link to="/messages" className="nav-link">Messages</Link></li>
-            </ul>
-          </nav>
-          <div className="profile-menu">
-            <div className="profile-toggle">
-              <div className="avatar status-online" style={{ position: 'relative' }}>
-                {avatarUrl ? (
-                  <img 
-                    src={avatarUrl} 
-                    alt={user?.name || 'Profile'} 
-                    style={{ 
-                      width: '100%', 
-                      height: '100%', 
-                      objectFit: 'cover',
-                      borderRadius: '50%'
-                    }} 
-                  />
-                ) : (
-                  user?.name ? user.name.charAt(0).toUpperCase() : 'ME'
-                )}
-              </div>
-              <div className="username">{user?.name || 'Profile'}</div>
-            </div>
-            <Button variant="ghost" onClick={logout} size="sm">
-              Logout
-            </Button>
-          </div>
-        </div>
-      </header>
+      <Header />
 
       {/* Main Content */}
       <main className="container">
@@ -274,7 +200,7 @@ const Dashboard: React.FC = () => {
               </div>
               <h3 className="card-title mb-2">Settings</h3>
               <p className="text-gray-600 mb-4">Manage your preferences</p>
-              <Button variant="outline" className="w-full">
+              <Button variant="outline" className="w-full" onClick={() => navigate('/settings')}>
                 Open Settings
               </Button>
             </div>

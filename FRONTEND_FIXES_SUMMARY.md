@@ -128,7 +128,7 @@ Once the backend WebSocket is ready:
 ## Status Summary
 
 - ✅ **6 out of 6 frontend requirements fixed**
-- ⚠️ **1 requirement waiting on backend** (WebSocket server)
+
 
 All frontend requirements are now implemented. The only remaining item is the backend WebSocket server for true real-time communication.
 

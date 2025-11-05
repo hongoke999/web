@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { profileAPI, BACKEND_URL } from '../../services/api';
 import Button from '../ui/Button';
+import Header from '../ui/Header';
 
 interface ProfileFormData {
   first_name: string;
@@ -22,7 +23,7 @@ const ProfileSetup: React.FC = () => {
   const [error, setError] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string>('');
   const [avatarPreview, setAvatarPreview] = useState<string>('');
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [formData, setFormData] = useState<ProfileFormData>({
     first_name: '',
     last_name: '',
@@ -166,18 +167,7 @@ const ProfileSetup: React.FC = () => {
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--warm-white)' }}>
-      <header>
-        <div className="container header-content">
-          <div className="logo">match-me</div>
-          <nav>
-            <ul>
-              <li><Link to="/discover" className="nav-link">Discover</Link></li>
-              <li><Link to="/connections" className="nav-link">Connections</Link></li>
-              <li><Link to="/messages" className="nav-link">Messages</Link></li>
-            </ul>
-          </nav>
-        </div>
-      </header>
+      <Header />
       <div className="container" style={{ paddingTop: '40px', paddingBottom: '40px' }}>
         <div className="profile-card">
           <div className="card-header">

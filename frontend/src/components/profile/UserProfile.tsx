@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { usersAPI, connectionsAPI } from '../../services/api';
 import Button from '../ui/Button';
+import Header from '../ui/Header';
 import { ProfileResponse, UserBioResponse, UserResponse } from '../../services/api';
 
 const UserProfile: React.FC = () => {
@@ -169,24 +170,7 @@ const UserProfile: React.FC = () => {
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: 'var(--warm-white)' }}>
-      <header>
-        <div className="container header-content">
-          <div className="logo">match-me</div>
-          <nav>
-            <ul>
-              <li>
-                <Link to="/discover" className="nav-link">Discover</Link>
-              </li>
-              <li>
-                <Link to="/connections" className="nav-link">Connections</Link>
-              </li>
-              <li>
-                <Link to="/messages" className="nav-link">Messages</Link>
-              </li>
-            </ul>
-          </nav>
-        </div>
-      </header>
+      <Header />
 
       <main className="container" style={{ paddingTop: '40px', paddingBottom: '40px' }}>
         <Button
