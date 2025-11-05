@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { profileAPI } from '../../services/api';
+import { profileAPI, messagesAPI, connectionsAPI, usersAPI } from '../../services/api';
 import Button from '../ui/Button';
 import Header from '../ui/Header';
 
@@ -10,6 +10,18 @@ interface ProfileField {
   label: string;
   completed: boolean;
   required: boolean;
+}
+
+interface RecentActivity {
+  id: string;
+  type: 'message' | 'connection' | 'match' | 'view';
+  title: string;
+  subtitle: string;
+  timestamp: string;
+  userId?: number;
+  chatId?: number;
+  unread?: boolean;
+  icon: string;
 }
 
 const Dashboard: React.FC = () => {
@@ -23,6 +35,8 @@ const Dashboard: React.FC = () => {
     connections: 0,
     recommendations: 0
   });
+  const [recentActivities, setRecentActivities] = useState<RecentActivity[]>([]);
+  const [loadingActivities, setLoadingActivities] = useState(true);
 
   // Load profile data and calculate completion
   // Reload when navigating to dashboard (e.g., from profile-setup)
@@ -74,14 +88,152 @@ const Dashboard: React.FC = () => {
     };
     
     loadProfile();
-    
-    // Mock stats - replace with real API calls later
-    setStats({
-      matches: 12,
-      connections: 8,
-      recommendations: 24
-    });
+    loadRecentActivities();
+    loadStats();
   }, [location.pathname]); // Reload when pathname changes (including navigation to /dashboard)
+
+  const loadStats = async () => {
+    try {
+      // Load real stats from APIs
+      const [connections, chats] = await Promise.all([
+        connectionsAPI.getConnections().catch(() => []),
+        messagesAPI.getChats().catch(() => [])
+      ]);
+
+      setStats({
+        matches: chats.length || 0,
+        connections: connections.length || 0,
+        recommendations: 0 // Will be loaded from recommendations API if needed
+      });
+    } catch (err) {
+      console.error('Error loading stats:', err);
+      // Use default values on error
+      setStats({
+        matches: 0,
+        connections: 0,
+        recommendations: 0
+      });
+    }
+  };
+
+  const loadRecentActivities = async () => {
+    try {
+      setLoadingActivities(true);
+      const activities: RecentActivity[] = [];
+
+      // Load chats (messages)
+      try {
+        const chats = await messagesAPI.getChats();
+        const chatUsers: Record<number, any> = {};
+
+        // Fetch user data for chats
+        await Promise.all(
+          chats.slice(0, 5).map(async (chat) => {
+            try {
+              const userData = await usersAPI.getUser(chat.other_user_id);
+              chatUsers[chat.other_user_id] = userData;
+            } catch (err) {
+              console.error(`Error loading user ${chat.other_user_id}:`, err);
+            }
+          })
+        );
+
+        // Add message activities
+        chats.slice(0, 5).forEach((chat) => {
+          const chatUser = chatUsers[chat.other_user_id];
+          const userName = chatUser?.name || `User ${chat.other_user_id}`;
+          const timestamp = chat.last_message_at || new Date().toISOString();
+          
+          activities.push({
+            id: `message-${chat.other_user_id}`,
+            type: 'message',
+            title: chat.unread_count > 0 
+              ? `Message from ${userName}` 
+              : `Message from ${userName}`,
+            subtitle: formatTimeAgo(timestamp),
+            timestamp,
+            userId: chat.other_user_id,
+            chatId: chat.other_user_id,
+            unread: chat.unread_count > 0,
+            icon: '💬'
+          });
+        });
+      } catch (err) {
+        console.error('Error loading chats:', err);
+      }
+
+      // Load connection requests
+      try {
+        const requests = await connectionsAPI.getConnectionRequests();
+        const incomingUserIds = requests.incoming || [];
+
+        // Fetch user data for incoming requests
+        await Promise.all(
+          incomingUserIds.slice(0, 3).map(async (userId) => {
+            try {
+              const userData = await usersAPI.getUser(userId);
+              activities.push({
+                id: `connection-${userId}`,
+                type: 'connection',
+                title: `Connection request from ${userData.name || `User ${userId}`}`,
+                subtitle: 'Pending',
+                timestamp: new Date().toISOString(),
+                userId,
+                icon: '👤'
+              });
+            } catch (err) {
+              console.error(`Error loading user ${userId}:`, err);
+            }
+          })
+        );
+      } catch (err) {
+        console.error('Error loading connection requests:', err);
+      }
+
+      // Sort by timestamp (most recent first) and limit to 5
+      activities.sort((a, b) => 
+        new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+      );
+
+      setRecentActivities(activities.slice(0, 5));
+    } catch (err) {
+      console.error('Error loading recent activities:', err);
+      setRecentActivities([]);
+    } finally {
+      setLoadingActivities(false);
+    }
+  };
+
+  const formatTimeAgo = (dateString: string): string => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diff = now.getTime() - date.getTime();
+    const minutes = Math.floor(diff / (1000 * 60));
+    const hours = Math.floor(diff / (1000 * 60 * 60));
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+
+    if (minutes < 1) return 'Just now';
+    if (minutes < 60) return `${minutes} minute${minutes !== 1 ? 's' : ''} ago`;
+    if (hours < 24) return `${hours} hour${hours !== 1 ? 's' : ''} ago`;
+    if (days === 1) return 'Yesterday';
+    if (days < 7) return `${days} days ago`;
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  };
+
+  const handleActivityClick = (activity: RecentActivity) => {
+    if (activity.type === 'message' && activity.userId) {
+      // Navigate to messages with the specific user
+      navigate(`/messages?user=${activity.userId}`);
+    } else if (activity.type === 'connection' && activity.userId) {
+      // Navigate to connections page
+      navigate('/connections');
+    }
+  };
+
+  const handleViewAll = () => {
+    // Navigate to messages (most common activity)
+    navigate('/messages');
+  };
 
 
   return (
@@ -211,42 +363,68 @@ const Dashboard: React.FC = () => {
         <div className="card">
           <div className="card-header">
             <h2 className="card-title">Recent Activity</h2>
-            <Button variant="ghost" size="sm">View All</Button>
+            <Button 
+              variant="ghost" 
+              size="sm"
+              onClick={handleViewAll}
+            >
+              View All
+            </Button>
           </div>
           <div className="card-body">
-            <div className="space-y-4">
-              <div className="flex items-center gap-4 p-4 bg-gray-50 rounded-lg">
-                <div className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center">
-                  <span className="text-sm">👤</span>
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium">New match with Sarah</p>
-                  <p className="text-sm text-gray-600">2 hours ago</p>
-                </div>
-                <div className="badge badge-success">New</div>
+            {loadingActivities ? (
+              <div className="text-center py-8">
+                <div className="text-gray-600">Loading activities...</div>
               </div>
-              
-              <div className="flex items-center gap-4 p-4 bg-gray-50 rounded-lg">
-                <div className="w-10 h-10 bg-secondary-100 rounded-full flex items-center justify-center">
-                  <span className="text-sm">💬</span>
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium">Message from Alex</p>
-                  <p className="text-sm text-gray-600">4 hours ago</p>
-                </div>
-                <div className="badge badge-primary">Unread</div>
+            ) : recentActivities.length === 0 ? (
+              <div className="text-center py-8">
+                <div className="text-4xl mb-4">📭</div>
+                <p className="text-gray-600">No recent activity</p>
+                <Button 
+                  variant="outline" 
+                  className="mt-4"
+                  onClick={() => navigate('/discover')}
+                >
+                  Start Connecting
+                </Button>
               </div>
-              
-              <div className="flex items-center gap-4 p-4 bg-gray-50 rounded-lg">
-                <div className="w-10 h-10 bg-accent-100 rounded-full flex items-center justify-center">
-                  <span className="text-sm">🎯</span>
-                </div>
-                <div className="flex-1">
-                  <p className="font-medium">Profile viewed by 5 people</p>
-                  <p className="text-sm text-gray-600">1 day ago</p>
-                </div>
+            ) : (
+              <div className="space-y-4">
+                {recentActivities.map((activity) => (
+                  <div
+                    key={activity.id}
+                    className={`flex items-center gap-4 p-4 rounded-lg transition-all ${
+                      activity.unread 
+                        ? 'bg-blue-50 border border-blue-200 cursor-pointer hover:bg-blue-100' 
+                        : 'bg-gray-50 cursor-pointer hover:bg-gray-100'
+                    }`}
+                    onClick={() => handleActivityClick(activity)}
+                  >
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 ${
+                      activity.type === 'message' ? 'bg-secondary-100' :
+                      activity.type === 'connection' ? 'bg-primary-100' :
+                      'bg-accent-100'
+                    }`}>
+                      <span className="text-sm">{activity.icon}</span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className={`font-medium truncate ${
+                        activity.unread ? 'text-blue-900' : 'text-gray-900'
+                      }`}>
+                        {activity.title}
+                      </p>
+                      <p className="text-sm text-gray-600">{activity.subtitle}</p>
+                    </div>
+                    {activity.unread && (
+                      <div className="badge badge-primary flex-shrink-0">Unread</div>
+                    )}
+                    {activity.type === 'connection' && (
+                      <div className="badge badge-warning flex-shrink-0">New</div>
+                    )}
+                  </div>
+                ))}
               </div>
-            </div>
+            )}
           </div>
         </div>
       </main>

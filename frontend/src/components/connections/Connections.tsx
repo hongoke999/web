@@ -42,16 +42,30 @@ const Connections: React.FC = () => {
       const connectedUsers = await Promise.all(
         connectedUserIds.map(async (userId) => {
           try {
-            const userData = await usersAPI.getUser(userId);
-            const avatarUrl = userData.avatar_url 
-              ? (userData.avatar_url.startsWith('http') 
-                  ? userData.avatar_url 
-                  : `${BACKEND_URL}${userData.avatar_url}`)
-              : '';
+            const [userData, userProfile] = await Promise.all([
+              usersAPI.getUser(userId),
+              usersAPI.getUserProfile(userId).catch(() => null),
+            ]);
+            
+            // Get full name from profile if available, otherwise use userData.name
+            let fullName = userData.name || `User ${userId}`;
+            if (userProfile) {
+              const profileName = `${userProfile.first_name || ''} ${userProfile.last_name || ''}`.trim();
+              if (profileName) {
+                fullName = profileName;
+              }
+            }
+            
+            // Get avatar URL from userData or profile
+            let avatarUrl = userData.avatar_url || userProfile?.avatar_url || '';
+            if (avatarUrl && !avatarUrl.startsWith('http')) {
+              avatarUrl = `${BACKEND_URL}${avatarUrl}`;
+            }
+            
             return {
               id: userId,
               connectionId: null, // We don't have connection ID from backend
-              name: userData.name || `User ${userId}`,
+              name: fullName,
               avatar_url: avatarUrl,
               status: 'accepted',
               createdAt: '',
@@ -73,12 +87,25 @@ const Connections: React.FC = () => {
       const incomingUsers = await Promise.all(
         incomingUserIds.map(async (userId) => {
           try {
-            const userData = await usersAPI.getUser(userId);
-            const avatarUrl = userData.avatar_url 
-              ? (userData.avatar_url.startsWith('http') 
-                  ? userData.avatar_url 
-                  : `${BACKEND_URL}${userData.avatar_url}`)
-              : '';
+            const [userData, userProfile] = await Promise.all([
+              usersAPI.getUser(userId),
+              usersAPI.getUserProfile(userId).catch(() => null),
+            ]);
+            
+            // Get full name from profile if available, otherwise use userData.name
+            let fullName = userData.name || `User ${userId}`;
+            if (userProfile) {
+              const profileName = `${userProfile.first_name || ''} ${userProfile.last_name || ''}`.trim();
+              if (profileName) {
+                fullName = profileName;
+              }
+            }
+            
+            // Get avatar URL from userData or profile
+            let avatarUrl = userData.avatar_url || userProfile?.avatar_url || '';
+            if (avatarUrl && !avatarUrl.startsWith('http')) {
+              avatarUrl = `${BACKEND_URL}${avatarUrl}`;
+            }
             
             // Try to find connection ID by attempting to query it
             // We'll try the user ID first, and if that fails, we'll try to find it another way
@@ -94,7 +121,7 @@ const Connections: React.FC = () => {
             return {
               id: userId,
               connectionId: connectionId,
-              name: userData.name || `User ${userId}`,
+              name: fullName,
               avatar_url: avatarUrl,
               status: 'pending',
               createdAt: '',

@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { messagesAPI, usersAPI, connectionsAPI } from '../../services/api';
+import { messagesAPI, usersAPI, connectionsAPI, profileAPI, BACKEND_URL } from '../../services/api';
 import Button from '../ui/Button';
 import Header from '../ui/Header';
-import { MessageResponse, ChatListResponse, UserResponse } from '../../services/api';
+import { MessageResponse, ChatListResponse, UserResponse, ProfileResponse } from '../../services/api';
 
 const Messages: React.FC = () => {
   const { user } = useAuth();
@@ -25,6 +25,8 @@ const Messages: React.FC = () => {
   const [hasMore, setHasMore] = useState(true);
   const [typing, setTyping] = useState<number | null>(null);
   const [connectedUsers, setConnectedUsers] = useState<number[]>([]);
+  const [lastMessages, setLastMessages] = useState<Record<number, string>>({});
+  const [currentUserProfile, setCurrentUserProfile] = useState<ProfileResponse | null>(null);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -33,7 +35,17 @@ const Messages: React.FC = () => {
   useEffect(() => {
     loadChats();
     loadConnections();
+    loadCurrentUserProfile();
   }, []);
+
+  const loadCurrentUserProfile = async () => {
+    try {
+      const profile = await profileAPI.getProfile();
+      setCurrentUserProfile(profile);
+    } catch (err) {
+      console.error('Error loading current user profile:', err);
+    }
+  };
 
   const loadConnections = async () => {
     try {
@@ -49,8 +61,36 @@ const Messages: React.FC = () => {
     if (selectedChat) {
       loadMessages(selectedChat, 1);
       loadChatUser(selectedChat);
+      // Mark messages as read when viewing the chat
+      markMessagesAsRead(selectedChat);
     }
   }, [selectedChat]);
+
+  const markMessagesAsRead = async (otherUserId: number) => {
+    try {
+      // Get unread messages for this chat
+      const response = await messagesAPI.getMessages(otherUserId, 1);
+      const unreadMessages = response?.messages?.filter(
+        (msg: MessageResponse) => msg.receiver_id === (user?.id || 0) && !msg.read
+      ) || [];
+
+      // Mark each unread message as read
+      for (const msg of unreadMessages) {
+        try {
+          await messagesAPI.markAsRead(msg.id);
+        } catch (err) {
+          console.error('Error marking message as read:', err);
+        }
+      }
+
+      // Refresh chat list to update unread counts
+      if (unreadMessages.length > 0) {
+        loadChats();
+      }
+    } catch (err) {
+      console.error('Error marking messages as read:', err);
+    }
+  };
 
   // Handle URL parameter for direct navigation to chat
   useEffect(() => {
@@ -68,17 +108,16 @@ const Messages: React.FC = () => {
     scrollToBottom();
   }, [messages]);
 
-  // Polling mechanism for real-time updates (fallback until WebSocket is implemented)
+  // Polling mechanism for real-time updates
+  // Note: This is a polling fallback - true real-time requires WebSocket backend support
   useEffect(() => {
-    // Note: Backend WebSocket server needs to be implemented
-    // For now, we'll use a longer polling interval as fallback
-    // This will be replaced with WebSocket once backend is ready
-    const pollInterval = 30000; // 30 seconds fallback (reduced from 5 seconds)
+    // Poll more frequently for better responsiveness
+    const pollInterval = 3000; // 3 seconds for active chat, 10 seconds when inactive
     
     const interval = setInterval(() => {
-      loadChats();
+      loadChats(); // Always refresh chat list to update unread counts and order
       if (selectedChat) {
-        loadMessages(selectedChat, 1, false);
+        loadMessages(selectedChat, 1, false); // Refresh messages for active chat
       }
     }, pollInterval);
 
@@ -137,11 +176,43 @@ const Messages: React.FC = () => {
 
   const loadChats = async () => {
     try {
+      // Get chats with messages from backend
       const chatsData = await messagesAPI.getChats();
-      const chats = chatsData || [];
+      const chatsWithMessages = chatsData || [];
       
-      // Sort chats by most recently active (last_message_at DESC, then by updated_at)
-      const sortedChats = [...chats].sort((a, b) => {
+      // Get all connected users (even if they haven't messaged yet)
+      const connectedUserIds = await connectionsAPI.getConnections();
+      
+      // Create a map of existing chats by user ID
+      const existingChatsMap = new Map<number, ChatListResponse>();
+      chatsWithMessages.forEach(chat => {
+        existingChatsMap.set(chat.other_user_id, chat);
+      });
+      
+      // Create chat entries for all connected users
+      // If a user already has a chat (with messages), use that
+      // Otherwise, create a new chat entry without messages
+      const allChats: ChatListResponse[] = [];
+      
+      // Add all connected users
+      connectedUserIds.forEach(userId => {
+        if (existingChatsMap.has(userId)) {
+          // User already has messages, use existing chat
+          allChats.push(existingChatsMap.get(userId)!);
+        } else {
+          // User is connected but no messages yet - create empty chat entry
+          allChats.push({
+            user_id: user?.id || 0,
+            other_user_id: userId,
+            unread_count: 0,
+            // No last_message_at or last_message_id yet
+          });
+        }
+      });
+      
+      // Sort chats by most recently active (last_message_at DESC)
+      // Chats with messages come first, then chats without messages
+      const sortedChats = [...allChats].sort((a, b) => {
         // Chats with messages should come first
         if (a.last_message_at && !b.last_message_at) return -1;
         if (!a.last_message_at && b.last_message_at) return 1;
@@ -149,19 +220,45 @@ const Messages: React.FC = () => {
         if (a.last_message_at && b.last_message_at) {
           return new Date(b.last_message_at).getTime() - new Date(a.last_message_at).getTime();
         }
-        // Neither has messages, sort by other criteria (user_id as fallback)
+        // Neither has messages, sort by user_id as fallback
         return a.other_user_id - b.other_user_id;
       });
       
       setChats(sortedChats);
       
-      // Load user info for each chat
+      // Load user info and last messages for each chat
       const userIds = sortedChats.map(c => c.other_user_id);
       const usersData = await Promise.all(
         userIds.map(async (userId) => {
           try {
-            const userData = await usersAPI.getUser(userId);
-            return [userId, userData] as [number, UserResponse];
+            const [userData, userProfile] = await Promise.all([
+              usersAPI.getUser(userId),
+              usersAPI.getUserProfile(userId).catch(() => null),
+            ]);
+            
+            // Get full name from profile if available
+            let fullName = userData.name || `User ${userId}`;
+            if (userProfile) {
+              const profileName = `${userProfile.first_name || ''} ${userProfile.last_name || ''}`.trim();
+              if (profileName) {
+                fullName = profileName;
+              }
+            }
+            
+            // Get avatar URL from userData or profile
+            let avatarUrl = userData.avatar_url || userProfile?.avatar_url || '';
+            if (avatarUrl && !avatarUrl.startsWith('http')) {
+              avatarUrl = `${BACKEND_URL}${avatarUrl}`;
+            }
+            
+            // Create enhanced user response with full name and avatar
+            const enhancedUser: UserResponse = {
+              ...userData,
+              name: fullName,
+              avatar_url: avatarUrl,
+            };
+            
+            return [userId, enhancedUser] as [number, UserResponse];
           } catch {
             return null;
           }
@@ -175,6 +272,27 @@ const Messages: React.FC = () => {
         }
       });
       setChatUsers(usersMap);
+
+      // Load last message previews for chats with messages
+      const lastMessagesMap: Record<number, string> = {};
+      await Promise.all(
+        sortedChats
+          .filter(chat => chat.last_message_at)
+          .map(async (chat) => {
+            try {
+              const response = await messagesAPI.getMessages(chat.other_user_id, 1);
+              const messages = response?.messages || [];
+              if (messages.length > 0) {
+                // Get the last message (most recent)
+                const lastMsg = messages[messages.length - 1];
+                lastMessagesMap[chat.other_user_id] = lastMsg.content;
+              }
+            } catch (err) {
+              console.error(`Error loading last message for chat ${chat.other_user_id}:`, err);
+            }
+          })
+      );
+      setLastMessages(lastMessagesMap);
     } catch (err: any) {
       console.error('Error loading chats:', err);
       
@@ -191,8 +309,34 @@ const Messages: React.FC = () => {
   const loadChatUser = async (userId: number) => {
     if (chatUsers[userId]) return;
     try {
-      const userData = await usersAPI.getUser(userId);
-      setChatUsers(prev => ({ ...prev, [userId]: userData }));
+      const [userData, userProfile] = await Promise.all([
+        usersAPI.getUser(userId),
+        usersAPI.getUserProfile(userId).catch(() => null),
+      ]);
+      
+      // Get full name from profile if available
+      let fullName = userData.name || `User ${userId}`;
+      if (userProfile) {
+        const profileName = `${userProfile.first_name || ''} ${userProfile.last_name || ''}`.trim();
+        if (profileName) {
+          fullName = profileName;
+        }
+      }
+      
+      // Get avatar URL from userData or profile
+      let avatarUrl = userData.avatar_url || userProfile?.avatar_url || '';
+      if (avatarUrl && !avatarUrl.startsWith('http')) {
+        avatarUrl = `${BACKEND_URL}${avatarUrl}`;
+      }
+      
+      // Create enhanced user response with full name and avatar
+      const enhancedUser: UserResponse = {
+        ...userData,
+        name: fullName,
+        avatar_url: avatarUrl,
+      };
+      
+      setChatUsers(prev => ({ ...prev, [userId]: enhancedUser }));
     } catch (err) {
       console.error('Error loading chat user:', err);
     }
@@ -202,8 +346,30 @@ const Messages: React.FC = () => {
     try {
       const response = await messagesAPI.getMessages(otherUserId, pageNum);
       const messages = response?.messages || [];
+      
+      // Debug: Log messages to see what we're getting
+      console.log('Loaded messages:', {
+        count: messages.length,
+        currentUserId: user?.id,
+        otherUserId: otherUserId,
+        messages: messages.map(m => ({
+          id: m.id,
+          sender_id: m.sender_id,
+          receiver_id: m.receiver_id,
+          content: m.content.substring(0, 30) + '...',
+          isOwn: m.sender_id === (user?.id || 0)
+        }))
+      });
+      
       if (append) {
-        setMessages(prev => [...messages, ...prev]);
+        setMessages(prev => {
+          const combined = [...messages, ...prev];
+          // Remove duplicates by ID
+          const unique = combined.filter((msg, index, self) => 
+            index === self.findIndex(m => m.id === msg.id)
+          );
+          return unique;
+        });
       } else {
         setMessages(messages);
       }
@@ -247,10 +413,39 @@ const Messages: React.FC = () => {
         content: newMessage.trim(),
       });
       
-      setMessages(prev => [...prev, sentMessage]);
+      // Debug: Log the sent message
+      console.log('Message sent:', {
+        message: sentMessage,
+        sender_id: sentMessage.sender_id,
+        receiver_id: sentMessage.receiver_id,
+        currentUserId: user?.id,
+        matches: sentMessage.sender_id === (user?.id || 0)
+      });
+      
+      // Add the sent message to the list immediately
+      setMessages(prev => {
+        // Check if message already exists (avoid duplicates)
+        const exists = prev.some(m => m.id === sentMessage.id);
+        if (exists) {
+          console.log('Message already in list, not adding duplicate');
+          return prev;
+        }
+        console.log('Adding sent message to list');
+        return [...prev, sentMessage];
+      });
       setNewMessage('');
-      await loadChats(); // Refresh chat list to update order
-      scrollToBottom(); // Scroll to show new message
+      
+      // Scroll to show new message
+      setTimeout(() => {
+        scrollToBottom();
+      }, 100);
+      
+      await loadChats(); // Refresh chat list to update order and unread counts
+      
+      // Refresh messages to get the latest state from backend (ensures consistency)
+      setTimeout(() => {
+        loadMessages(selectedChat, 1, false);
+      }, 300);
       
       if (inputRef.current) {
         inputRef.current.focus();
@@ -394,13 +589,22 @@ const Messages: React.FC = () => {
             <div style={{ padding: '40px 20px', textAlign: 'center' }}>
               <div className="text-4xl mb-4">💬</div>
               <p className="text-gray-600">No conversations yet</p>
+              <p className="text-sm text-gray-500 mb-4">Connect with people to start messaging</p>
               <Button 
                 variant="primary" 
                 size="sm" 
                 className="mt-4"
                 onClick={() => navigate('/connections')}
               >
-                Connect with People
+                View Connections
+              </Button>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="mt-2"
+                onClick={() => navigate('/discover')}
+              >
+                Discover People
               </Button>
             </div>
           ) : (
@@ -467,13 +671,41 @@ const Messages: React.FC = () => {
                             </div>
                           )}
                         </div>
-                        <div style={{ fontSize: '0.85rem', color: 'var(--text-gray)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {chat.last_message_at ? 'Last message...' : 'No messages yet'}
+                        <div style={{ 
+                          fontSize: '0.85rem', 
+                          color: chat.unread_count > 0 ? 'var(--text-black)' : 'var(--text-gray)',
+                          fontWeight: chat.unread_count > 0 ? 600 : 400,
+                          overflow: 'hidden', 
+                          textOverflow: 'ellipsis', 
+                          whiteSpace: 'nowrap' 
+                        }}>
+                          {lastMessages[chat.other_user_id] 
+                            ? lastMessages[chat.other_user_id] 
+                            : chat.last_message_at 
+                              ? 'Last message...' 
+                              : 'No messages yet'}
                         </div>
                       </div>
                       {chat.unread_count > 0 && (
-                        <div className="badge badge-primary" style={{ flexShrink: 0 }}>
-                          {chat.unread_count}
+                        <div 
+                          className="badge badge-primary" 
+                          style={{ 
+                            flexShrink: 0,
+                            backgroundColor: 'var(--primary-coral)',
+                            color: 'white',
+                            fontWeight: 600,
+                            minWidth: '24px',
+                            height: '24px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            borderRadius: '12px',
+                            fontSize: '0.75rem',
+                            padding: '0 8px'
+                          }}
+                          title={`${chat.unread_count} unread message${chat.unread_count > 1 ? 's' : ''}`}
+                        >
+                          {chat.unread_count > 99 ? '99+' : chat.unread_count}
                         </div>
                       )}
                     </div>
@@ -497,7 +729,20 @@ const Messages: React.FC = () => {
                 alignItems: 'center',
                 gap: '12px'
               }}>
-                <div style={{ position: 'relative' }}>
+                <div 
+                  style={{ 
+                    position: 'relative',
+                    cursor: 'pointer',
+                    transition: 'transform 0.2s'
+                  }}
+                  onClick={() => navigate(`/users/${selectedChat}`)}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = 'scale(1.05)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'scale(1)';
+                  }}
+                >
                   <div className="avatar" style={{ width: '40px', height: '40px', fontSize: '1rem' }}>
                     {chatUsers[selectedChat]?.avatar_url ? (
                       <img src={chatUsers[selectedChat].avatar_url} alt={chatUsers[selectedChat]?.name} />
@@ -518,7 +763,13 @@ const Messages: React.FC = () => {
                     display: 'inline-block'
                   }}></span>
                 </div>
-                <div>
+                <div 
+                  style={{ 
+                    flex: 1,
+                    cursor: 'pointer'
+                  }}
+                  onClick={() => navigate(`/users/${selectedChat}`)}
+                >
                   <div style={{ fontWeight: 600 }}>
                     {chatUsers[selectedChat]?.name || `User ${selectedChat}`}
                   </div>
@@ -545,6 +796,22 @@ const Messages: React.FC = () => {
                 flexDirection: 'column',
                 gap: '12px'
               }}>
+                {/* Message count info (for debugging) */}
+                {messages.length > 0 && (
+                  <div style={{
+                    fontSize: '0.75rem',
+                    color: 'var(--text-gray)',
+                    textAlign: 'center',
+                    padding: '8px',
+                    backgroundColor: 'rgba(255, 255, 255, 0.5)',
+                    borderRadius: 'var(--radius)',
+                    marginBottom: '8px'
+                  }}>
+                    {messages.filter(m => Number(m.sender_id) === Number(user?.id || 0)).length} sent • {messages.filter(m => Number(m.receiver_id) === Number(user?.id || 0)).length} received
+                    {' '}• Total: {messages.length} • User ID: {user?.id}
+                  </div>
+                )}
+                
                 {hasMore && messages.length > 0 && (
                   <Button
                     variant="ghost"
@@ -556,45 +823,245 @@ const Messages: React.FC = () => {
                   </Button>
                 )}
                 
-                {messages.map((msg) => {
-                  const isOwn = msg.sender_id === (user?.id || 0);
-                  return (
-                    <div
-                      key={msg.id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: isOwn ? 'flex-end' : 'flex-start',
-                        marginBottom: '8px'
-                      }}
-                    >
-                      <div style={{
-                        maxWidth: '70%',
-                        padding: '12px 16px',
-                        borderRadius: 'var(--radius-lg)',
-                        backgroundColor: isOwn 
-                          ? 'var(--primary-gradient)' 
-                          : 'rgba(255, 255, 255, 0.9)',
-                        color: isOwn ? 'white' : 'var(--text-black)',
-                        boxShadow: 'var(--shadow-sm)',
-                        wordWrap: 'break-word'
-                      }}>
-                        <div style={{ marginBottom: '4px' }}>{msg.content}</div>
-                        <div style={{
-                          fontSize: '0.7rem',
-                          opacity: 0.7,
-                          textAlign: 'right',
+                {messages.length === 0 ? (
+                  <div style={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexDirection: 'column',
+                    gap: '12px',
+                    color: 'var(--text-gray)'
+                  }}>
+                    <div className="text-4xl mb-2">💬</div>
+                    <div style={{ fontSize: '1rem', fontWeight: 500 }}>No messages yet</div>
+                    <div style={{ fontSize: '0.85rem' }}>Start the conversation by sending a message</div>
+                  </div>
+                ) : (
+                  messages.map((msg, index) => {
+                    // Check if this message was sent by the current user
+                    // Convert both to numbers for comparison
+                    const currentUserId = Number(user?.id || 0);
+                    const msgSenderId = Number(msg.sender_id);
+                    const isOwn = msgSenderId === currentUserId;
+                    
+                    // Debug first few messages to see what's happening
+                    if (index < 3) {
+                      console.log(`Message ${index}:`, {
+                        msgId: msg.id,
+                        sender_id: msgSenderId,
+                        receiver_id: msg.receiver_id,
+                        currentUserId: currentUserId,
+                        isOwn: isOwn,
+                        content: msg.content.substring(0, 20)
+                      });
+                    }
+                    
+                    // Check if we should show the name (first message or sender changed from previous)
+                    const prevMsg = index > 0 ? messages[index - 1] : null;
+                    const showSenderName = !prevMsg || prevMsg.sender_id !== msg.sender_id;
+                    
+                    // Get sender name and avatar
+                    let senderName = 'You';
+                    let senderAvatar = '';
+                    
+                    if (isOwn) {
+                      // Get current user's name from profile
+                      if (currentUserProfile) {
+                        senderName = `${currentUserProfile.first_name || ''} ${currentUserProfile.last_name || ''}`.trim() || 
+                                     user?.email?.split('@')[0] || 'You';
+                        senderAvatar = currentUserProfile.avatar_url || '';
+                      } else {
+                        senderName = user?.email?.split('@')[0] || 'You';
+                      }
+                    } else {
+                      // Get other user's name
+                      const otherUser = chatUsers[msg.sender_id] || chatUsers[selectedChat];
+                      senderName = otherUser?.name || `User ${msg.sender_id}`;
+                      senderAvatar = otherUser?.avatar_url || '';
+                    }
+                    
+                    return (
+                      <div
+                        key={msg.id}
+                        style={{
                           display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          justifyContent: 'flex-end'
+                          flexDirection: 'column',
+                          alignItems: isOwn ? 'flex-end' : 'flex-start',
+                          marginBottom: showSenderName ? '16px' : '8px'
+                        }}
+                      >
+                        {/* Sender name and avatar */}
+                        {showSenderName && (
+                          <div style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            marginBottom: '4px',
+                            paddingLeft: isOwn ? '0' : '8px',
+                            paddingRight: isOwn ? '8px' : '0',
+                            justifyContent: isOwn ? 'flex-end' : 'flex-start'
+                          }}>
+                            {!isOwn && (
+                              <div 
+                                className="avatar" 
+                                style={{ 
+                                  width: '24px', 
+                                  height: '24px', 
+                                  fontSize: '0.75rem',
+                                  flexShrink: 0,
+                                  border: '2px solid rgba(26, 26, 26, 0.1)',
+                                  cursor: 'pointer',
+                                  transition: 'transform 0.2s'
+                                }}
+                                onClick={() => navigate(`/users/${msg.sender_id}`)}
+                                onMouseEnter={(e) => {
+                                  e.currentTarget.style.transform = 'scale(1.1)';
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.transform = 'scale(1)';
+                                }}
+                              >
+                                {senderAvatar ? (
+                                  <img src={senderAvatar} alt={senderName} />
+                                ) : (
+                                  senderName.charAt(0).toUpperCase()
+                                )}
+                              </div>
+                            )}
+                            <span 
+                              style={{
+                                fontSize: '0.75rem',
+                                fontWeight: 600,
+                                color: 'var(--text-gray)',
+                                cursor: 'pointer',
+                                textDecoration: 'underline',
+                                textDecorationColor: 'transparent',
+                                transition: 'text-decoration-color 0.2s'
+                              }}
+                              onClick={() => navigate(`/users/${isOwn ? user?.id : msg.sender_id}`)}
+                              onMouseEnter={(e) => {
+                                e.currentTarget.style.textDecorationColor = 'var(--primary-coral)';
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.textDecorationColor = 'transparent';
+                              }}
+                            >
+                              {senderName}
+                            </span>
+                            {isOwn && (
+                              <div className="avatar" style={{ 
+                                width: '24px', 
+                                height: '24px', 
+                                fontSize: '0.75rem',
+                                flexShrink: 0,
+                                border: '2px solid var(--primary-coral)'
+                              }}>
+                                {senderAvatar ? (
+                                  <img src={senderAvatar.startsWith('http') ? senderAvatar : `${BACKEND_URL}${senderAvatar}`} alt={senderName} />
+                                ) : (
+                                  senderName.charAt(0).toUpperCase()
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        
+                        {/* Message bubble */}
+                        <div style={{
+                          display: 'flex',
+                          justifyContent: isOwn ? 'flex-end' : 'flex-start',
+                          alignItems: 'flex-end',
+                          gap: '8px',
+                          width: '100%'
                         }}>
-                          <span>{formatMessageTime(msg.created_at)}</span>
-                          {isOwn && msg.read && <span>✓✓</span>}
+                          {/* Avatar for received messages (only if name not shown) */}
+                          {!isOwn && !showSenderName && (
+                            <div 
+                              className="avatar" 
+                              style={{ 
+                                width: '32px', 
+                                height: '32px', 
+                                fontSize: '0.9rem',
+                                flexShrink: 0,
+                                border: '2px solid rgba(26, 26, 26, 0.1)',
+                                cursor: 'pointer',
+                                transition: 'transform 0.2s'
+                              }}
+                              onClick={() => navigate(`/users/${msg.sender_id}`)}
+                              onMouseEnter={(e) => {
+                                e.currentTarget.style.transform = 'scale(1.1)';
+                              }}
+                              onMouseLeave={(e) => {
+                                e.currentTarget.style.transform = 'scale(1)';
+                              }}
+                            >
+                              {senderAvatar ? (
+                                <img src={senderAvatar} alt={senderName} />
+                              ) : (
+                                senderName.charAt(0).toUpperCase()
+                              )}
+                            </div>
+                          )}
+                          
+                          <div style={{
+                            maxWidth: '70%',
+                            padding: '12px 16px',
+                            borderRadius: isOwn 
+                              ? 'var(--radius-lg) var(--radius-lg) var(--radius-lg) 4px' 
+                              : 'var(--radius-lg) var(--radius-lg) 4px var(--radius-lg)',
+                            backgroundColor: isOwn 
+                              ? 'var(--primary-gradient)' 
+                              : 'rgba(255, 255, 255, 0.9)',
+                            color: isOwn ? 'white' : 'var(--text-black)',
+                            boxShadow: isOwn 
+                              ? '0 2px 8px rgba(255, 107, 74, 0.3)' 
+                              : 'var(--shadow-sm)',
+                            wordWrap: 'break-word',
+                            border: isOwn ? 'none' : '1px solid rgba(26, 26, 26, 0.05)',
+                            position: 'relative'
+                          }}>
+                            <div style={{ marginBottom: '4px', lineHeight: '1.5' }}>{msg.content}</div>
+                            <div style={{
+                              fontSize: '0.7rem',
+                              opacity: 0.7,
+                              textAlign: isOwn ? 'right' : 'left',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              justifyContent: isOwn ? 'flex-end' : 'flex-start',
+                              marginTop: '4px'
+                            }}>
+                              <span>{formatMessageTime(msg.created_at)}</span>
+                              {isOwn && (
+                                <span style={{ marginLeft: '4px' }}>
+                                  {msg.read ? '✓✓' : '✓'}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          
+                          {/* Avatar for sent messages (only if name not shown) */}
+                          {isOwn && !showSenderName && (
+                            <div className="avatar" style={{ 
+                              width: '32px', 
+                              height: '32px', 
+                              fontSize: '0.9rem',
+                              flexShrink: 0,
+                              border: '2px solid var(--primary-coral)'
+                            }}>
+                              {senderAvatar ? (
+                                <img src={senderAvatar.startsWith('http') ? senderAvatar : `${BACKEND_URL}${senderAvatar}`} alt={senderName} />
+                              ) : (
+                                senderName.charAt(0).toUpperCase()
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })
+                )}
                 
                 {typing === selectedChat && (
                   <div style={{ display: 'flex', justifyContent: 'flex-start' }}>

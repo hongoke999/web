@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { recommendationsAPI, usersAPI, connectionsAPI, BACKEND_URL } from '../../services/api';
 import Button from '../ui/Button';
 import Header from '../ui/Header';
@@ -63,9 +63,18 @@ const Recommendations: React.FC = () => {
             }
           }
 
+          // Get full name from profile if available
+          let fullName = userData.name || `User ${userId}`;
+          if (userProfile) {
+            const profileName = `${userProfile.first_name || ''} ${userProfile.last_name || ''}`.trim();
+            if (profileName) {
+              fullName = profileName;
+            }
+          }
+          
           const recUser: RecommendationUser = {
             id: userId,
-            name: userData.name || `User ${userId}`,
+            name: fullName,
             avatar_url: avatarUrl,
           };
           if (userBio) recUser.bio = userBio;

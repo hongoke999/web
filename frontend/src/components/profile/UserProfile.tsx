@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { usersAPI, connectionsAPI } from '../../services/api';
+import { usersAPI, connectionsAPI, BACKEND_URL } from '../../services/api';
 import Button from '../ui/Button';
 import Header from '../ui/Header';
 import { ProfileResponse, UserBioResponse, UserResponse } from '../../services/api';
@@ -65,25 +65,22 @@ const UserProfile: React.FC = () => {
 
   const checkConnectionStatus = async () => {
     try {
+      // Backend returns arrays of user IDs, not connection objects
       const connections = await connectionsAPI.getConnections();
       const requests = await connectionsAPI.getConnectionRequests();
       
-      // Check if connected
-      const connected = connections.some(c => 
-        (c.user_id === userId && c.target_user_id === user?.id) ||
-        (c.target_user_id === userId && c.user_id === user?.id)
-      );
+      // Check if connected (connections array contains userId)
+      const connected = connections.includes(userId);
 
       if (connected) {
         setConnectionStatus('connected');
         return;
       }
 
-      // Check if there's a pending request
-      const incomingPending = requests.incoming.some(r => r.user_id === userId);
-      const outgoingPending = requests.outgoing.some(r => r.target_user_id === userId);
+      // Check if there's a pending request (incoming contains userId)
+      const pendingRequest = requests.incoming.includes(userId);
 
-      if (incomingPending || outgoingPending) {
+      if (pendingRequest) {
         setConnectionStatus('pending');
       } else {
         setConnectionStatus('none');
@@ -160,8 +157,14 @@ const UserProfile: React.FC = () => {
   }
 
   const displayName = profile 
-    ? `${profile.first_name} ${profile.last_name}`.trim()
+    ? `${profile.first_name || ''} ${profile.last_name || ''}`.trim() || userData?.name || `User ${userId}`
     : userData?.name || `User ${userId}`;
+  
+  // Get avatar URL and ensure it's a full URL
+  let avatarUrl = profile?.avatar_url || userData?.avatar_url || '';
+  if (avatarUrl && !avatarUrl.startsWith('http')) {
+    avatarUrl = `${BACKEND_URL}${avatarUrl}`;
+  }
 
   const interests = bio?.interests ? parseInterests(bio.interests) : [];
   const music = bio?.music ? parseArray(bio.music) : [];
@@ -194,8 +197,8 @@ const UserProfile: React.FC = () => {
             }}>
               <div style={{ position: 'relative', marginBottom: '16px' }}>
                 <div className="avatar" style={{ width: '120px', height: '120px', fontSize: '3rem' }}>
-                  {profile?.avatar_url || userData?.avatar_url ? (
-                    <img src={profile?.avatar_url || userData?.avatar_url} alt={displayName} />
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt={displayName} />
                   ) : (
                     displayName.charAt(0).toUpperCase()
                   )}
