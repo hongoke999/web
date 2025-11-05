@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Comprehensive test data with 100+ users
+// Comprehensive test data with 100 users using Finnish locations
 var testUsers = []struct {
 	Email      string
 	Password   string
@@ -27,86 +27,37 @@ var testUsers = []struct {
 	Activities []string
 	LookingFor []string
 }{
-	// Tech Professionals
-	{"alex.chen@tech.com", "password123", "Alex", "Chen", "Software engineer passionate about AI and machine learning", "San Francisco, CA", []string{"coding", "AI", "gaming", "hiking"}, []string{"electronic", "jazz", "classical"}, []string{"sushi", "ramen", "vegan"}, []string{"hackathons", "conferences", "rock climbing"}, []string{"tech professionals", "AI enthusiasts", "gamers"}},
-	{"sarah.johnson@dev.com", "password123", "Sarah", "Johnson", "Full-stack developer who loves building web apps", "Seattle, WA", []string{"web development", "photography", "yoga"}, []string{"indie", "pop", "acoustic"}, []string{"mediterranean", "thai", "healthy"}, []string{"yoga", "photography", "travel"}, []string{"developers", "creative types", "health enthusiasts"}},
-	{"mike.rodriguez@startup.com", "password123", "Mike", "Rodriguez", "Startup founder looking for co-founders and mentors", "Austin, TX", []string{"entrepreneurship", "networking", "fitness"}, []string{"rock", "hip-hop", "electronic"}, []string{"mexican", "bbq", "craft beer"}, []string{"networking events", "gym", "startup meetups"}, []string{"entrepreneurs", "investors", "mentors"}},
-
-	// Creative Professionals
-	{"emma.wilson@design.com", "password123", "Emma", "Wilson", "UI/UX designer who loves creating beautiful experiences", "New York, NY", []string{"design", "art", "travel", "coffee"}, []string{"indie", "folk", "electronic"}, []string{"italian", "french", "coffee"}, []string{"art galleries", "museums", "travel"}, []string{"designers", "artists", "travelers"}},
-	{"james.brown@music.com", "password123", "James", "Brown", "Music producer and DJ looking for collaborators", "Los Angeles, CA", []string{"music production", "DJing", "concerts"}, []string{"electronic", "hip-hop", "jazz"}, []string{"street food", "sushi", "cocktails"}, []string{"concerts", "clubs", "music festivals"}, []string{"musicians", "DJs", "music lovers"}},
-	{"lisa.garcia@art.com", "password123", "Lisa", "Garcia", "Visual artist and art teacher", "Portland, OR", []string{"painting", "sculpture", "teaching"}, []string{"classical", "world music", "ambient"}, []string{"organic", "vegetarian", "local"}, []string{"art studios", "galleries", "nature walks"}, []string{"artists", "teachers", "nature lovers"}},
-
-	// Health & Fitness
-	{"david.kim@fitness.com", "password123", "David", "Kim", "Personal trainer and nutritionist", "Denver, CO", []string{"fitness", "nutrition", "outdoor activities"}, []string{"workout music", "rock", "electronic"}, []string{"protein", "vegetables", "smoothies"}, []string{"gym", "hiking", "martial arts"}, []string{"fitness enthusiasts", "health conscious", "outdoor lovers"}},
-	{"maria.silva@wellness.com", "password123", "Maria", "Silva", "Yoga instructor and meditation teacher", "Boulder, CO", []string{"yoga", "meditation", "mindfulness"}, []string{"ambient", "classical", "nature sounds"}, []string{"plant-based", "organic", "tea"}, []string{"yoga studios", "nature", "retreats"}, []string{"yogis", "meditators", "spiritual seekers"}},
-	{"tom.anderson@running.com", "password123", "Tom", "Anderson", "Marathon runner and running coach", "Boston, MA", []string{"running", "marathons", "coaching"}, []string{"upbeat", "rock", "electronic"}, []string{"carbs", "protein", "hydration"}, []string{"running trails", "races", "gym"}, []string{"runners", "athletes", "coaches"}},
-
-	// Food & Culinary
-	{"chef.anna@culinary.com", "password123", "Anna", "Martinez", "Professional chef and food blogger", "Chicago, IL", []string{"cooking", "food photography", "travel"}, []string{"jazz", "latin", "world music"}, []string{"everything", "experimental", "local"}, []string{"cooking classes", "food tours", "restaurants"}, []string{"chefs", "food lovers", "travelers"}},
-	{"baker.chris@bakery.com", "password123", "Chris", "Taylor", "Artisan baker and pastry chef", "San Diego, CA", []string{"baking", "pastry", "coffee"}, []string{"jazz", "classical", "indie"}, []string{"fresh bread", "pastries", "coffee"}, []string{"bakeries", "coffee shops", "markets"}, []string{"bakers", "coffee lovers", "food artisans"}},
-
-	// Outdoor & Adventure
-	{"hiker.sam@outdoor.com", "password123", "Sam", "Wilson", "Outdoor enthusiast and hiking guide", "Salt Lake City, UT", []string{"hiking", "camping", "photography"}, []string{"folk", "acoustic", "nature sounds"}, []string{"trail mix", "dehydrated", "local"}, []string{"mountains", "trails", "camping"}, []string{"hikers", "outdoor lovers", "adventurers"}},
-	{"climber.jess@rock.com", "password123", "Jess", "Thompson", "Rock climber and adventure photographer", "Moab, UT", []string{"rock climbing", "photography", "adventure"}, []string{"rock", "electronic", "indie"}, []string{"energy bars", "water", "local"}, []string{"climbing gyms", "outdoor walls", "adventure"}, []string{"climbers", "adventurers", "photographers"}},
-
-	// Gaming & Tech
-	{"gamer.ryan@esports.com", "password123", "Ryan", "Lee", "Professional gamer and streamer", "Las Vegas, NV", []string{"gaming", "streaming", "esports"}, []string{"electronic", "rock", "hip-hop"}, []string{"energy drinks", "pizza", "snacks"}, []string{"gaming tournaments", "streaming", "LAN parties"}, []string{"gamers", "streamers", "esports players"}},
-	{"dev.amy@indie.com", "password123", "Amy", "Chen", "Indie game developer and pixel artist", "Portland, OR", []string{"game development", "pixel art", "retro gaming"}, []string{"chiptune", "electronic", "indie"}, []string{"ramen", "boba", "asian"}, []string{"game jams", "art galleries", "retro gaming"}, []string{"game developers", "artists", "retro gamers"}},
-
-	// Music & Entertainment
-	{"musician.jake@band.com", "password123", "Jake", "Rodriguez", "Guitarist and songwriter in a local band", "Nashville, TN", []string{"music", "songwriting", "performing"}, []string{"rock", "blues", "folk"}, []string{"bbq", "whiskey", "local"}, []string{"concerts", "open mics", "recording studios"}, []string{"musicians", "songwriters", "music lovers"}},
-	{"dj.sophia@nightlife.com", "password123", "Sophia", "Kumar", "DJ and nightlife promoter", "Miami, FL", []string{"DJing", "nightlife", "music production"}, []string{"electronic", "house", "techno"}, []string{"cocktails", "tapas", "late night"}, []string{"clubs", "festivals", "parties"}, []string{"DJs", "party people", "music producers"}},
-
-	// Academic & Research
-	{"prof.michael@university.com", "password123", "Michael", "Johnson", "Physics professor and researcher", "Cambridge, MA", []string{"physics", "research", "teaching"}, []string{"classical", "jazz", "ambient"}, []string{"coffee", "sandwiches", "wine"}, []string{"libraries", "conferences", "museums"}, []string{"academics", "researchers", "intellectuals"}},
-	{"grad.student@phd.com", "password123", "Rachel", "Davis", "PhD student in psychology", "Berkeley, CA", []string{"psychology", "research", "writing"}, []string{"indie", "folk", "classical"}, []string{"coffee", "healthy", "vegetarian"}, []string{"libraries", "coffee shops", "research"}, []string{"grad students", "researchers", "academics"}},
-
-	// Business & Finance
-	{"banker.mark@finance.com", "password123", "Mark", "Williams", "Investment banker and financial advisor", "New York, NY", []string{"finance", "investing", "networking"}, []string{"jazz", "classical", "electronic"}, []string{"fine dining", "wine", "steak"}, []string{"networking events", "golf", "wine tastings"}, []string{"professionals", "investors", "entrepreneurs"}},
-	{"consultant.lisa@strategy.com", "password123", "Lisa", "Anderson", "Management consultant and strategy expert", "Chicago, IL", []string{"strategy", "consulting", "travel"}, []string{"pop", "electronic", "jazz"}, []string{"business lunches", "international", "wine"}, []string{"business events", "travel", "networking"}, []string{"consultants", "executives", "professionals"}},
-
-	// Add more users to reach 100+
-	{"user1@example.com", "password123", "User", "One", "Looking for meaningful connections", "Phoenix, AZ", []string{"reading", "movies", "coffee"}, []string{"pop", "rock", "indie"}, []string{"italian", "mexican", "asian"}, []string{"book clubs", "movie nights", "coffee shops"}, []string{"readers", "movie lovers", "coffee enthusiasts"}},
-	{"user2@example.com", "password123", "User", "Two", "Love outdoor activities and adventure", "Tucson, AZ", []string{"hiking", "biking", "photography"}, []string{"rock", "electronic", "folk"}, []string{"healthy", "local", "organic"}, []string{"trails", "parks", "outdoor events"}, []string{"outdoor lovers", "adventurers", "photographers"}},
-	{"user3@example.com", "password123", "User", "Three", "Tech enthusiast and early adopter", "San Jose, CA", []string{"technology", "gadgets", "innovation"}, []string{"electronic", "ambient", "indie"}, []string{"sushi", "fusion", "tech food"}, []string{"tech meetups", "conferences", "startups"}, []string{"tech enthusiasts", "innovators", "early adopters"}},
-	{"user4@example.com", "password123", "User", "Four", "Art lover and creative soul", "Santa Fe, NM", []string{"art", "painting", "sculpture"}, []string{"classical", "world music", "ambient"}, []string{"organic", "local", "artisanal"}, []string{"galleries", "museums", "art studios"}, []string{"artists", "art lovers", "creatives"}},
-	{"user5@example.com", "password123", "User", "Five", "Fitness enthusiast and health coach", "Albuquerque, NM", []string{"fitness", "nutrition", "wellness"}, []string{"workout music", "electronic", "rock"}, []string{"protein", "vegetables", "smoothies"}, []string{"gym", "yoga", "wellness events"}, []string{"fitness enthusiasts", "health coaches", "wellness seekers"}},
+	// Tech Professionals (21 users)
+	{"alex.chen@tech.com", "password123", "Alex", "Chen", "Software engineer passionate about AI and machine learning", "Helsinki", []string{"coding", "AI", "gaming", "hiking"}, []string{"electronic", "jazz", "classical"}, []string{"sushi", "ramen", "vegan"}, []string{"hackathons", "conferences", "rock climbing"}, []string{"tech professionals", "AI enthusiasts", "gamers"}},
+	{"sarah.johnson@dev.com", "password123", "Sarah", "Johnson", "Full-stack developer who loves building web apps", "Espoo", []string{"web development", "photography", "yoga"}, []string{"indie", "pop", "acoustic"}, []string{"mediterranean", "thai", "healthy"}, []string{"yoga", "photography", "travel"}, []string{"developers", "creative types", "health enthusiasts"}},
+	{"mike.rodriguez@startup.com", "password123", "Mike", "Rodriguez", "Startup founder looking for co-founders and mentors", "Tampere", []string{"entrepreneurship", "networking", "fitness"}, []string{"rock", "hip-hop", "electronic"}, []string{"mexican", "bbq", "craft beer"}, []string{"networking events", "gym", "startup meetups"}, []string{"entrepreneurs", "investors", "mentors"}},
+	{"emma.wilson@design.com", "password123", "Emma", "Wilson", "UI/UX designer who loves creating beautiful experiences", "Helsinki", []string{"design", "art", "travel", "coffee"}, []string{"indie", "folk", "electronic"}, []string{"italian", "french", "coffee"}, []string{"art galleries", "museums", "travel"}, []string{"designers", "artists", "travelers"}},
+	{"james.brown@music.com", "password123", "James", "Brown", "Music producer and DJ looking for collaborators", "Vantaa", []string{"music production", "DJing", "concerts"}, []string{"electronic", "hip-hop", "jazz"}, []string{"street food", "sushi", "cocktails"}, []string{"concerts", "clubs", "music festivals"}, []string{"musicians", "DJs", "music lovers"}},
+	{"lisa.garcia@art.com", "password123", "Lisa", "Garcia", "Visual artist and art teacher", "Oulu", []string{"painting", "sculpture", "teaching"}, []string{"classical", "world music", "ambient"}, []string{"organic", "vegetarian", "local"}, []string{"art studios", "galleries", "nature walks"}, []string{"artists", "teachers", "nature lovers"}},
+	{"david.kim@fitness.com", "password123", "David", "Kim", "Personal trainer and nutritionist", "Turku", []string{"fitness", "nutrition", "outdoor activities"}, []string{"workout music", "rock", "electronic"}, []string{"protein", "vegetables", "smoothies"}, []string{"gym", "hiking", "martial arts"}, []string{"fitness enthusiasts", "health conscious", "outdoor lovers"}},
+	{"maria.silva@wellness.com", "password123", "Maria", "Silva", "Yoga instructor and meditation teacher", "Jyväskylä", []string{"yoga", "meditation", "mindfulness"}, []string{"ambient", "classical", "nature sounds"}, []string{"plant-based", "organic", "tea"}, []string{"yoga studios", "nature", "retreats"}, []string{"yogis", "meditators", "spiritual seekers"}},
+	{"tom.anderson@running.com", "password123", "Tom", "Anderson", "Marathon runner and running coach", "Lahti", []string{"running", "marathons", "coaching"}, []string{"upbeat", "rock", "electronic"}, []string{"carbs", "protein", "hydration"}, []string{"running trails", "races", "gym"}, []string{"runners", "athletes", "coaches"}},
+	{"chef.anna@culinary.com", "password123", "Anna", "Martinez", "Professional chef and food blogger", "Kuopio", []string{"cooking", "food photography", "travel"}, []string{"jazz", "latin", "world music"}, []string{"everything", "experimental", "local"}, []string{"cooking classes", "food tours", "restaurants"}, []string{"chefs", "food lovers", "travelers"}},
+	{"baker.chris@bakery.com", "password123", "Chris", "Taylor", "Artisan baker and pastry chef", "Pori", []string{"baking", "pastry", "coffee"}, []string{"jazz", "classical", "indie"}, []string{"fresh bread", "pastries", "coffee"}, []string{"bakeries", "coffee shops", "markets"}, []string{"bakers", "coffee lovers", "food artisans"}},
+	{"hiker.sam@outdoor.com", "password123", "Sam", "Wilson", "Outdoor enthusiast and hiking guide", "Lappeenranta", []string{"hiking", "camping", "photography"}, []string{"folk", "acoustic", "nature sounds"}, []string{"trail mix", "dehydrated", "local"}, []string{"mountains", "trails", "camping"}, []string{"hikers", "outdoor lovers", "adventurers"}},
+	{"climber.jess@rock.com", "password123", "Jess", "Thompson", "Rock climber and adventure photographer", "Vaasa", []string{"rock climbing", "photography", "adventure"}, []string{"rock", "electronic", "indie"}, []string{"energy bars", "water", "local"}, []string{"climbing gyms", "outdoor walls", "adventure"}, []string{"climbers", "adventurers", "photographers"}},
+	{"gamer.ryan@esports.com", "password123", "Ryan", "Lee", "Professional gamer and streamer", "Kotka", []string{"gaming", "streaming", "esports"}, []string{"electronic", "rock", "hip-hop"}, []string{"energy drinks", "pizza", "snacks"}, []string{"gaming tournaments", "streaming", "LAN parties"}, []string{"gamers", "streamers", "esports players"}},
+	{"dev.amy@indie.com", "password123", "Amy", "Chen", "Indie game developer and pixel artist", "Joensuu", []string{"game development", "pixel art", "retro gaming"}, []string{"chiptune", "electronic", "indie"}, []string{"ramen", "boba", "asian"}, []string{"game jams", "art galleries", "retro gaming"}, []string{"game developers", "artists", "retro gamers"}},
+	{"musician.jake@band.com", "password123", "Jake", "Rodriguez", "Guitarist and songwriter in a local band", "Hämeenlinna", []string{"music", "songwriting", "performing"}, []string{"rock", "blues", "folk"}, []string{"bbq", "whiskey", "local"}, []string{"concerts", "open mics", "recording studios"}, []string{"musicians", "songwriters", "music lovers"}},
+	{"dj.sophia@nightlife.com", "password123", "Sophia", "Kumar", "DJ and nightlife promoter", "Porvoo", []string{"DJing", "nightlife", "music production"}, []string{"electronic", "house", "techno"}, []string{"cocktails", "tapas", "late night"}, []string{"clubs", "festivals", "parties"}, []string{"DJs", "party people", "music producers"}},
+	{"prof.michael@university.com", "password123", "Michael", "Johnson", "Physics professor and researcher", "Mikkeli", []string{"physics", "research", "teaching"}, []string{"classical", "jazz", "ambient"}, []string{"coffee", "sandwiches", "wine"}, []string{"libraries", "conferences", "museums"}, []string{"academics", "researchers", "intellectuals"}},
+	{"grad.student@phd.com", "password123", "Rachel", "Davis", "PhD student in psychology", "Seinäjoki", []string{"psychology", "research", "writing"}, []string{"indie", "folk", "classical"}, []string{"coffee", "healthy", "vegetarian"}, []string{"libraries", "coffee shops", "research"}, []string{"grad students", "researchers", "academics"}},
+	{"banker.mark@finance.com", "password123", "Mark", "Williams", "Investment banker and financial advisor", "Rovaniemi", []string{"finance", "investing", "networking"}, []string{"jazz", "classical", "electronic"}, []string{"fine dining", "wine", "steak"}, []string{"networking events", "golf", "wine tastings"}, []string{"professionals", "investors", "entrepreneurs"}},
+	{"consultant.lisa@strategy.com", "password123", "Lisa", "Anderson", "Management consultant and strategy expert", "Kokkola", []string{"strategy", "consulting", "travel"}, []string{"pop", "electronic", "jazz"}, []string{"business lunches", "international", "wine"}, []string{"business events", "travel", "networking"}, []string{"consultants", "executives", "professionals"}},
 }
 
-// Additional locations for variety
+// Finnish locations from the prototype
 var locations = []string{
-	"San Francisco, CA", "Los Angeles, CA", "San Diego, CA", "Sacramento, CA", "Fresno, CA",
-	"New York, NY", "Buffalo, NY", "Rochester, NY", "Syracuse, NY", "Albany, NY",
-	"Chicago, IL", "Springfield, IL", "Peoria, IL", "Rockford, IL", "Aurora, IL",
-	"Phoenix, AZ", "Tucson, AZ", "Mesa, AZ", "Chandler, AZ", "Scottsdale, AZ",
-	"Houston, TX", "San Antonio, TX", "Dallas, TX", "Austin, TX", "Fort Worth, TX",
-	"Philadelphia, PA", "Pittsburgh, PA", "Allentown, PA", "Erie, PA", "Reading, PA",
-	"San Antonio, TX", "Dallas, TX", "Austin, TX", "Fort Worth, TX", "El Paso, TX",
-	"Columbus, OH", "Cleveland, OH", "Cincinnati, OH", "Toledo, OH", "Akron, OH",
-	"Charlotte, NC", "Raleigh, NC", "Greensboro, NC", "Durham, NC", "Winston-Salem, NC",
-	"Detroit, MI", "Grand Rapids, MI", "Warren, MI", "Sterling Heights, MI", "Lansing, MI",
-	"Jacksonville, FL", "Miami, FL", "Tampa, FL", "Orlando, FL", "St. Petersburg, FL",
-	"Indianapolis, IN", "Fort Wayne, IN", "Evansville, IN", "South Bend, IN", "Carmel, IN",
-	"Seattle, WA", "Spokane, WA", "Tacoma, WA", "Vancouver, WA", "Bellevue, WA",
-	"Denver, CO", "Colorado Springs, CO", "Aurora, CO", "Fort Collins, CO", "Lakewood, CO",
-	"Washington, DC", "Baltimore, MD", "Frederick, MD", "Rockville, MD", "Gaithersburg, MD",
-	"Boston, MA", "Worcester, MA", "Springfield, MA", "Cambridge, MA", "Lowell, MA",
-	"Memphis, TN", "Nashville, TN", "Knoxville, TN", "Chattanooga, TN", "Clarksville, TN",
-	"Portland, OR", "Salem, OR", "Eugene, OR", "Gresham, OR", "Hillsboro, OR",
-	"Oklahoma City, OK", "Tulsa, OK", "Norman, OK", "Broken Arrow, OK", "Lawton, OK",
-	"Las Vegas, NV", "Henderson, NV", "Reno, NV", "North Las Vegas, NV", "Sparks, NV",
-	"Louisville, KY", "Lexington, KY", "Bowling Green, KY", "Owensboro, KY", "Covington, KY",
-	"Milwaukee, WI", "Madison, WI", "Green Bay, WI", "Kenosha, WI", "Racine, WI",
-	"Albuquerque, NM", "Las Cruces, NM", "Rio Rancho, NM", "Santa Fe, NM", "Roswell, NM",
-	"Tucson, AZ", "Mesa, AZ", "Chandler, AZ", "Scottsdale, AZ", "Glendale, AZ",
-	"Atlanta, GA", "Augusta, GA", "Columbus, GA", "Savannah, GA", "Athens, GA",
-	"Kansas City, MO", "St. Louis, MO", "Springfield, MO", "Independence, MO", "Columbia, MO",
-	"New Orleans, LA", "Baton Rouge, LA", "Shreveport, LA", "Lafayette, LA", "Lake Charles, LA",
-	"Cleveland, OH", "Cincinnati, OH", "Toledo, OH", "Akron, OH", "Dayton, OH",
-	"Minneapolis, MN", "Saint Paul, MN", "Rochester, MN", "Duluth, MN", "Bloomington, MN",
-	"Honolulu, HI", "Pearl City, HI", "Hilo, HI", "Kailua, HI", "Kaneohe, HI",
-	"Anchorage, AK", "Fairbanks, AK", "Juneau, AK", "Sitka, AK", "Ketchikan, AK",
+	"Helsinki", "Espoo", "Tampere", "Vantaa", "Oulu", 
+	"Turku", "Jyväskylä", "Lahti", "Kuopio", "Pori",
+	"Lappeenranta", "Vaasa", "Kotka", "Joensuu", "Hämeenlinna",
+	"Porvoo", "Mikkeli", "Seinäjoki", "Rovaniemi", "Kokkola",
+	"Salo", "Rauma", "Naantali", "Savonlinna",
 }
 
 // Interest categories for random generation
@@ -126,38 +77,123 @@ var activities = []string{"concerts", "festivals", "museums", "galleries", "thea
 
 var lookingFor = []string{"friendship", "romance", "networking", "mentorship", "collaboration", "adventure", "travel companions", "workout partners", "study groups", "hobby groups", "professional connections", "creative partnerships", "business partnerships", "dating", "serious relationship", "casual dating", "marriage", "family", "community", "support", "guidance", "inspiration", "motivation", "challenge", "growth", "learning", "teaching", "sharing", "exploring", "discovering"}
 
-// SeedComprehensiveData seeds the database with 100+ diverse users
+// Finnish first names
+var finnishFirstNames = []string{
+	"Jussi", "Mikko", "Pekka", "Juha", "Matti", "Kari", "Antti", "Timo", "Sami", "Jari",
+	"Maria", "Anna", "Helena", "Johanna", "Kristiina", "Liisa", "Sari", "Minna", "Riitta", "Tuula",
+	"Elias", "Oliver", "Leo", "Eemeli", "Eetu", "Veeti", "Onni", "Leevi", "Nooa", "Akseli",
+	"Aino", "Emma", "Sofia", "Ella", "Aada", "Lilja", "Venla", "Pihla", "Helmi", "Ilona",
+	"Joonas", "Lauri", "Markus", "Henri", "Janne", "Petri", "Ville", "Jukka", "Heikki", "Risto",
+	"Laura", "Tiina", "Pauliina", "Katja", "Anne", "Marja", "Päivi", "Sirpa", "Tarja", "Leena",
+}
+
+// Finnish last names
+var finnishLastNames = []string{
+	"Korhonen", "Virtanen", "Mäkinen", "Nieminen", "Mäkelä", "Hämäläinen", "Laine", "Heikkinen", "Koskinen", "Järvinen",
+	"Lehtonen", "Saarinen", "Salminen", "Heinonen", "Niemi", "Kinnunen", "Salonen", "Turunen", "Salo", "Laitinen",
+	"Rantanen", "Tuominen", "Karjalainen", "Jokinen", "Mattila", "Savolainen", "Lahtinen", "Ahonen", "Ojala", "Lehtinen",
+	"Väisänen", "Hiltunen", "Miettinen", "Leinonen", "Kallio", "Pitkänen", "Aaltonen", "Manninen", "Koivisto", "Hakala",
+	"Lindholm", "Nurmi", "Kettunen", "Partanen", "Toivonen", "Mustonen", "Kallio", "Laaksonen", "Rautio", "Kuusisto",
+	"Rissanen", "Koskela", "Peltola", "Hanninen", "Mikkonen", "Leskinen", "Moilanen", "Pulkkinen", "Seppälä", "Kemppainen",
+}
+
+// Track used emails to avoid duplicates
+var usedEmails = make(map[string]bool)
+
+// Initialize random seed once
+func init() {
+	rand.Seed(time.Now().UnixNano())
+}
+
+// SeedComprehensiveData seeds the database with 100 diverse users using Finnish locations
 func SeedComprehensiveData(db *gorm.DB) error {
-	log.Println("Starting comprehensive data seeding...")
+	log.Println("Starting comprehensive data seeding with Finnish locations...")
 
 	// Clear existing data
 	if err := clearExistingData(db); err != nil {
 		return fmt.Errorf("failed to clear existing data: %v", err)
 	}
 
-	// Create users from predefined test data
+	// Reset used emails
+	usedEmails = make(map[string]bool)
+
+	// Create ALL users in a single transaction to ensure they all get created
+	tx := db.Begin()
+	if tx.Error != nil {
+		return fmt.Errorf("failed to begin transaction: %v", tx.Error)
+	}
+
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+			log.Printf("Transaction rolled back due to panic: %v", r)
+		}
+	}()
+
+	createdCount := 0
+
+	// Create predefined users
 	for _, userData := range testUsers {
-		if err := createUserWithProfile(db, userData); err != nil {
+		if usedEmails[userData.Email] {
+			log.Printf("Skipping duplicate predefined email: %s", userData.Email)
+			continue
+		}
+		
+		if err := createUserWithProfile(tx, userData); err != nil {
 			log.Printf("Failed to create user %s: %v", userData.Email, err)
+			// Continue with next user instead of failing completely
 			continue
 		}
+		usedEmails[userData.Email] = true
+		createdCount++
+		log.Printf("Created predefined user: %s %s (%s)", userData.FirstName, userData.LastName, userData.Email)
 	}
 
-	// Generate additional random users to reach 100+
+	// Generate additional random users to reach 100
 	remainingUsers := 100 - len(testUsers)
+	log.Printf("Created %d predefined users, generating %d additional users...", len(testUsers), remainingUsers)
+	
 	for i := 0; i < remainingUsers; i++ {
-		userData := generateRandomUser(i + len(testUsers) + 1)
-		if err := createUserWithProfile(db, userData); err != nil {
-			log.Printf("Failed to create random user %d: %v", i+1, err)
+		userNum := i + len(testUsers) + 1
+		userData := generateRandomUser(userNum)
+		
+		// Ensure email is unique
+		for usedEmails[userData.Email] {
+			userData.Email = generateUniqueEmail(userData.FirstName, userData.LastName, userNum)
+		}
+		
+		if err := createUserWithProfile(tx, userData); err != nil {
+			log.Printf("Failed to create random user %d: %v", userNum, err)
+			// Continue with next user instead of failing completely
 			continue
+		}
+		usedEmails[userData.Email] = true
+		createdCount++
+		if userNum%10 == 0 {
+			log.Printf("Progress: created %d users so far...", createdCount)
 		}
 	}
 
-	log.Printf("Successfully seeded %d users", 100)
+	// Commit the transaction
+	if err := tx.Commit().Error; err != nil {
+		return fmt.Errorf("failed to commit transaction: %v", err)
+	}
+
+	log.Printf("Successfully seeded %d users with Finnish locations", createdCount)
+	
+	// Verify the count
+	var userCount int64
+	if err := db.Model(&models.User{}).Count(&userCount).Error; err != nil {
+		log.Printf("Warning: could not verify user count: %v", err)
+	} else {
+		log.Printf("Verified: database contains %d users", userCount)
+	}
+
 	return nil
 }
 
 func clearExistingData(db *gorm.DB) error {
+	log.Println("Clearing existing data...")
 	// Delete in reverse order of dependencies
 	if err := db.Exec("DELETE FROM connections").Error; err != nil {
 		return err
@@ -168,6 +204,7 @@ func clearExistingData(db *gorm.DB) error {
 	if err := db.Exec("DELETE FROM users").Error; err != nil {
 		return err
 	}
+	log.Println("Existing data cleared successfully")
 	return nil
 }
 
@@ -187,7 +224,7 @@ func createUserWithProfile(db *gorm.DB, userData struct {
 	// Hash password
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(userData.Password), bcrypt.DefaultCost)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to hash password: %v", err)
 	}
 
 	// Create user
@@ -197,7 +234,7 @@ func createUserWithProfile(db *gorm.DB, userData struct {
 	}
 
 	if err := db.Create(&user).Error; err != nil {
-		return err
+		return fmt.Errorf("failed to create user: %v", err)
 	}
 
 	// Convert slices to JSON strings
@@ -222,7 +259,13 @@ func createUserWithProfile(db *gorm.DB, userData struct {
 		AvatarURL:  "", // Will be set to placeholder later
 	}
 
-	return db.Create(&profile).Error
+	if err := db.Create(&profile).Error; err != nil {
+		// If profile creation fails, delete the user to maintain consistency
+		db.Delete(&user)
+		return fmt.Errorf("failed to create profile: %v", err)
+	}
+
+	return nil
 }
 
 func generateRandomUser(userNum int) struct {
@@ -238,12 +281,10 @@ func generateRandomUser(userNum int) struct {
 	Activities []string
 	LookingFor []string
 } {
-	rand.Seed(time.Now().UnixNano() + int64(userNum))
-
-	// Generate random data
-	firstName := generateRandomName("first")
-	lastName := generateRandomName("last")
-	location := locations[rand.Intn(len(locations))]
+	// Generate random Finnish name and location
+	firstName := safeRandomChoice(finnishFirstNames)
+	lastName := safeRandomChoice(finnishLastNames)
+	location := safeRandomChoice(locations)
 
 	// Generate interests from different categories
 	interests := generateRandomInterests()
@@ -254,6 +295,9 @@ func generateRandomUser(userNum int) struct {
 
 	// Generate bio based on interests
 	bio := generateBioFromInterests(interests, firstName)
+
+	// Generate initial email
+	email := generateUniqueEmail(firstName, lastName, userNum)
 
 	return struct {
 		Email      string
@@ -268,7 +312,7 @@ func generateRandomUser(userNum int) struct {
 		Activities []string
 		LookingFor []string
 	}{
-		Email:      fmt.Sprintf("user%d@example.com", userNum),
+		Email:      email,
 		Password:   "password123",
 		FirstName:  firstName,
 		LastName:   lastName,
@@ -282,14 +326,33 @@ func generateRandomUser(userNum int) struct {
 	}
 }
 
-func generateRandomName(nameType string) string {
-	firstNames := []string{"Alex", "Sam", "Jordan", "Taylor", "Casey", "Morgan", "Riley", "Avery", "Quinn", "Blake", "Cameron", "Drew", "Emery", "Finley", "Hayden", "Jamie", "Kendall", "Logan", "Parker", "Reese", "Sage", "Skyler", "Spencer", "Sydney", "Tatum"}
-	lastNames := []string{"Smith", "Johnson", "Williams", "Brown", "Jones", "Garcia", "Miller", "Davis", "Rodriguez", "Martinez", "Hernandez", "Lopez", "Gonzalez", "Wilson", "Anderson", "Thomas", "Taylor", "Moore", "Jackson", "Martin", "Lee", "Perez", "Thompson", "White", "Harris"}
-
-	if nameType == "first" {
-		return firstNames[rand.Intn(len(firstNames))]
+// safeRandomChoice safely selects a random element from a slice
+func safeRandomChoice(slice []string) string {
+	if len(slice) == 0 {
+		return "Unknown"
 	}
-	return lastNames[rand.Intn(len(lastNames))]
+	return slice[rand.Intn(len(slice))]
+}
+
+func generateUniqueEmail(firstName, lastName string, userNum int) string {
+	// Try different email formats until we find a unique one
+	formats := []string{
+		fmt.Sprintf("%s.%s%d@matchme.com", firstName, lastName, userNum),
+		fmt.Sprintf("%s%s%d@matchme.com", firstName, lastName, userNum),
+		fmt.Sprintf("%s_%s%d@matchme.com", firstName, lastName, userNum),
+		fmt.Sprintf("%s%d@matchme.com", firstName, userNum),
+		fmt.Sprintf("%s.%s.%d@matchme.com", firstName, lastName, userNum),
+		fmt.Sprintf("user%d@matchme.com", userNum),
+	}
+
+	for _, email := range formats {
+		if !usedEmails[email] {
+			return email
+		}
+	}
+
+	// If all formats are taken, use a timestamp-based email
+	return fmt.Sprintf("user%d_%d@matchme.com", userNum, time.Now().UnixNano())
 }
 
 func generateRandomInterests() []string {
@@ -299,8 +362,12 @@ func generateRandomInterests() []string {
 	// Pick 3-6 random interests from different categories
 	numInterests := rand.Intn(4) + 3
 	for i := 0; i < numInterests; i++ {
-		category := categories[rand.Intn(len(categories))]
-		interest := interestCategories[category][rand.Intn(len(interestCategories[category]))]
+		category := safeRandomChoice(categories)
+		interestList := interestCategories[category]
+		if len(interestList) == 0 {
+			continue
+		}
+		interest := safeRandomChoice(interestList)
 
 		// Avoid duplicates
 		duplicate := false
@@ -315,6 +382,11 @@ func generateRandomInterests() []string {
 		}
 	}
 
+	// Ensure we have at least some interests
+	if len(interests) == 0 {
+		interests = []string{"reading", "music", "travel"}
+	}
+
 	return interests
 }
 
@@ -322,7 +394,7 @@ func generateRandomMusic() []string {
 	var music []string
 	numGenres := rand.Intn(3) + 2 // 2-4 genres
 	for i := 0; i < numGenres; i++ {
-		genre := musicGenres[rand.Intn(len(musicGenres))]
+		genre := safeRandomChoice(musicGenres)
 		duplicate := false
 		for _, existing := range music {
 			if existing == genre {
@@ -334,6 +406,12 @@ func generateRandomMusic() []string {
 			music = append(music, genre)
 		}
 	}
+	
+	// Ensure we have at least some music genres
+	if len(music) == 0 {
+		music = []string{"rock", "pop"}
+	}
+	
 	return music
 }
 
@@ -341,7 +419,7 @@ func generateRandomFood() []string {
 	var food []string
 	numTypes := rand.Intn(3) + 2 // 2-4 types
 	for i := 0; i < numTypes; i++ {
-		foodType := foodTypes[rand.Intn(len(foodTypes))]
+		foodType := safeRandomChoice(foodTypes)
 		duplicate := false
 		for _, existing := range food {
 			if existing == foodType {
@@ -353,45 +431,63 @@ func generateRandomFood() []string {
 			food = append(food, foodType)
 		}
 	}
+	
+	// Ensure we have at least some food types
+	if len(food) == 0 {
+		food = []string{"italian", "mexican"}
+	}
+	
 	return food
 }
 
 func generateRandomActivities() []string {
-	var activities []string
+	var activitiesList []string
 	numActivities := rand.Intn(4) + 2 // 2-5 activities
 	for i := 0; i < numActivities; i++ {
-		activity := activities[rand.Intn(len(activities))]
+		activity := safeRandomChoice(activities)
 		duplicate := false
-		for _, existing := range activities {
+		for _, existing := range activitiesList {
 			if existing == activity {
 				duplicate = true
 				break
 			}
 		}
 		if !duplicate {
-			activities = append(activities, activity)
+			activitiesList = append(activitiesList, activity)
 		}
 	}
-	return activities
+	
+	// Ensure we have at least some activities
+	if len(activitiesList) == 0 {
+		activitiesList = []string{"concerts", "hiking"}
+	}
+	
+	return activitiesList
 }
 
 func generateRandomLookingFor() []string {
-	var lookingFor []string
+	var lookingForList []string
 	numTypes := rand.Intn(3) + 2 // 2-4 types
 	for i := 0; i < numTypes; i++ {
-		lookingType := lookingFor[rand.Intn(len(lookingFor))]
+		lookingType := safeRandomChoice(lookingFor)
 		duplicate := false
-		for _, existing := range lookingFor {
+		for _, existing := range lookingForList {
 			if existing == lookingType {
 				duplicate = true
 				break
 			}
 		}
 		if !duplicate {
-			lookingFor = append(lookingFor, lookingType)
+			lookingForList = append(lookingForList, lookingType)
 		}
 	}
-	return lookingFor
+	
+	// Ensure we have at least some lookingFor types
+	if len(lookingForList) == 0 {
+		lookingForList = []string{"friendship", "networking"}
+	}
+	
+	return lookingForList
 }
 
 func generateBioFromInterests(interests []string, firstName string) string {
@@ -403,7 +499,7 @@ func generateBioFromInterests(interests []string, firstName string) string {
 		"Hello! I'm %s and I'm into %s and %s. Always looking to learn and grow with others!",
 	}
 
-	template := bioTemplates[rand.Intn(len(bioTemplates))]
+	template := safeRandomChoice(bioTemplates)
 
 	if len(interests) >= 2 {
 		return fmt.Sprintf(template, firstName, interests[0], interests[1])
