@@ -195,6 +195,7 @@ export const connectionsAPI = {
   getConnectionRequests: async (): Promise<{
     incoming: number[];
     outgoing: number[];
+    incomingMap?: Map<number, number>; // Map of user_id -> connection_id (if available)
   }> => {
     // Backend returns {connections: [user_id1, user_id2, ...]} for incoming only
     // We'll need to fetch outgoing separately or handle it differently
@@ -202,24 +203,56 @@ export const connectionsAPI = {
     return {
       incoming: response.data.connections || [],
       outgoing: [] // Backend doesn't provide outgoing, will need to handle differently
+      // Note: Backend doesn't return connection IDs, so we can't map user_id -> connection_id
     };
   },
 
-  sendConnectionRequest: async (targetUserId: number): Promise<void> => {
-    await api.post('/api/connections/request', { target_user_id: targetUserId });
+  sendConnectionRequest: async (targetUserId: number): Promise<{ connection_id?: number }> => {
+    // Backend returns connection object with ID when sending request
+    // This is useful for tracking outgoing requests
+    const response = await api.post('/api/connections/request', { target_user_id: targetUserId });
+    return {
+      connection_id: response.data.connection?.id || undefined
+    };
+  },
+
+  // Helper function to get connection ID from user ID for pending requests
+  // Since backend doesn't return connection IDs, we need to query the connection
+  // by making a request that finds the connection between current user and other user
+  // Note: This is a workaround - ideally backend should return connection IDs
+  getConnectionIdByUserId: async (otherUserId: number, currentUserId: number): Promise<number | null> => {
+    try {
+      // Unfortunately, we can't query for connection ID directly from frontend
+      // The backend would need to provide an endpoint or return connection IDs
+      // For now, we'll return null and the accept/decline will fail
+      // This is a known limitation that requires backend changes
+      console.warn('Cannot get connection ID from user ID - backend limitation');
+      return null;
+    } catch (err) {
+      console.error('Error getting connection ID:', err);
+      return null;
+    }
   },
 
   // Note: Backend expects connection ID, but we often only have user ID
   // This is a limitation that may need backend partner to fix
-  acceptConnection: async (connectionIdOrUserId: number): Promise<void> => {
+  acceptConnection: async (connectionIdOrUserId: number, otherUserId?: number): Promise<void> => {
     // Backend expects connection ID, but we may only have user ID
-    // Try with the provided value - if it's a user ID, backend will reject
+    // If we have otherUserId, we can try to find the connection ID
+    // For now, we'll try with the provided value - if it's a user ID, backend will reject
+    // TODO: Backend should be updated to either:
+    // 1. Return connection IDs along with user IDs in /api/connections/requests
+    // 2. Accept user IDs instead of connection IDs for accept/decline
     await api.post(`/api/connections/${connectionIdOrUserId}/accept`);
   },
 
-  declineConnection: async (connectionIdOrUserId: number): Promise<void> => {
+  declineConnection: async (connectionIdOrUserId: number, otherUserId?: number): Promise<void> => {
     // Backend expects connection ID, but we may only have user ID
-    // Try with the provided value - if it's a user ID, backend will reject
+    // If we have otherUserId, we can try to find the connection ID
+    // For now, we'll try with the provided value - if it's a user ID, backend will reject
+    // TODO: Backend should be updated to either:
+    // 1. Return connection IDs along with user IDs in /api/connections/requests
+    // 2. Accept user IDs instead of connection IDs for accept/decline
     await api.post(`/api/connections/${connectionIdOrUserId}/decline`);
   },
 

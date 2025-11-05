@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { messagesAPI, usersAPI } from '../../services/api';
+import { messagesAPI, usersAPI, connectionsAPI } from '../../services/api';
 import Button from '../ui/Button';
 import Header from '../ui/Header';
 import { MessageResponse, ChatListResponse, UserResponse } from '../../services/api';
@@ -24,6 +24,7 @@ const Messages: React.FC = () => {
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [typing, setTyping] = useState<number | null>(null);
+  const [connectedUsers, setConnectedUsers] = useState<number[]>([]);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -31,7 +32,18 @@ const Messages: React.FC = () => {
 
   useEffect(() => {
     loadChats();
+    loadConnections();
   }, []);
+
+  const loadConnections = async () => {
+    try {
+      const connectedIds = await connectionsAPI.getConnections();
+      setConnectedUsers(connectedIds || []);
+    } catch (err) {
+      console.error('Error loading connections:', err);
+      setConnectedUsers([]);
+    }
+  };
 
   useEffect(() => {
     if (selectedChat) {
@@ -165,6 +177,12 @@ const Messages: React.FC = () => {
       setChatUsers(usersMap);
     } catch (err: any) {
       console.error('Error loading chats:', err);
+      
+      // If endpoint doesn't exist, show empty state but don't crash
+      if (err.response?.status === 404 && err.config?.url?.includes('/api/messages/chats')) {
+        console.warn('Messages endpoint not implemented in backend');
+        setChats([]);
+      }
     } finally {
       setLoading(false);
     }
@@ -193,11 +211,34 @@ const Messages: React.FC = () => {
       setPage(pageNum);
     } catch (err: any) {
       console.error('Error loading messages:', err);
+      
+      // If endpoint doesn't exist, show empty messages but don't crash
+      if (err.response?.status === 404 && err.config?.url?.includes('/api/messages')) {
+        console.warn('Messages endpoint not implemented in backend');
+        setMessages([]);
+      }
     }
   };
 
   const handleSendMessage = async () => {
     if (!newMessage.trim() || !selectedChat || sending) return;
+
+    // Check if users are connected before attempting to send
+    if (!connectedUsers.includes(selectedChat)) {
+      // Refresh connections in case it was just accepted
+      await loadConnections();
+      
+      if (!connectedUsers.includes(selectedChat)) {
+        alert(
+          '⚠️ Cannot Send Message\n\n' +
+          'You must be connected with this user before you can send messages.\n\n' +
+          'Please go to the Connections page and accept any pending connection requests,\n' +
+          'or send a connection request if you haven\'t already.\n\n' +
+          'Once the connection is accepted, you\'ll be able to chat!'
+        );
+        return;
+      }
+    }
 
     try {
       setSending(true);
@@ -216,8 +257,43 @@ const Messages: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Error sending message:', err);
-      const errorMsg = err.response?.data?.error || 'Failed to send message. Please make sure you are connected with this user.';
+      
+      // Provide more helpful error messages based on the actual error
+      let errorMsg = 'Failed to send message.';
+      
+      // Check if endpoint doesn't exist (404 on /api/messages)
+      if (err.response?.status === 404) {
+        // Check if it's the messages endpoint that's missing
+        if (err.config?.url?.includes('/api/messages')) {
+          errorMsg = 
+            '⚠️ Messaging Feature Not Available\n\n' +
+            'The backend message endpoints are not implemented yet.\n\n' +
+            'The backend needs to add message handlers and routes for:\n' +
+            '- POST /api/messages (send message)\n' +
+            '- GET /api/messages/chats (get chat list)\n' +
+            '- GET /api/messages/:userId (get messages)\n\n' +
+            'Please contact your backend partner to implement these endpoints.';
+        } else {
+          errorMsg = 'User not found or connection does not exist.';
+        }
+      } else if (err.response?.status === 403 || err.response?.status === 400) {
+        errorMsg = err.response?.data?.error || 
+          'Cannot send message. You must be connected with this user.\n\n' +
+          'Please check your Connections page to ensure the connection is accepted.';
+      } else if (err.response?.data?.error) {
+        errorMsg = err.response.data.error;
+      } else if (err.code === 'ERR_NETWORK' || err.message?.includes('Network Error')) {
+        errorMsg = 
+          'Network Error\n\n' +
+          'Unable to connect to the backend server.\n' +
+          'Please make sure the backend is running.';
+      } else {
+        errorMsg = 'Failed to send message. Please make sure you are connected with this user.';
+      }
+      
+      // Show error and refresh connections in case status changed
       alert(errorMsg);
+      await loadConnections();
     } finally {
       setSending(false);
     }
@@ -544,41 +620,80 @@ const Messages: React.FC = () => {
                 borderTop: '1px solid rgba(26, 26, 26, 0.1)',
                 backgroundColor: 'rgba(255, 255, 255, 0.9)',
                 display: 'flex',
-                gap: '12px'
+                flexDirection: 'column',
+                gap: '8px'
               }}>
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={newMessage}
-                  onChange={(e) => {
-                    setNewMessage(e.target.value);
-                    handleTyping();
-                  }}
-                  onKeyPress={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendMessage();
-                    }
-                  }}
-                  placeholder="Type a message..."
-                  style={{
-                    flex: 1,
-                    padding: '12px 16px',
-                    border: '2px solid rgba(26, 26, 26, 0.1)',
+                {!connectedUsers.includes(selectedChat) && (
+                  <div style={{
+                    padding: '8px 12px',
+                    backgroundColor: 'rgba(255, 193, 7, 0.1)',
+                    border: '1px solid rgba(255, 193, 7, 0.3)',
                     borderRadius: 'var(--radius)',
-                    fontSize: '1rem',
-                    fontFamily: 'inherit'
-                  }}
-                  disabled={sending}
-                />
-                <Button
-                  variant="primary"
-                  onClick={handleSendMessage}
-                  disabled={!newMessage.trim() || sending}
-                  loading={sending}
-                >
-                  Send
-                </Button>
+                    fontSize: '0.85rem',
+                    color: 'var(--text-black)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                  }}>
+                    <span>⚠️</span>
+                    <span>
+                      You must be connected to send messages. 
+                      <button
+                        onClick={() => navigate('/connections')}
+                        style={{
+                          marginLeft: '8px',
+                          color: 'var(--primary-coral)',
+                          textDecoration: 'underline',
+                          background: 'none',
+                          border: 'none',
+                          cursor: 'pointer',
+                          fontSize: 'inherit',
+                          fontFamily: 'inherit'
+                        }}
+                      >
+                        Check Connections
+                      </button>
+                    </span>
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: '12px' }}>
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={newMessage}
+                    onChange={(e) => {
+                      setNewMessage(e.target.value);
+                      handleTyping();
+                    }}
+                    onKeyPress={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendMessage();
+                      }
+                    }}
+                    placeholder={connectedUsers.includes(selectedChat) 
+                      ? "Type a message..." 
+                      : "Connect first to send messages..."}
+                    style={{
+                      flex: 1,
+                      padding: '12px 16px',
+                      border: '2px solid rgba(26, 26, 26, 0.1)',
+                      borderRadius: 'var(--radius)',
+                      fontSize: '1rem',
+                      fontFamily: 'inherit',
+                      opacity: connectedUsers.includes(selectedChat) ? 1 : 0.6
+                    }}
+                    disabled={sending || !connectedUsers.includes(selectedChat)}
+                  />
+                  <Button
+                    variant="primary"
+                    onClick={handleSendMessage}
+                    disabled={!newMessage.trim() || sending || !connectedUsers.includes(selectedChat)}
+                    loading={sending}
+                  >
+                    Send
+                  </Button>
+                </div>
               </div>
             </>
           ) : (

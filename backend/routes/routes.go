@@ -79,6 +79,15 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 			connections.POST("/:id/decline", handlers.DeclineConnection)
 			connections.DELETE("/:id", handlers.DisconnectUser)
 		}
+
+		// Message routes
+		messages := protected.Group("/messages")
+		{
+			messages.POST("", handlers.SendMessage)
+			messages.GET("/chats", handlers.GetChats)
+			messages.GET("/:userId", handlers.GetMessages)
+			messages.PUT("/:id/read", handlers.MarkAsRead)
+		}
 	}
 
 	// Health check
