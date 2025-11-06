@@ -29,8 +29,10 @@ const Messages: React.FC = () => {
   const [currentUserProfile, setCurrentUserProfile] = useState<ProfileResponse | null>(null);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shouldAutoScrollRef = useRef<boolean>(true); // Track if we should auto-scroll
 
   useEffect(() => {
     loadChats();
@@ -59,6 +61,7 @@ const Messages: React.FC = () => {
 
   useEffect(() => {
     if (selectedChat) {
+      shouldAutoScrollRef.current = true; // Reset auto-scroll when chat changes
       loadMessages(selectedChat, 1);
       loadChatUser(selectedChat);
       // Mark messages as read when viewing the chat
@@ -74,7 +77,18 @@ const Messages: React.FC = () => {
         (msg: MessageResponse) => msg.receiver_id === (user?.id || 0) && !msg.read
       ) || [];
 
-      // Mark each unread message as read
+      // Immediately update local state to show blue ticks (optimistic update)
+      if (unreadMessages.length > 0) {
+        setMessages(prev => prev.map(msg => {
+          // Mark messages from the other user as read immediately
+          if (msg.sender_id === otherUserId && msg.receiver_id === (user?.id || 0) && !msg.read) {
+            return { ...msg, read: true, read_at: new Date().toISOString() };
+          }
+          return msg;
+        }));
+      }
+
+      // Mark each unread message as read on backend
       for (const msg of unreadMessages) {
         try {
           await messagesAPI.markAsRead(msg.id);
@@ -86,6 +100,10 @@ const Messages: React.FC = () => {
       // Refresh chat list to update unread counts
       if (unreadMessages.length > 0) {
         loadChats();
+        // Refresh messages to get the latest read status from backend
+        setTimeout(() => {
+          loadMessages(otherUserId, 1, false);
+        }, 500);
       }
     } catch (err) {
       console.error('Error marking messages as read:', err);
@@ -104,9 +122,41 @@ const Messages: React.FC = () => {
     }
   }, [searchParams, navigate]);
 
+  // Check if user is near the bottom of the messages container
+  const isNearBottom = (): boolean => {
+    if (!messagesContainerRef.current) return true;
+    const container = messagesContainerRef.current;
+    const threshold = 150; // pixels from bottom
+    const distanceFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+    return distanceFromBottom < threshold;
+  };
+
+  // Track scroll position to determine if user has scrolled up
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      // Update shouldAutoScroll based on scroll position
+      shouldAutoScrollRef.current = isNearBottom();
+    };
+
+    container.addEventListener('scroll', handleScroll);
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, [selectedChat]);
+
+  // Auto-scroll only if user is near bottom or when chat changes
+  useEffect(() => {
+    if (messages.length === 0) return;
+    
+    // Always scroll to bottom when chat changes
+    if (shouldAutoScrollRef.current || !messagesContainerRef.current) {
+      setTimeout(() => {
+        scrollToBottom();
+        shouldAutoScrollRef.current = true; // Reset after scrolling
+      }, 100);
+    }
+  }, [messages.length, selectedChat]); // Only trigger on message count change or chat change
 
   // Polling mechanism for real-time updates
   // Note: This is a polling fallback - true real-time requires WebSocket backend support
@@ -347,19 +397,51 @@ const Messages: React.FC = () => {
       const response = await messagesAPI.getMessages(otherUserId, pageNum);
       const messages = response?.messages || [];
       
-      // Debug: Log messages to see what we're getting
-      console.log('Loaded messages:', {
-        count: messages.length,
-        currentUserId: user?.id,
-        otherUserId: otherUserId,
-        messages: messages.map(m => ({
-          id: m.id,
-          sender_id: m.sender_id,
-          receiver_id: m.receiver_id,
-          content: m.content.substring(0, 30) + '...',
-          isOwn: m.sender_id === (user?.id || 0)
-        }))
-      });
+      // If we're the receiver and viewing this chat, mark received messages as read immediately
+      if (otherUserId === selectedChat && user?.id) {
+        const receivedMessages = messages.filter(
+          (msg: MessageResponse) => msg.receiver_id === (user.id || 0) && !msg.read
+        );
+        
+        // Optimistically mark as read in local state immediately
+        if (receivedMessages.length > 0) {
+          const updatedMessages = messages.map((msg: MessageResponse) => {
+            if (msg.receiver_id === (user.id || 0) && !msg.read) {
+              return { ...msg, read: true, read_at: new Date().toISOString() };
+            }
+            return msg;
+          });
+          
+          if (append) {
+            setMessages(prev => {
+              const combined = [...updatedMessages, ...prev];
+              // Remove duplicates by ID, keeping the most recent version
+              const unique = combined.filter((msg, index, self) => 
+                index === self.findIndex(m => m.id === msg.id)
+              );
+              return unique;
+            });
+          } else {
+            setMessages(updatedMessages);
+          }
+          
+          // Mark as read on backend (async, don't wait)
+          receivedMessages.forEach((msg: MessageResponse) => {
+            messagesAPI.markAsRead(msg.id).catch(err => {
+              console.error('Error marking message as read:', err);
+            });
+          });
+          
+          // Refresh chat list to update unread counts
+          setTimeout(() => {
+            loadChats();
+          }, 300);
+          
+          setHasMore(updatedMessages.length === 50);
+          setPage(pageNum);
+          return;
+        }
+      }
       
       if (append) {
         setMessages(prev => {
@@ -440,7 +522,8 @@ const Messages: React.FC = () => {
       // Clear typing indicator when message is sent
       clearTypingIndicator();
       
-      // Scroll to show new message
+      // Always scroll to bottom when sending a message
+      shouldAutoScrollRef.current = true;
       setTimeout(() => {
         scrollToBottom();
       }, 100);
@@ -682,7 +765,14 @@ const Messages: React.FC = () => {
   }, [selectedChat]);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTo({
+        top: messagesContainerRef.current.scrollHeight,
+        behavior: 'smooth'
+      });
+    } else {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   const formatTime = (dateString: string) => {
@@ -961,31 +1051,18 @@ const Messages: React.FC = () => {
               </div>
 
               {/* Messages Area */}
-              <div style={{
-                flex: 1,
-                overflowY: 'auto',
-                padding: '20px',
-                backgroundColor: 'var(--warm-white)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px'
-              }}>
-                {/* Message count info (for debugging) */}
-                {messages.length > 0 && (
-                  <div style={{
-                    fontSize: '0.75rem',
-                    color: 'var(--text-gray)',
-                    textAlign: 'center',
-                    padding: '8px',
-                    backgroundColor: 'rgba(255, 255, 255, 0.5)',
-                    borderRadius: 'var(--radius)',
-                    marginBottom: '8px'
-                  }}>
-                    {messages.filter(m => Number(m.sender_id) === Number(user?.id || 0)).length} sent • {messages.filter(m => Number(m.receiver_id) === Number(user?.id || 0)).length} received
-                    {' '}• Total: {messages.length} • User ID: {user?.id}
-                  </div>
-                )}
-                
+              <div 
+                ref={messagesContainerRef}
+                style={{
+                  flex: 1,
+                  overflowY: 'auto',
+                  padding: '20px',
+                  backgroundColor: 'var(--warm-white)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px'
+                }}
+              >
                 {hasMore && messages.length > 0 && (
                   <Button
                     variant="ghost"
@@ -1218,8 +1295,13 @@ const Messages: React.FC = () => {
                             }}>
                               <span>{formatMessageTime(msg.created_at)}</span>
                               {isOwn && (
-                                <span style={{ marginLeft: '4px' }}>
-                                  {msg.read ? '✓✓' : '✓'}
+                                <span style={{ 
+                                  marginLeft: '4px',
+                                  color: msg.read ? '#2563eb' : 'var(--text-gray)',
+                                  fontWeight: msg.read ? 600 : 400,
+                                  fontSize: '0.85rem'
+                                }}>
+                                  {msg.read ? '✓✓' : '✓✓'}
                                 </span>
                               )}
                             </div>
