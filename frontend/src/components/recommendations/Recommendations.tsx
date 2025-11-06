@@ -31,14 +31,21 @@ const Recommendations: React.FC = () => {
       setError('');
       
       // Get recommendation IDs
+      console.log('[RECOMMENDATIONS] Fetching recommendations...');
       const response = await recommendationsAPI.getRecommendations();
+      console.log('[RECOMMENDATIONS] API Response:', response);
+      
       const userIds = response?.users || [];
+      console.log('[RECOMMENDATIONS] User IDs received:', userIds);
       
       if (!userIds || userIds.length === 0) {
+        console.log('[RECOMMENDATIONS] No user IDs found in response');
         setRecommendations([]);
         setLoading(false);
         return;
       }
+      
+      console.log(`[RECOMMENDATIONS] Loading data for ${userIds.length} users...`);
 
       // Fetch user data for each recommendation
       const userPromises = userIds.map(async (userId) => {
@@ -95,16 +102,27 @@ const Recommendations: React.FC = () => {
       const loadedUsers: RecommendationUser[] = (await Promise.all(userPromises))
         .filter((u): u is RecommendationUser => u !== null && u !== undefined);
 
+      console.log(`[RECOMMENDATIONS] Successfully loaded ${loadedUsers.length} recommendations`);
       setRecommendations(loadedUsers);
     } catch (err: any) {
       const errorMessage = err.response?.data?.error || err.message || 'Failed to load recommendations';
       setError(errorMessage);
-      console.error('Error loading recommendations:', err);
-      console.error('Error details:', {
+      console.error('[RECOMMENDATIONS] Error loading recommendations:', err);
+      console.error('[RECOMMENDATIONS] Error details:', {
         status: err.response?.status,
+        statusText: err.response?.statusText,
         data: err.response?.data,
-        message: err.message
+        message: err.message,
+        url: err.config?.url,
+        method: err.config?.method
       });
+      
+      // Check if it's a 404 or profile not complete error
+      if (err.response?.status === 404) {
+        setError('Profile not found. Please complete your profile first.');
+      } else if (err.response?.status === 403) {
+        setError('Please complete your profile to see recommendations.');
+      }
     } finally {
       setLoading(false);
     }
@@ -185,9 +203,39 @@ const Recommendations: React.FC = () => {
               <div className="text-center py-12">
                 <div className="text-4xl mb-4">🎯</div>
                 <h3 className="text-xl font-semibold mb-2">No recommendations available</h3>
-                <p className="text-gray-600">
-                  Complete your profile to get better recommendations, or check back later!
+                <p className="text-gray-600 mb-4">
+                  {error 
+                    ? error 
+                    : 'Complete your profile to get better recommendations, or check back later!'}
                 </p>
+                {!error && (
+                  <div className="max-w-2xl mx-auto text-left">
+                    <p className="text-sm text-gray-600 mb-3">
+                      <strong>Why no recommendations?</strong> Users are matched based on:
+                    </p>
+                    <ul className="text-sm text-gray-600 space-y-2 mb-4">
+                      <li>• <strong>Location (30%):</strong> Must be in the same city</li>
+                      <li>• <strong>Interests (25%):</strong> Common hobbies and preferences</li>
+                      <li>• <strong>Music (15%):</strong> Similar music taste</li>
+                      <li>• <strong>Food (15%):</strong> Similar food preferences</li>
+                      <li>• <strong>Activities (15%):</strong> Common activities</li>
+                    </ul>
+                    <p className="text-sm text-gray-500 mb-4">
+                      Users need a <strong>minimum score of 30 points</strong> to appear as recommendations.
+                      Make sure your profile is complete with at least 5 biographical data points!
+                    </p>
+                    <Button onClick={loadRecommendations} variant="outline" size="sm">
+                      Refresh Recommendations
+                    </Button>
+                  </div>
+                )}
+                {error && (
+                  <div className="mt-4">
+                    <Button onClick={loadRecommendations} variant="primary">
+                      Try Again
+                    </Button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

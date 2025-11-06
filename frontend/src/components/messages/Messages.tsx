@@ -23,7 +23,7 @@ const Messages: React.FC = () => {
   const [sending, setSending] = useState(false);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
-  const [typing, setTyping] = useState<number | null>(null);
+  const [typing, setTyping] = useState<number | null>(null); // User ID of who is typing (only shows for receiver)
   const [connectedUsers, setConnectedUsers] = useState<number[]>([]);
   const [lastMessages, setLastMessages] = useState<Record<number, string>>({});
   const [currentUserProfile, setCurrentUserProfile] = useState<ProfileResponse | null>(null);
@@ -418,6 +418,8 @@ const Messages: React.FC = () => {
         message: sentMessage,
         sender_id: sentMessage.sender_id,
         receiver_id: sentMessage.receiver_id,
+        content: sentMessage.content,
+        contentLength: sentMessage.content?.length || 0,
         currentUserId: user?.id,
         matches: sentMessage.sender_id === (user?.id || 0)
       });
@@ -434,6 +436,9 @@ const Messages: React.FC = () => {
         return [...prev, sentMessage];
       });
       setNewMessage('');
+      
+      // Clear typing indicator when message is sent
+      clearTypingIndicator();
       
       // Scroll to show new message
       setTimeout(() => {
@@ -495,17 +500,186 @@ const Messages: React.FC = () => {
   };
 
   const handleTyping = () => {
-    // TODO: Typing indicator - in real implementation, this would use WebSocket
-    if (selectedChat) {
-      setTyping(selectedChat);
+    // When current user (sender) types, notify the receiver via localStorage
+    // This is a frontend-only workaround - in production, this would use WebSocket
+    if (selectedChat && user?.id) {
+      // Store typing status in localStorage so the RECEIVER can see it
+      // Key format: typing_{senderId}_{receiverId}
+      // When User 1 types to User 2, we store: typing_1_2
+      // User 2 will check for: typing_1_2 to see if User 1 is typing
+      const typingKey = `typing_${user.id}_${selectedChat}`;
+      const timestamp = Date.now().toString();
+      
+      // Store in localStorage (this works across browser tabs)
+      localStorage.setItem(typingKey, timestamp);
+      
+      // Also trigger a custom event for same-tab detection (localStorage events only fire in OTHER tabs)
+      // This helps with testing in the same browser - dispatch immediately for real-time updates
+      const customEvent = new CustomEvent('typing-update', {
+        detail: { typingKey, timestamp, senderId: user.id, receiverId: selectedChat }
+      });
+      window.dispatchEvent(customEvent);
+      
+      // Clear existing timeout
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
       }
+      
+      // Stop showing "typing" after 2 seconds of inactivity
       typingTimeoutRef.current = setTimeout(() => {
-        setTyping(null);
-      }, 3000);
+        // Remove typing indicator from localStorage
+        localStorage.removeItem(typingKey);
+        window.dispatchEvent(new CustomEvent('typing-update', {
+          detail: { typingKey, timestamp: null, senderId: user.id, receiverId: selectedChat }
+        }));
+      }, 2000);
     }
   };
+
+  // Clear typing indicator when message is sent
+  const clearTypingIndicator = () => {
+    if (selectedChat && user?.id) {
+      const typingKey = `typing_${user.id}_${selectedChat}`;
+      localStorage.removeItem(typingKey);
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = null;
+      }
+    }
+  };
+
+  // Poll for typing status from other users (receiver sees sender typing)
+  // NOTE: This is a workaround - ideally this would be real-time via WebSocket
+  useEffect(() => {
+    if (!selectedChat || !user?.id) {
+      setTyping(null);
+      return;
+    }
+
+    // Poll every 200ms to check if the other user (sender) is typing to current user (receiver)
+    // Check localStorage for typing status from the other user
+    const checkTyping = () => {
+      // Check if the OTHER user (selectedChat = sender) is typing to the current user (receiver)
+      // Key format: typing_{senderId}_{receiverId}
+      // Example: If User 1 (selectedChat=1) is typing to User 2 (current user id=2), check: typing_1_2
+      const typingKey = `typing_${selectedChat}_${user.id}`;
+      const typingTimestamp = localStorage.getItem(typingKey);
+      
+      // Debug: Log all typing keys in localStorage (more frequently for debugging)
+      if (Math.random() < 0.1) { // Log 10% of the time
+        const allKeys = Object.keys(localStorage).filter(k => k.startsWith('typing_'));
+        if (allKeys.length > 0) {
+          console.log(`[TYPING DEBUG] All typing keys in localStorage:`, allKeys);
+        }
+      }
+      
+      if (typingTimestamp) {
+        const timestamp = parseInt(typingTimestamp, 10);
+        const now = Date.now();
+        const timeSinceTyping = now - timestamp;
+        
+        // If typing was detected within the last 2.5 seconds, show indicator to receiver
+        // (Slightly longer than the 2 second timeout to account for polling delay)
+        if (timeSinceTyping < 2500) {
+          setTyping((prevTyping) => {
+            if (prevTyping !== selectedChat) {
+              console.log(`[TYPING] ✅ Showing indicator: User ${selectedChat} is typing to User ${user.id}`, {
+                typingKey,
+                timestamp,
+                now,
+                timeSinceTyping: `${timeSinceTyping}ms`
+              });
+            }
+            return selectedChat; // Show that the sender is typing
+          });
+        } else {
+          // Typing indicator expired, clear it
+          setTyping((prevTyping) => {
+            if (prevTyping === selectedChat) {
+              console.log(`[TYPING] ⏱️ Hiding indicator: User ${selectedChat} stopped typing (expired after ${timeSinceTyping}ms)`);
+            }
+            return null;
+          });
+          localStorage.removeItem(typingKey);
+        }
+      } else {
+        // No typing indicator found, clear it
+        setTyping((prevTyping) => {
+          if (prevTyping === selectedChat) {
+            console.log(`[TYPING] ❌ No typing data found for key: ${typingKey}, clearing indicator`);
+          }
+          return null;
+        });
+      }
+    };
+
+    // Check immediately
+    checkTyping();
+
+    // Poll every 100ms for real-time responsiveness
+    const interval = setInterval(checkTyping, 100);
+
+    return () => clearInterval(interval);
+  }, [selectedChat, user?.id]); // Removed 'typing' from dependencies to prevent unnecessary re-renders
+
+  // Listen for storage events (works across browser tabs/windows)
+  // This provides real-time updates when localStorage changes in other tabs
+  useEffect(() => {
+    const handleStorageChange = (e: StorageEvent) => {
+      if (!selectedChat || !user?.id) return;
+      
+      // Check if this is a typing event for the current chat
+      // When User 1 types to User 2, the key is: typing_1_2
+      // User 2 listens for: typing_1_2
+      const typingKey = `typing_${selectedChat}_${user.id}`;
+      
+      if (e.key === typingKey) {
+        if (e.newValue) {
+          // Other user (sender) started typing - receiver sees this
+          console.log(`[TYPING] 📢 Storage event: User ${selectedChat} is typing to User ${user.id}`);
+          setTyping(selectedChat);
+        } else {
+          // Other user (sender) stopped typing
+          console.log(`[TYPING] 📢 Storage event: User ${selectedChat} stopped typing`);
+          setTyping(null);
+        }
+      }
+    };
+
+    // Also listen for custom events (works in same tab for real-time updates)
+    const handleCustomTyping = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      if (!selectedChat || !user?.id) return;
+      
+      const { senderId, receiverId, timestamp } = customEvent.detail || {};
+      
+      // Check if this typing event is for the current chat
+      // When User 1 types to User 2: senderId=1, receiverId=2
+      // User 2 (current user) should see: senderId === selectedChat (1) && receiverId === user.id (2)
+      if (senderId === selectedChat && receiverId === user.id) {
+        if (timestamp) {
+          // Immediately show typing indicator for real-time feedback
+          setTyping(selectedChat);
+        } else {
+          // Clear typing indicator
+          setTyping(null);
+        }
+      }
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+    window.addEventListener('typing-update', handleCustomTyping as EventListener);
+    
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('typing-update', handleCustomTyping as EventListener);
+    };
+  }, [selectedChat, user?.id]);
+
+  // Clear typing indicator when chat changes
+  useEffect(() => {
+    setTyping(null);
+  }, [selectedChat]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1011,17 +1185,27 @@ const Messages: React.FC = () => {
                               ? 'var(--radius-lg) var(--radius-lg) var(--radius-lg) 4px' 
                               : 'var(--radius-lg) var(--radius-lg) 4px var(--radius-lg)',
                             backgroundColor: isOwn 
-                              ? 'var(--primary-gradient)' 
+                              ? 'rgba(255, 107, 74, 0.1)' 
                               : 'rgba(255, 255, 255, 0.9)',
-                            color: isOwn ? 'white' : 'var(--text-black)',
+                            color: 'var(--text-black)',
                             boxShadow: isOwn 
-                              ? '0 2px 8px rgba(255, 107, 74, 0.3)' 
+                              ? '0 2px 8px rgba(255, 107, 74, 0.2)' 
                               : 'var(--shadow-sm)',
                             wordWrap: 'break-word',
-                            border: isOwn ? 'none' : '1px solid rgba(26, 26, 26, 0.05)',
-                            position: 'relative'
+                            border: isOwn ? '1px solid rgba(255, 107, 74, 0.3)' : '1px solid rgba(26, 26, 26, 0.05)',
+                            position: 'relative',
+                            minHeight: '20px'
                           }}>
-                            <div style={{ marginBottom: '4px', lineHeight: '1.5' }}>{msg.content}</div>
+                            <div style={{ 
+                              marginBottom: '4px', 
+                              lineHeight: '1.5',
+                              whiteSpace: 'pre-wrap',
+                              wordBreak: 'break-word',
+                              fontSize: '0.95rem',
+                              color: 'var(--text-black)'
+                            }}>
+                              {msg.content || '(empty message)'}
+                            </div>
                             <div style={{
                               fontSize: '0.7rem',
                               opacity: 0.7,
@@ -1063,17 +1247,72 @@ const Messages: React.FC = () => {
                   })
                 )}
                 
+                {/* Typing indicator - only show when the OTHER user is typing (receiver sees sender typing) */}
                 {typing === selectedChat && (
-                  <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
+                  <div style={{ 
+                    display: 'flex', 
+                    justifyContent: 'flex-start', 
+                    marginTop: '12px',
+                    marginBottom: '8px',
+                    animation: 'fadeIn 0.3s ease-in',
+                    paddingLeft: '8px',
+                    zIndex: 10
+                  }}>
                     <div style={{
-                      padding: '12px 16px',
+                      padding: '14px 18px',
                       borderRadius: 'var(--radius-lg)',
-                      backgroundColor: 'rgba(255, 255, 255, 0.9)',
-                      boxShadow: 'var(--shadow-sm)',
-                      fontStyle: 'italic',
-                      color: 'var(--text-gray)'
+                      backgroundColor: 'rgba(255, 107, 74, 0.15)',
+                      boxShadow: '0 4px 16px rgba(255, 107, 74, 0.3)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '14px',
+                      border: '2px solid var(--primary-coral)',
+                      maxWidth: 'fit-content',
+                      position: 'relative'
                     }}>
-                      {chatUsers[selectedChat]?.name || 'User'} is typing...
+                      <div style={{
+                        display: 'flex',
+                        gap: '6px',
+                        alignItems: 'center',
+                        paddingRight: '6px'
+                      }}>
+                        <span style={{
+                          width: '14px',
+                          height: '14px',
+                          borderRadius: '50%',
+                          backgroundColor: '#4CAF50',
+                          animation: 'typing-dot 1.4s infinite',
+                          animationDelay: '0s',
+                          boxShadow: '0 0 8px rgba(76, 175, 80, 0.8)'
+                        }}></span>
+                        <span style={{
+                          width: '14px',
+                          height: '14px',
+                          borderRadius: '50%',
+                          backgroundColor: '#4CAF50',
+                          animation: 'typing-dot 1.4s infinite',
+                          animationDelay: '0.2s',
+                          boxShadow: '0 0 8px rgba(76, 175, 80, 0.8)'
+                        }}></span>
+                        <span style={{
+                          width: '14px',
+                          height: '14px',
+                          borderRadius: '50%',
+                          backgroundColor: '#4CAF50',
+                          animation: 'typing-dot 1.4s infinite',
+                          animationDelay: '0.4s',
+                          boxShadow: '0 0 8px rgba(76, 175, 80, 0.8)'
+                        }}></span>
+                      </div>
+                      <span style={{ 
+                        fontWeight: 700,
+                        color: 'var(--text-black)',
+                        fontSize: '1rem',
+                        fontStyle: 'italic',
+                        textShadow: '0 1px 2px rgba(0, 0, 0, 0.1)'
+                      }}>
+                        {chatUsers[selectedChat]?.name || `User ${selectedChat}`} is typing...
+                      </span>
                     </div>
                   </div>
                 )}
@@ -1128,9 +1367,29 @@ const Messages: React.FC = () => {
                     ref={inputRef}
                     type="text"
                     value={newMessage}
+                    onKeyDown={(e) => {
+                      // Trigger typing indicator immediately on key press (before value changes)
+                      // This provides real-time feedback
+                      if (selectedChat && connectedUsers.includes(selectedChat)) {
+                        // Only trigger if it's a character key (not special keys like Enter, Shift, etc.)
+                        if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete') {
+                          handleTyping();
+                        }
+                      }
+                    }}
                     onChange={(e) => {
                       setNewMessage(e.target.value);
-                      handleTyping();
+                      // Also trigger on change for additional reliability
+                      if (e.target.value.trim().length > 0) {
+                        handleTyping();
+                      } else {
+                        // Clear typing indicator if input is empty
+                        clearTypingIndicator();
+                      }
+                    }}
+                    onBlur={() => {
+                      // Clear typing indicator when input loses focus
+                      clearTypingIndicator();
                     }}
                     onKeyPress={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {

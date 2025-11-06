@@ -126,12 +126,28 @@ const Dashboard: React.FC = () => {
         const chats = await messagesAPI.getChats();
         const chatUsers: Record<number, any> = {};
 
-        // Fetch user data for chats
+        // Fetch user data and profiles for chats
         await Promise.all(
           chats.slice(0, 5).map(async (chat) => {
             try {
-              const userData = await usersAPI.getUser(chat.other_user_id);
-              chatUsers[chat.other_user_id] = userData;
+              const [userData, userProfile] = await Promise.all([
+                usersAPI.getUser(chat.other_user_id),
+                usersAPI.getUserProfile(chat.other_user_id).catch(() => null)
+              ]);
+              
+              // Get full name from profile if available
+              let fullName = userData.name || `User ${chat.other_user_id}`;
+              if (userProfile) {
+                const profileName = `${userProfile.first_name || ''} ${userProfile.last_name || ''}`.trim();
+                if (profileName) {
+                  fullName = profileName;
+                }
+              }
+              
+              chatUsers[chat.other_user_id] = {
+                ...userData,
+                name: fullName
+              };
             } catch (err) {
               console.error(`Error loading user ${chat.other_user_id}:`, err);
             }
@@ -167,15 +183,28 @@ const Dashboard: React.FC = () => {
         const requests = await connectionsAPI.getConnectionRequests();
         const incomingUserIds = requests.incoming || [];
 
-        // Fetch user data for incoming requests
+        // Fetch user data and profiles for incoming requests
         await Promise.all(
           incomingUserIds.slice(0, 3).map(async (userId) => {
             try {
-              const userData = await usersAPI.getUser(userId);
+              const [userData, userProfile] = await Promise.all([
+                usersAPI.getUser(userId),
+                usersAPI.getUserProfile(userId).catch(() => null)
+              ]);
+              
+              // Get full name from profile if available
+              let fullName = userData.name || `User ${userId}`;
+              if (userProfile) {
+                const profileName = `${userProfile.first_name || ''} ${userProfile.last_name || ''}`.trim();
+                if (profileName) {
+                  fullName = profileName;
+                }
+              }
+              
               activities.push({
                 id: `connection-${userId}`,
                 type: 'connection',
-                title: `Connection request from ${userData.name || `User ${userId}`}`,
+                title: `Connection request from ${fullName}`,
                 subtitle: 'Pending',
                 timestamp: new Date().toISOString(),
                 userId,
