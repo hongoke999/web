@@ -3,6 +3,7 @@ package handlers
 import (
 	"matchme/backend/models"
 	"matchme/database"
+	"matchme/backend/utils"
 	"net/http"
 	"strconv"
 	"time"
@@ -266,22 +267,8 @@ func isRecommended(userID1, userID2 uint) bool {
 	}
 
 	// Calculate match score using the same algorithm as recommendations
-	matchScore := calculateEnhancedMatchScore(profile1, profile2)
+	matchScore := utils.CalculateEnhancedMatchScore(profile1, profile2)
 	
 	// Use the same threshold as recommendations (30 points)
 	return matchScore.TotalScore >= 30
-}
-
-// calculateEnhancedMatchScore is a simplified version of the matching algorithm
-// Duplicated here to avoid circular imports
-func calculateEnhancedMatchScore(currentProfile, targetProfile models.Profile) struct {
-	TotalScore int
-} {
-	// Simplified version - in real implementation, import from utils
-	// For now, return a basic score based on location match
-	score := 0
-	if currentProfile.Location == targetProfile.Location {
-		score = 100
-	}
-	return struct{ TotalScore int }{TotalScore: score}
 }
