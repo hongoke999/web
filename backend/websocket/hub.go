@@ -2,18 +2,11 @@ package websocket
 
 import (
 	"log"
-	"net/http"
 	"sync"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 )
-
-var upgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool {
-		return true // In production, restrict to your specific domains
-	},
-}
 
 // Hub maintains the set of active clients and broadcasts messages
 type Hub struct {
@@ -49,6 +42,7 @@ func InitHub() *Hub {
 		unregister: make(chan *Client),
 	}
 	go hub.run()
+	log.Println("WebSocket Hub initialized and running")
 	return hub
 }
 
@@ -59,6 +53,7 @@ func (h *Hub) run() {
 			h.mutex.Lock()
 			// Remove any existing connection for this user
 			if existingClient, exists := h.clients[client.userID]; exists {
+				log.Printf("Closing existing connection for user %d", client.userID)
 				close(existingClient.send)
 				delete(h.clients, client.userID)
 			}
@@ -221,6 +216,10 @@ func (c *Client) writePump() {
 
 // GetOnlineUsers returns a list of currently online user IDs
 func GetOnlineUsers() []uint {
+	if hub == nil {
+		return []uint{}
+	}
+	
 	hub.mutex.RLock()
 	defer hub.mutex.RUnlock()
 
@@ -233,38 +232,13 @@ func GetOnlineUsers() []uint {
 
 // IsUserOnline checks if a specific user is currently online
 func IsUserOnline(userID uint) bool {
+	if hub == nil {
+		return false
+	}
+	
 	hub.mutex.RLock()
 	defer hub.mutex.RUnlock()
 
 	_, exists := hub.clients[userID]
 	return exists
-}
-
-// BroadcastMessage sends a new message to both sender and receiver
-func BroadcastMessage(senderID, receiverID uint, message interface{}) {
-    event := WebSocketEvent{
-        Type: "new_message",
-        Data: gin.H{
-            "sender_id": senderID,
-            "message":   message,
-        },
-    }
-
-    // Send to both sender and receiver
-    hub.BroadcastToUser(senderID, event)
-    hub.BroadcastToUser(receiverID, event)
-}
-
-// BroadcastTyping sends typing indicator to the receiver
-func BroadcastTyping(senderID, receiverID uint, isTyping bool) {
-    event := WebSocketEvent{
-        Type: "typing",
-        Data: gin.H{
-            "sender_id":   senderID,
-            "receiver_id": receiverID,
-            "is_typing":   isTyping,
-        },
-    }
-
-    hub.BroadcastToUser(receiverID, event)
 }

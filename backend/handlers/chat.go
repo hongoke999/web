@@ -1,4 +1,3 @@
-// backend/handlers/chat.go
 package handlers
 
 import (
