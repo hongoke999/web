@@ -64,9 +64,9 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 		// User routes
 		users := protected.Group("/users")
 		{
-			users.GET("/:id", handlers.GetUserPublicProfile)         // Basic info
+			users.GET("/:id", handlers.GetUser)                   // Basic info (name and avatar)
 			users.GET("/:id/profile", handlers.GetUserPublicProfile) // Full public profile
-			users.GET("/:id/bio", handlers.GetUserBio)               // Biographical data for matching
+			users.GET("/:id/bio", handlers.GetUserBio)            // Biographical data for matching
 		}
 
 		// Recommendation routes
@@ -86,15 +86,6 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 			connections.POST("/:id/decline", handlers.DeclineConnection)
 			connections.DELETE("/:id", handlers.DisconnectUser)
 		}
-
-		// Message routes
-		// messages := protected.Group("/messages")
-		// {
-		// 	messages.POST("", handlers.SendMessage)
-		// 	messages.GET("/chats", handlers.GetChats)
-		// 	messages.GET("/:userId", handlers.GetMessages)
-		// 	messages.PUT("/:id/read", handlers.MarkAsRead)
-		// }
 
 		// Chat routes
         chat := protected.Group("/chat")
