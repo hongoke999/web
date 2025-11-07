@@ -23,7 +23,7 @@ func main() {
 	// Run migrations
 	database.RunMigrations(db)
 
-	// Initialize WebSocket hub
+	// Initialize WebSocket hub FIRST
 	websocket.InitHub()
 	log.Println("WebSocket hub initialized")
 

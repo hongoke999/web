@@ -28,7 +28,10 @@ type AuthResponse struct {
 func Register(c *gin.Context) {
     var req RegisterRequest
     if err := c.ShouldBindJSON(&req); err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+        c.JSON(http.StatusBadRequest, gin.H{
+            "error": err.Error(),
+            "code":  "VALIDATION_ERROR",
+        })
         return
     }
 
@@ -36,17 +39,26 @@ func Register(c *gin.Context) {
     var existingUser models.User
     switch err := database.DB.Where("email = ?", req.Email).First(&existingUser).Error; {
     case err == nil:
-        c.JSON(http.StatusBadRequest, gin.H{"error": "User already exists"})
+        c.JSON(http.StatusBadRequest, gin.H{
+            "error": "User already exists",
+            "code":  "USER_EXISTS",
+        })
         return
     case err != gorm.ErrRecordNotFound:
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+        c.JSON(http.StatusInternalServerError, gin.H{
+            "error": "Database error",
+            "code":  "DATABASE_ERROR",
+        })
         return
     }
 
     // Hash password
     hashedPassword, err := utils.HashPassword(req.Password)
     if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to hash password"})
+        c.JSON(http.StatusInternalServerError, gin.H{
+            "error": "Failed to hash password",
+            "code":  "PASSWORD_HASH_ERROR",
+        })
         return
     }
 
@@ -57,14 +69,20 @@ func Register(c *gin.Context) {
     }
 
     if err := database.DB.Create(&user).Error; err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create user"})
+        c.JSON(http.StatusInternalServerError, gin.H{
+            "error": "Failed to create user",
+            "code":  "USER_CREATION_ERROR",
+        })
         return
     }
 
     // Generate JWT token
     token, err := utils.GenerateJWT(user.ID, user.Email)
     if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
+        c.JSON(http.StatusInternalServerError, gin.H{
+            "error": "Failed to generate token",
+            "code":  "TOKEN_GENERATION_ERROR",
+        })
         return
     }
 
@@ -79,7 +97,10 @@ func Register(c *gin.Context) {
 func Login(c *gin.Context) {
     var req LoginRequest
     if err := c.ShouldBindJSON(&req); err != nil {
-        c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+        c.JSON(http.StatusBadRequest, gin.H{
+            "error": err.Error(),
+            "code":  "VALIDATION_ERROR",
+        })
         return
     }
 
@@ -87,23 +108,35 @@ func Login(c *gin.Context) {
     var user models.User
     switch err := database.DB.Where("email = ?", req.Email).First(&user).Error; {
     case err == gorm.ErrRecordNotFound:
-        c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
+        c.JSON(http.StatusUnauthorized, gin.H{
+            "error": "Invalid credentials",
+            "code":  "INVALID_CREDENTIALS",
+        })
         return
     case err != nil:
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+        c.JSON(http.StatusInternalServerError, gin.H{
+            "error": "Database error",
+            "code":  "DATABASE_ERROR",
+        })
         return
     }
 
     // Check password
     if !utils.CheckPasswordHash(req.Password, user.PasswordHash) {
-        c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
+        c.JSON(http.StatusUnauthorized, gin.H{
+            "error": "Invalid credentials",
+            "code":  "INVALID_CREDENTIALS",
+        })
         return
     }
 
     // Generate JWT token
     token, err := utils.GenerateJWT(user.ID, user.Email)
     if err != nil {
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate token"})
+        c.JSON(http.StatusInternalServerError, gin.H{
+            "error": "Failed to generate token",
+            "code":  "TOKEN_GENERATION_ERROR",
+        })
         return
     }
 
@@ -117,7 +150,10 @@ func Login(c *gin.Context) {
 
 func Logout(c *gin.Context) {
     // For JWT, logout is handled on the client side by removing the token
-    c.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
+    c.JSON(http.StatusOK, gin.H{
+        "message": "Logged out successfully",
+        "code":    "LOGOUT_SUCCESS",
+    })
 }
 
 func ProtectedRoute(c *gin.Context) {
@@ -128,5 +164,6 @@ func ProtectedRoute(c *gin.Context) {
         "message": "Access granted to protected route",
         "user_id": userID,
         "email":   email,
+        "code":    "ACCESS_GRANTED",
     })
 }

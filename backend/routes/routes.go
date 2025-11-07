@@ -19,6 +19,19 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 	// Serve static files (avatars)
 	r.Static("/uploads", "./uploads")
 
+	// WebSocket route - MUST BE AT ROOT LEVEL, not in any group
+	r.GET("/ws", websocket.HandleWebSocket)
+
+	// WebSocket health check
+	r.GET("/ws/health", func(c *gin.Context) {
+		onlineCount := websocket.GetConnectedUsersCount()
+		c.JSON(200, gin.H{
+			"status":       "ok",
+			"online_users": onlineCount,
+			"websocket":    "active",
+		})
+	})
+
 	// Public routes
 	auth := r.Group("/auth")
 	{
@@ -35,15 +48,9 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 			dev.POST("/backup-db", handlers.BackupDatabase)
 			dev.GET("/db-info", handlers.GetDatabaseInfo)
 			dev.POST("/seed-data", handlers.SeedTestData)
-			dev.POST("/test-matching", handlers.TestMatchingAlgorithm) // New endpoint
+			dev.POST("/test-matching", handlers.TestMatchingAlgorithm)
 		}
 	}
-
-	// Initialize WebSocket hub
-    // websocket.InitHub()
-
-    // WebSocket route
-    r.GET("/ws", websocket.HandleWebSocket)
 
 	// Protected routes
 	protected := r.Group("/api")
@@ -55,7 +62,7 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 		me := protected.Group("/me")
 		{
 			me.GET("", handlers.GetMe)
-			me.GET("/profile", handlers.GetCurrentUserProfile) // Full profile with all fields
+			me.GET("/profile", handlers.GetCurrentUserProfile)
 			me.PUT("/profile", handlers.CreateOrUpdateProfile)
 			me.POST("/avatar", handlers.UploadAvatar)
 			me.GET("/bio", handlers.GetMeBio)
@@ -64,9 +71,9 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 		// User routes
 		users := protected.Group("/users")
 		{
-			users.GET("/:id", handlers.GetUser)                   // Basic info (name and avatar)
-			users.GET("/:id/profile", handlers.GetUserPublicProfile) // Full public profile
-			users.GET("/:id/bio", handlers.GetUserBio)            // Biographical data for matching
+			users.GET("/:id", handlers.GetUser)
+			users.GET("/:id/profile", handlers.GetUserPublicProfile)
+			users.GET("/:id/bio", handlers.GetUserBio)
 		}
 
 		// Recommendation routes
@@ -81,23 +88,21 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 		{
 			connections.GET("", handlers.GetConnections)
 			connections.GET("/requests", handlers.GetConnectionRequests)
-			connections.GET("/outgoing", handlers.GetOutgoingConnectionRequests) // New endpoint
 			connections.POST("/request", handlers.SendConnectionRequest)
 			connections.POST("/:id/accept", handlers.AcceptConnection)
 			connections.POST("/:id/decline", handlers.DeclineConnection)
-			connections.POST("/:id/cancel", handlers.CancelConnectionRequest) // New endpoint
 			connections.DELETE("/:id", handlers.DisconnectUser)
 		}
 
 		// Chat routes
-        chat := protected.Group("/chat")
-        {
-            chat.GET("/conversations", handlers.GetConversations)
-            chat.GET("/messages/:userID", handlers.GetMessages)
-            chat.POST("/messages", handlers.SendMessage)
-            chat.POST("/typing", handlers.HandleTyping)
-            chat.PUT("/read/:userID", handlers.MarkMessagesAsRead)
-        }
+		chat := protected.Group("/chat")
+		{
+			chat.GET("/conversations", handlers.GetConversations)
+			chat.GET("/messages/:userID", handlers.GetMessages)
+			chat.POST("/messages", handlers.SendMessage)
+			chat.POST("/typing", handlers.HandleTyping)
+			chat.PUT("/read/:userID", handlers.MarkMessagesAsRead)
+		}
 	}
 
 	// Health check
@@ -106,6 +111,7 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 			"status":      "ok",
 			"environment": cfg.Environment,
 			"database":    "connected",
+			"websocket":   "available",
 		})
 	})
 }
