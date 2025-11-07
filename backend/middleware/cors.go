@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"matchme/backend/config"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -8,6 +9,7 @@ import (
 
 func CORSMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		cfg := config.Load()
 		origin := c.Request.Header.Get("Origin")
 		
 		// Allow specific origins
@@ -18,6 +20,14 @@ func CORSMiddleware() gin.HandlerFunc {
 			"http://localhost:8080",
 		}
 
+		// Add production domains in production mode
+		if cfg.Environment == "production" {
+			allowedOrigins = append(allowedOrigins, 
+				"https://yourdomain.com",
+				"https://www.yourdomain.com",
+			)
+		}
+
 		allowOrigin := ""
 		for _, allowed := range allowedOrigins {
 			if origin == allowed {
@@ -26,24 +36,19 @@ func CORSMiddleware() gin.HandlerFunc {
 			}
 		}
 
-		if allowOrigin == "" && strings.HasPrefix(origin, "http://localhost") {
-			// Allow any localhost origin for development
+		// In development, allow any localhost origin
+		if allowOrigin == "" && cfg.Environment == "development" && strings.HasPrefix(origin, "http://localhost") {
 			allowOrigin = origin
 		}
 
 		if allowOrigin != "" {
 			c.Header("Access-Control-Allow-Origin", allowOrigin)
 			c.Header("Access-Control-Allow-Credentials", "true")
-			c.Header("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, Accept, Origin, Cache-Control, X-Requested-With")
+			c.Header("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, Accept, Origin, Cache-Control, X-Requested-With, X-Client-Version, X-Platform")
 			c.Header("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, DELETE, PATCH")
-			c.Header("Access-Control-Expose-Headers", "Content-Length")
+			c.Header("Access-Control-Expose-Headers", "Content-Length, X-Total-Count")
 			c.Header("Access-Control-Max-Age", "86400") // 24 hours
 		}
-
-		// Add security headers
-		c.Header("X-Content-Type-Options", "nosniff")
-		c.Header("X-Frame-Options", "DENY")
-		c.Header("X-XSS-Protection", "1; mode=block")
 
 		if c.Request.Method == "OPTIONS" {
 			c.AbortWithStatus(204)

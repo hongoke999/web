@@ -5,6 +5,7 @@ import (
 	"matchme/database"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -12,16 +13,16 @@ import (
 )
 
 type ProfileRequest struct {
-	FirstName  string `json:"first_name" binding:"required"`
-	LastName   string `json:"last_name" binding:"required"`
-	Bio        string `json:"bio"`
-	Location   string `json:"location" binding:"required"`
+	FirstName  string `json:"first_name" binding:"required,max=100"`
+	LastName   string `json:"last_name" binding:"required,max=100"`
+	Bio        string `json:"bio" max:"1000"`
+	Location   string `json:"location" binding:"required,max=100"`
 	Interests  string `json:"interests"`
 	Music      string `json:"music"`
 	Food       string `json:"food"`
 	Activities string `json:"activities"`
 	LookingFor string `json:"looking_for"`
-	AvatarURL  string `json:"avatar_url"`
+	AvatarURL  string `json:"avatar_url" max:"500"`
 }
 
 type ProfileResponse struct {
@@ -85,9 +86,15 @@ func CreateOrUpdateProfile(c *gin.Context) {
 
 	var req ProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input data"})
 		return
 	}
+
+	// Sanitize input data
+	req.FirstName = strings.TrimSpace(req.FirstName)
+	req.LastName = strings.TrimSpace(req.LastName)
+	req.Bio = strings.TrimSpace(req.Bio)
+	req.Location = strings.TrimSpace(req.Location)
 
 	profile := models.Profile{
 		UserID:     userID.(uint),

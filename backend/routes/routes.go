@@ -13,7 +13,10 @@ import (
 func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 	cfg := config.Load()
 
-	// Add CORS middleware
+	// Add Security Headers middleware FIRST - applies to ALL routes
+	r.Use(middleware.SecurityHeadersMiddleware())
+	
+	// Add CORS middleware SECOND
 	r.Use(middleware.CORSMiddleware())
 
 	// Serve static files (avatars)
@@ -29,6 +32,21 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 			"status":       "ok",
 			"online_users": onlineCount,
 			"websocket":    "active",
+		})
+	})
+
+	// Debug endpoint to check headers
+	r.GET("/debug-headers", func(c *gin.Context) {
+		headers := make(map[string]string)
+		for k, v := range c.Writer.Header() {
+			if len(v) > 0 {
+				headers[k] = v[0]
+			}
+		}
+		
+		c.JSON(200, gin.H{
+			"message": "Debug headers endpoint",
+			"headers": headers,
 		})
 	})
 
@@ -112,6 +130,13 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 			"environment": cfg.Environment,
 			"database":    "connected",
 			"websocket":   "available",
+		})
+	})
+
+	// Test headers endpoint
+	r.GET("/test-headers", func(c *gin.Context) {
+		c.JSON(200, gin.H{
+			"message": "Test endpoint to verify security headers",
 		})
 	})
 }

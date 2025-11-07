@@ -5,19 +5,20 @@ import (
 	"matchme/backend/utils"
 	"matchme/database"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
 type RegisterRequest struct {
-    Email    string `json:"email" binding:"required,email"`
-    Password string `json:"password" binding:"required,min=6"`
+    Email    string `json:"email" binding:"required,email,max=255"`
+    Password string `json:"password" binding:"required,min=6,max=128"`
 }
 
 type LoginRequest struct {
-    Email    string `json:"email" binding:"required,email"`
-    Password string `json:"password" binding:"required"`
+    Email    string `json:"email" binding:"required,email,max=255"`
+    Password string `json:"password" binding:"required,max=128"`
 }
 
 type AuthResponse struct {
@@ -29,11 +30,15 @@ func Register(c *gin.Context) {
     var req RegisterRequest
     if err := c.ShouldBindJSON(&req); err != nil {
         c.JSON(http.StatusBadRequest, gin.H{
-            "error": err.Error(),
+            "error": "Invalid input data",
             "code":  "VALIDATION_ERROR",
         })
         return
     }
+
+    // Sanitize email
+    req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+    req.Password = strings.TrimSpace(req.Password)
 
     // Check if user already exists
     var existingUser models.User
@@ -98,16 +103,21 @@ func Login(c *gin.Context) {
     var req LoginRequest
     if err := c.ShouldBindJSON(&req); err != nil {
         c.JSON(http.StatusBadRequest, gin.H{
-            "error": err.Error(),
+            "error": "Invalid input data",
             "code":  "VALIDATION_ERROR",
         })
         return
     }
 
+    // Sanitize email
+    req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+    req.Password = strings.TrimSpace(req.Password)
+
     // Find user
     var user models.User
     switch err := database.DB.Where("email = ?", req.Email).First(&user).Error; {
     case err == gorm.ErrRecordNotFound:
+        // Use consistent error message to prevent email enumeration
         c.JSON(http.StatusUnauthorized, gin.H{
             "error": "Invalid credentials",
             "code":  "INVALID_CREDENTIALS",

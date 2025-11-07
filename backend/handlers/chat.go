@@ -6,6 +6,7 @@ import (
 	"matchme/database"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -48,7 +49,7 @@ func SendMessage(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	senderID := userID.(uint)
 
-	// Check if user has completed profile
+	// Check if user has completed profile - ENFORCE PROFILE REQUIREMENT
 	if !hasCompletedProfile(senderID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to send messages"})
 		return
@@ -56,9 +57,12 @@ func SendMessage(c *gin.Context) {
 
 	var req SendMessageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input data"})
 		return
 	}
+
+	// Sanitize content
+	req.Content = strings.TrimSpace(req.Content)
 
 	// Validate message content
 	if len(req.Content) == 0 || len(req.Content) > 5000 {
@@ -123,7 +127,7 @@ func GetMessages(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	currentUserID := userID.(uint)
 
-	// Check if user has completed profile
+	// Check if user has completed profile - ENFORCE PROFILE REQUIREMENT
 	if !hasCompletedProfile(currentUserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to view messages"})
 		return
@@ -151,6 +155,15 @@ func GetMessages(c *gin.Context) {
 	// Pagination
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	
+	// Validate pagination parameters
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 50
+	}
+	
 	offset := (page - 1) * limit
 
 	var messages []models.Message
@@ -205,7 +218,7 @@ func GetConversations(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	currentUserID := userID.(uint)
 
-	// Check if user has completed profile
+	// Check if user has completed profile - ENFORCE PROFILE REQUIREMENT
 	if !hasCompletedProfile(currentUserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to view conversations"})
 		return
@@ -296,7 +309,7 @@ func HandleTyping(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	senderID := userID.(uint)
 
-	// Check if user has completed profile
+	// Check if user has completed profile - ENFORCE PROFILE REQUIREMENT
 	if !hasCompletedProfile(senderID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to use chat features"})
 		return
@@ -304,7 +317,7 @@ func HandleTyping(c *gin.Context) {
 
 	var req TypingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input data"})
 		return
 	}
 
@@ -331,7 +344,7 @@ func MarkMessagesAsRead(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	currentUserID := userID.(uint)
 
-	// Check if user has completed profile
+	// Check if user has completed profile - ENFORCE PROFILE REQUIREMENT
 	if !hasCompletedProfile(currentUserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to use chat features"})
 		return

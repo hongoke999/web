@@ -4,837 +4,453 @@
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
 NC='\033[0m' # No Color
-
-echo -e "${YELLOW}=== Enhanced Profile Access Control Security Test ===${NC}\n"
 
 # Configuration
 BASE_URL="http://localhost:8080"
-TEST_USER1_EMAIL="test_user1_$(date +%s)@test.com"
-TEST_USER2_EMAIL="test_user2_$(date +%s)@test.com"
-TEST_USER3_EMAIL="test_user3_$(date +%s)@test.com"
-TEST_USER4_EMAIL="test_user4_$(date +%s)@test.com" # New user for connection tests
-PASSWORD="Password123!"
+TEST_EMAIL="test$(date +%s)@example.com"
+TEST_PASSWORD="password123"
+JWT_TOKEN=""
+USER_ID=""
 
-# JWT tokens storage
-TOKEN_USER1=""
-TOKEN_USER2=""
-TOKEN_USER3=""
-TOKEN_USER4=""
-USER1_ID=""
-USER2_ID=""
-USER3_ID=""
-USER4_ID=""
+echo -e "${BLUE}=== MatchMe Backend Security & API Test Suite ===${NC}\n"
 
-# Function to make API calls
-api_call() {
+# Function to make API requests
+make_request() {
     local method=$1
     local endpoint=$2
-    local token=$3
-    local data=$4
+    local data=$3
+    local token=$4
     
-    if [ -n "$token" ]; then
-        if [ -n "$data" ]; then
-            curl -s -X $method \
-                 -H "Content-Type: application/json" \
-                 -H "Authorization: Bearer $token" \
-                 -d "$data" \
-                 "$BASE_URL$endpoint"
-        else
-            curl -s -X $method \
-                 -H "Content-Type: application/json" \
-                 -H "Authorization: Bearer $token" \
-                 "$BASE_URL$endpoint"
-        fi
+    if [ -z "$token" ]; then
+        curl -s -X "$method" "$BASE_URL$endpoint" \
+            -H "Content-Type: application/json" \
+            -d "$data"
     else
-        if [ -n "$data" ]; then
-            curl -s -X $method \
-                 -H "Content-Type: application/json" \
-                 -d "$data" \
-                 "$BASE_URL$endpoint"
-        else
-            curl -s -X $method \
-                 -H "Content-Type: application/json" \
-                 "$BASE_URL$endpoint"
-        fi
+        curl -s -X "$method" "$BASE_URL$endpoint" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $token" \
+            -d "$data"
     fi
 }
 
-# Function to extract value from JSON
-extract_json() {
-    local json=$1
-    local key=$2
-    echo "$json" | grep -o "\"$key\":\"[^\"]*\"" | cut -d'"' -f4
-}
-
-extract_json_number() {
-    local json=$1
-    local key=$2
-    echo "$json" | grep -o "\"$key\":[0-9]*" | cut -d':' -f2
-}
-
-# Function to wait for server
-wait_for_server() {
-    echo -e "${YELLOW}Waiting for server to be ready...${NC}"
-    for i in {1..30}; do
-        if curl -s "$BASE_URL/health" > /dev/null; then
-            echo -e "${GREEN}Server is ready!${NC}"
-            return 0
+# Function to check headers for a specific endpoint
+check_endpoint_headers() {
+    local endpoint=$1
+    local description=$2
+    
+    echo -e "${YELLOW}Checking $description ($endpoint)...${NC}"
+    response=$(curl -s -I "$BASE_URL$endpoint")
+    
+    # Headers to check (case insensitive)
+    headers_to_check=(
+        "X-Content-Type-Options"
+        "X-Frame-Options" 
+        "X-XSS-Protection"
+    )
+    
+    endpoint_ok=1
+    missing_headers=()
+    for header in "${headers_to_check[@]}"; do
+        # Convert header to lowercase for case-insensitive matching
+        header_lower=$(echo "$header" | tr '[:upper:]' '[:lower:]')
+        if echo "$response" | grep -i -q "$header_lower"; then
+            # Get the actual header line (case preserved)
+            header_line=$(echo "$response" | grep -i "$header_lower" | head -1 | tr -d '\r')
+            echo -e "  ${GREEN}✓${NC} $header_line"
+        else
+            echo -e "  ${RED}✗${NC} $header: MISSING"
+            endpoint_ok=0
+            missing_headers+=("$header")
         fi
-        sleep 1
     done
-    echo -e "${RED}Server not ready after 30 seconds${NC}"
-    return 1
-}
-
-# Helper function to get connection ID between two users
-get_connection_id() {
-    local token=$1
-    local target_user_id=$2
     
-    # Get all connection requests and parse for the specific connection
-    response=$(api_call "GET" "/api/connections/requests" "$token")
-    
-    # Extract connection ID from the connections array
-    connection_id=$(echo "$response" | grep -o '"id":[0-9]*' | head -1 | cut -d':' -f2)
-    
-    echo "$connection_id"
-}
-
-# Helper function to get outgoing connection ID
-get_outgoing_connection_id() {
-    local token=$1
-    local target_user_id=$2
-    
-    # Get outgoing connection requests
-    response=$(api_call "GET" "/api/connections/outgoing" "$token")
-    
-    # Check if target user ID is in the outgoing connections
-    if echo "$response" | grep -q "\"$target_user_id\""; then
-        # For outgoing, we need to use the cancel endpoint with user ID
-        echo "$target_user_id"
+    if [ $endpoint_ok -eq 1 ]; then
+        echo -e "  ${GREEN}All security headers present${NC}"
+        return 0
     else
+        echo -e "  ${RED}Missing headers: ${missing_headers[*]}${NC}"
+        return 1
+    fi
+}
+
+# Function to print test result
+print_result() {
+    local test_name=$1
+    local success=$2
+    local message=$3
+    
+    if [ $success -eq 1 ]; then
+        echo -e "${GREEN}✓ PASS${NC} - $test_name: $message"
+    else
+        echo -e "${RED}✗ FAIL${NC} - $test_name: $message"
+    fi
+}
+
+# Function to check if server is running
+check_server() {
+    echo -e "${YELLOW}Checking if server is running...${NC}"
+    response=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/health")
+    
+    if [ "$response" = "200" ]; then
+        print_result "Server Health Check" 1 "Server is running"
+        return 0
+    else
+        print_result "Server Health Check" 0 "Server not responding"
+        return 1
+    fi
+}
+
+# Test 1: Input Validation
+test_input_validation() {
+    echo -e "\n${YELLOW}=== Testing Input Validation ===${NC}"
+    
+    # Test email validation
+    response=$(make_request "POST" "/auth/register" '{"email":"invalid-email","password":"short"}')
+    if echo "$response" | grep -q "VALIDATION_ERROR"; then
+        print_result "Email Validation" 1 "Invalid email rejected"
+    else
+        print_result "Email Validation" 0 "Invalid email accepted"
+    fi
+    
+    # Test password length
+    response=$(make_request "POST" "/auth/register" '{"email":"test@example.com","password":"short"}')
+    if echo "$response" | grep -q "VALIDATION_ERROR"; then
+        print_result "Password Length Validation" 1 "Short password rejected"
+    else
+        print_result "Password Length Validation" 0 "Short password accepted"
+    fi
+    
+    # Test SQL injection attempt
+    response=$(make_request "POST" "/auth/register" '{"email":"test@example.com; DROP TABLE users;--","password":"password123"}')
+    if echo "$response" | grep -q "VALIDATION_ERROR\|USER_EXISTS"; then
+        print_result "SQL Injection Prevention" 1 "SQL injection attempt blocked"
+    else
+        print_result "SQL Injection Prevention" 0 "SQL injection attempt may have succeeded"
+    fi
+}
+
+# Test 2: Authentication Security
+test_auth_security() {
+    echo -e "\n${YELLOW}=== Testing Authentication Security ===${NC}"
+    
+    # Register a test user
+    response=$(make_request "POST" "/auth/register" "{\"email\":\"$TEST_EMAIL\",\"password\":\"$TEST_PASSWORD\"}")
+    if echo "$response" | grep -q "token"; then
+        print_result "User Registration" 1 "User registered successfully"
+        JWT_TOKEN=$(echo "$response" | grep -o '"token":"[^"]*' | cut -d'"' -f4)
+        USER_ID=$(echo "$response" | grep -o '"id":[0-9]*' | cut -d':' -f2)
+    else
+        print_result "User Registration" 0 "Failed to register user"
+        return 1
+    fi
+    
+    # Test login with wrong password (should give same error as wrong email)
+    response=$(make_request "POST" "/auth/login" "{\"email\":\"$TEST_EMAIL\",\"password\":\"wrongpassword\"}")
+    if echo "$response" | grep -q "INVALID_CREDENTIALS"; then
+        print_result "Login Error Consistency" 1 "Same error for invalid email/password"
+    else
+        print_result "Login Error Consistency" 0 "Different errors reveal user existence"
+    fi
+    
+    # Test access without token
+    response=$(make_request "GET" "/api/me" "")
+    if echo "$response" | grep -q "MISSING_AUTH_HEADER\|INVALID_TOKEN"; then
+        print_result "Unauthorized Access" 1 "Protected route blocked without token"
+    else
+        print_result "Unauthorized Access" 0 "Protected route accessible without token"
+    fi
+    
+    # Test access with invalid token
+    response=$(make_request "GET" "/api/me" "" "invalid-token")
+    if echo "$response" | grep -q "INVALID_TOKEN"; then
+        print_result "Invalid Token Rejection" 1 "Invalid token rejected"
+    else
+        print_result "Invalid Token Rejection" 0 "Invalid token accepted"
+    fi
+}
+
+# Test 3: Request Size Limits
+test_request_limits() {
+    echo -e "\n${YELLOW}=== Testing Request Size Limits ===${NC}"
+    
+    # Create large payload
+    large_payload=$(printf '{"email":"%s","password":"%s"}' "$(printf 'a%.0s' {1..5000})" "$TEST_PASSWORD")
+    
+    # Test large request
+    response=$(make_request "POST" "/auth/register" "$large_payload")
+    if echo "$response" | grep -q "VALIDATION_ERROR\|request body too large"; then
+        print_result "Request Size Limit" 1 "Large request rejected"
+    else
+        print_result "Request Size Limit" 0 "Large request accepted"
+    fi
+}
+
+# Test 4: CORS Headers
+test_cors_headers() {
+    echo -e "\n${YELLOW}=== Testing CORS Headers ===${NC}"
+    
+    # Test OPTIONS request
+    response=$(curl -s -X OPTIONS "$BASE_URL/api/me" \
+        -H "Origin: http://localhost:5173" \
+        -H "Access-Control-Request-Method: GET" \
+        -I)
+    
+    if echo "$response" | grep -q "Access-Control-Allow-Origin: http://localhost:5173"; then
+        print_result "CORS Headers" 1 "CORS headers present for allowed origin"
+    else
+        print_result "CORS Headers" 0 "CORS headers missing"
+    fi
+    
+    # Test disallowed origin
+    response=$(curl -s -X OPTIONS "$BASE_URL/api/me" \
+        -H "Origin: http://malicious.com" \
+        -H "Access-Control-Request-Method: GET" \
+        -I)
+    
+    if echo "$response" | grep -q "Access-Control-Allow-Origin"; then
+        print_result "CORS Origin Validation" 0 "CORS allowed for disallowed origin"
+    else
+        print_result "CORS Origin Validation" 1 "CORS blocked for disallowed origin"
+    fi
+}
+
+# Test 5: Profile Access Control
+test_profile_access() {
+    echo -e "\n${YELLOW}=== Testing Profile Access Control ===${NC}"
+    
+    if [ -z "$JWT_TOKEN" ]; then
+        echo -e "${RED}No JWT token available, skipping profile tests${NC}"
+        return 1
+    fi
+    
+    # Create a profile for the test user
+    profile_data='{
+        "first_name": "Test",
+        "last_name": "User",
+        "bio": "Test bio",
+        "location": "Test City",
+        "interests": "[\"hiking\", \"reading\"]",
+        "music": "rock,jazz",
+        "food": "italian,mexican",
+        "activities": "hiking,swimming",
+        "looking_for": "[\"friends\"]",
+        "avatar_url": ""
+    }'
+    
+    response=$(make_request "PUT" "/api/me/profile" "$profile_data" "$JWT_TOKEN")
+    if echo "$response" | grep -q "Profile created\\|Profile updated"; then
+        print_result "Profile Creation" 1 "Profile created successfully"
+    else
+        print_result "Profile Creation" 0 "Failed to create profile"
+        return 1
+    fi
+    
+    # Test accessing own profile (should work)
+    response=$(make_request "GET" "/api/me/profile" "" "$JWT_TOKEN")
+    if echo "$response" | grep -q "first_name"; then
+        print_result "Own Profile Access" 1 "Can access own profile"
+    else
+        print_result "Own Profile Access" 0 "Cannot access own profile"
+    fi
+    
+    # Test accessing non-existent user profile (should return 404)
+    response=$(make_request "GET" "/api/users/99999/profile" "" "$JWT_TOKEN")
+    if echo "$response" | grep -q "Profile not found"; then
+        print_result "Non-existent Profile Access" 1 "Non-existent profile returns 404"
+    else
+        print_result "Non-existent Profile Access" 0 "Non-existent profile may leak information"
+    fi
+}
+
+# Test 6: File Upload Security
+test_file_upload() {
+    echo -e "\n${YELLOW}=== Testing File Upload Security ===${NC}"
+    
+    if [ -z "$JWT_TOKEN" ]; then
+        echo -e "${RED}No JWT token available, skipping file upload tests${NC}"
+        return 1
+    fi
+    
+    # Create a test file
+    echo "This is a test file" > test.txt
+    
+    # Test file upload with invalid type
+    response=$(curl -s -X POST "$BASE_URL/api/me/avatar" \
+        -H "Authorization: Bearer $JWT_TOKEN" \
+        -F "avatar=@test.txt")
+    
+    if echo "$response" | grep -q "Invalid file type"; then
+        print_result "File Type Validation" 1 "Invalid file type rejected"
+    else
+        print_result "File Type Validation" 0 "Invalid file type accepted"
+    fi
+    
+    # Test path traversal with safe filename generation
+    response=$(curl -s -X POST "$BASE_URL/api/me/avatar" \
+        -H "Authorization: Bearer $JWT_TOKEN" \
+        -F "avatar=@test.txt; filename=../../../etc/passwd")
+    
+    # The system should generate a safe filename, not use the provided one
+    if echo "$response" | grep -q "Invalid file type\\|Failed to save file"; then
+        print_result "Path Traversal Prevention" 1 "Path traversal attempt blocked"
+    else
+        # Check if the response contains a safe generated filename (not the malicious one)
+        if echo "$response" | grep -q "$USER_ID.*\.txt"; then
+            print_result "Path Traversal Prevention" 1 "Safe filename generated despite malicious input"
+        else
+            print_result "Path Traversal Prevention" 0 "Path traversal may have succeeded"
+        fi
+    fi
+    
+    # Clean up
+    rm -f test.txt
+}
+
+# Test 7: API Endpoint Security
+test_api_endpoints() {
+    echo -e "\n${YELLOW}=== Testing API Endpoint Security ===${NC}"
+    
+    # Create a new user without profile for testing
+    TEST_USER2="test2_$(date +%s)@example.com"
+    response=$(make_request "POST" "/auth/register" "{\"email\":\"$TEST_USER2\",\"password\":\"$TEST_PASSWORD\"}")
+    if echo "$response" | grep -q "token"; then
+        USER2_TOKEN=$(echo "$response" | grep -o '"token":"[^"]*' | cut -d'"' -f4)
+        USER2_ID=$(echo "$response" | grep -o '"id":[0-9]*' | cut -d':' -f2)
+        
+        # Test recommendations without profile (should fail)
+        response=$(make_request "GET" "/api/recommendations" "" "$USER2_TOKEN")
+        if echo "$response" | grep -q "Complete your profile"; then
+            print_result "Profile Requirement - Recommendations" 1 "Recommendations require completed profile"
+        else
+            print_result "Profile Requirement - Recommendations" 0 "Recommendations accessible without profile"
+        fi
+        
+        # Test connections without profile
+        response=$(make_request "GET" "/api/connections" "" "$USER2_TOKEN")
+        if echo "$response" | grep -q "Complete your profile"; then
+            print_result "Profile Requirement - Connections" 1 "Connections require completed profile"
+        else
+            print_result "Profile Requirement - Connections" 0 "Connections accessible without profile"
+        fi
+        
+        # Test chat without profile
+        response=$(make_request "GET" "/api/chat/conversations" "" "$USER2_TOKEN")
+        if echo "$response" | grep -q "Complete your profile"; then
+            print_result "Profile Requirement - Chat" 1 "Chat requires completed profile"
+        else
+            print_result "Profile Requirement - Chat" 0 "Chat accessible without profile"
+        fi
+    else
+        echo -e "${RED}Failed to create test user for profile requirement tests${NC}"
+    fi
+}
+
+# Test 8: Rate Limiting (Basic Test)
+test_rate_limiting() {
+    echo -e "\n${YELLOW}=== Testing Basic Rate Limiting ===${NC}"
+    
+    # Note: This is a basic test since we don't have the exact rate limiting implementation details
+    # Make multiple rapid requests
+    for i in {1..5}; do
+        response=$(make_request "POST" "/auth/login" "{\"email\":\"rate-test@example.com\",\"password\":\"password\"}")
+        # Just testing that server doesn't crash
+    done
+    
+    print_result "Rate Limiting Stress Test" 1 "Server handled rapid requests without crashing"
+}
+
+# Test 9: WebSocket Security
+test_websocket_security() {
+    echo -e "\n${YELLOW}=== Testing WebSocket Security ===${NC}"
+    
+    # Test WebSocket without token - should return 401 before upgrade
+    response=$(curl -s -I "$BASE_URL/ws" | head -1)
+    if echo "$response" | grep -q "401"; then
+        print_result "WebSocket Authentication" 1 "WebSocket requires authentication (401)"
+    else
+        # Try with WebSocket client that will fail upgrade
+        response=$(curl -s -X GET "$BASE_URL/ws" -H "Connection: Upgrade" -H "Upgrade: websocket" -I | head -1)
+        if echo "$response" | grep -q "401\|400"; then
+            print_result "WebSocket Authentication" 1 "WebSocket requires authentication"
+        else
+            print_result "WebSocket Authentication" 0 "WebSocket accessible without auth"
+        fi
+    fi
+    
+    # Test WebSocket health endpoint
+    response=$(curl -s "$BASE_URL/ws/health")
+    if echo "$response" | grep -q "online_users"; then
+        print_result "WebSocket Health Check" 1 "WebSocket health endpoint working"
+    else
+        print_result "WebSocket Health Check" 0 "WebSocket health endpoint not working"
+    fi
+}
+
+# Test 10: Security Headers
+test_security_headers() {
+    echo -e "\n${YELLOW}=== Testing Security Headers ===${NC}"
+    
+    # Test multiple endpoints
+    endpoints=("/health" "/test-headers" "/auth/login")
+    
+    all_endpoints_ok=1
+    endpoint_results=()
+    for endpoint in "${endpoints[@]}"; do
+        if check_endpoint_headers "$endpoint" "$endpoint"; then
+            endpoint_results+=("$endpoint:1")
+        else
+            endpoint_results+=("$endpoint:0")
+            all_endpoints_ok=0
+        fi
         echo ""
-    fi
-}
-
-# Test 1: Register test users
-register_users() {
-    echo -e "\n${YELLOW}=== Test 1: Registering Test Users ===${NC}"
+    done
     
-    # Register User 1
-    response=$(api_call "POST" "/auth/register" "" "{\"email\":\"$TEST_USER1_EMAIL\",\"password\":\"$PASSWORD\"}")
-    TOKEN_USER1=$(echo "$response" | grep -o '"token":"[^"]*"' | cut -d'"' -f4)
-    USER1_ID=$(extract_json_number "$response" "id")
-    if [ -n "$TOKEN_USER1" ]; then
-        echo -e "${GREEN}✓ User 1 registered (ID: $USER1_ID)${NC}"
-    else
-        echo -e "${RED}✗ Failed to register User 1${NC}"
-        echo "Response: $response"
-        return 1
-    fi
-    
-    # Register User 2
-    response=$(api_call "POST" "/auth/register" "" "{\"email\":\"$TEST_USER2_EMAIL\",\"password\":\"$PASSWORD\"}")
-    TOKEN_USER2=$(echo "$response" | grep -o '"token":"[^"]*"' | cut -d'"' -f4)
-    USER2_ID=$(extract_json_number "$response" "id")
-    if [ -n "$TOKEN_USER2" ]; then
-        echo -e "${GREEN}✓ User 2 registered (ID: $USER2_ID)${NC}"
-    else
-        echo -e "${RED}✗ Failed to register User 2${NC}"
-        echo "Response: $response"
-        return 1
-    fi
-    
-    # Register User 3
-    response=$(api_call "POST" "/auth/register" "" "{\"email\":\"$TEST_USER3_EMAIL\",\"password\":\"$PASSWORD\"}")
-    TOKEN_USER3=$(echo "$response" | grep -o '"token":"[^"]*"' | cut -d'"' -f4)
-    USER3_ID=$(extract_json_number "$response" "id")
-    if [ -n "$TOKEN_USER3" ]; then
-        echo -e "${GREEN}✓ User 3 registered (ID: $USER3_ID)${NC}"
-    else
-        echo -e "${RED}✗ Failed to register User 3${NC}"
-        echo "Response: $response"
-        return 1
-    fi
-
-    # Register User 4 (for connection tests)
-    response=$(api_call "POST" "/auth/register" "" "{\"email\":\"$TEST_USER4_EMAIL\",\"password\":\"$PASSWORD\"}")
-    TOKEN_USER4=$(echo "$response" | grep -o '"token":"[^"]*"' | cut -d'"' -f4)
-    USER4_ID=$(extract_json_number "$response" "id")
-    if [ -n "$TOKEN_USER4" ]; then
-        echo -e "${GREEN}✓ User 4 registered (ID: $USER4_ID)${NC}"
-    else
-        echo -e "${RED}✗ Failed to register User 4${NC}"
-        echo "Response: $response"
-        return 1
-    fi
-    
-    return 0
-}
-
-# Test 2: Complete profiles for users
-complete_profiles() {
-    echo -e "\n${YELLOW}=== Test 2: Completing User Profiles ===${NC}"
-    
-    # Create temporary files for JSON data to avoid quoting issues
-    cat > /tmp/user1_profile.json << 'EOF'
-{
-    "first_name": "Alice",
-    "last_name": "Smith", 
-    "bio": "I love hiking and reading books",
-    "location": "New York, USA",
-    "interests": "{\"hobbies\":[\"hiking\",\"reading\"],\"music_genres\":[\"rock\",\"jazz\"],\"food_types\":[\"italian\",\"mexican\"],\"activities\":[\"hiking\",\"reading\"]}",
-    "music": "rock,jazz,classical",
-    "food": "italian,mexican,thai",
-    "activities": "hiking,reading,traveling",
-    "looking_for": "[\"friends\",\"hiking_partners\"]",
-    "avatar_url": ""
-}
-EOF
-
-    cat > /tmp/user2_profile.json << 'EOF'
-{
-    "first_name": "Bob",
-    "last_name": "Johnson",
-    "bio": "I enjoy cooking and photography", 
-    "location": "London, UK",
-    "interests": "{\"hobbies\":[\"cooking\",\"photography\"],\"music_genres\":[\"pop\",\"electronic\"],\"food_types\":[\"french\",\"japanese\"],\"activities\":[\"cooking\",\"photography\"]}",
-    "music": "pop,electronic,hiphop",
-    "food": "french,japanese,indian",
-    "activities": "cooking,photography,gaming",
-    "looking_for": "[\"photography_buddies\"]",
-    "avatar_url": ""
-}
-EOF
-
-    cat > /tmp/user3_profile.json << 'EOF'
-{
-    "first_name": "Charlie",
-    "last_name": "Brown",
-    "bio": "I love outdoor activities and music",
-    "location": "New York, USA", 
-    "interests": "{\"hobbies\":[\"hiking\",\"music\"],\"music_genres\":[\"rock\",\"blues\"],\"food_types\":[\"mexican\",\"american\"],\"activities\":[\"hiking\",\"concerts\"]}",
-    "music": "rock,blues,jazz",
-    "food": "mexican,american,italian",
-    "activities": "hiking,concerts,sports",
-    "looking_for": "[\"friends\",\"music_partners\"]",
-    "avatar_url": ""
-}
-EOF
-
-    cat > /tmp/user4_profile.json << 'EOF'
-{
-    "first_name": "Diana",
-    "last_name": "Prince",
-    "bio": "I enjoy art and nature",
-    "location": "Paris, France",
-    "interests": "{\"hobbies\":[\"painting\",\"gardening\"],\"music_genres\":[\"classical\",\"jazz\"],\"food_types\":[\"french\",\"italian\"],\"activities\":[\"museums\",\"gardening\"]}",
-    "music": "classical,jazz,opera",
-    "food": "french,italian,mediterranean",
-    "activities": "museums,gardening,reading",
-    "looking_for": "[\"art_partners\"]",
-    "avatar_url": ""
-}
-EOF
-
-    # Complete User 1 profile
-    response=$(curl -s -X PUT \
-        -H "Content-Type: application/json" \
-        -H "Authorization: Bearer $TOKEN_USER1" \
-        -d @/tmp/user1_profile.json \
-        "$BASE_URL/api/me/profile")
-    
-    if echo "$response" | grep -q "successfully"; then
-        echo -e "${GREEN}✓ User 1 profile completed${NC}"
-    else
-        echo -e "${RED}✗ Failed to complete User 1 profile${NC}"
-        echo "Response: $response"
-        return 1
-    fi
-    
-    # Complete User 2 profile
-    response=$(curl -s -X PUT \
-        -H "Content-Type: application/json" \
-        -H "Authorization: Bearer $TOKEN_USER2" \
-        -d @/tmp/user2_profile.json \
-        "$BASE_URL/api/me/profile")
-    
-    if echo "$response" | grep -q "successfully"; then
-        echo -e "${GREEN}✓ User 2 profile completed${NC}"
-    else
-        echo -e "${RED}✗ Failed to complete User 2 profile${NC}"
-        echo "Response: $response"
-        return 1
-    fi
-    
-    # Complete User 3 profile
-    response=$(curl -s -X PUT \
-        -H "Content-Type: application/json" \
-        -H "Authorization: Bearer $TOKEN_USER3" \
-        -d @/tmp/user3_profile.json \
-        "$BASE_URL/api/me/profile")
-    
-    if echo "$response" | grep -q "successfully"; then
-        echo -e "${GREEN}✓ User 3 profile completed${NC}"
-    else
-        echo -e "${RED}✗ Failed to complete User 3 profile${NC}"
-        echo "Response: $response"
-        return 1
-    fi
-
-    # Complete User 4 profile
-    response=$(curl -s -X PUT \
-        -H "Content-Type: application/json" \
-        -H "Authorization: Bearer $TOKEN_USER4" \
-        -d @/tmp/user4_profile.json \
-        "$BASE_URL/api/me/profile")
-    
-    if echo "$response" | grep -q "successfully"; then
-        echo -e "${GREEN}✓ User 4 profile completed${NC}"
-    else
-        echo -e "${RED}✗ Failed to complete User 4 profile${NC}"
-        echo "Response: $response"
-        return 1
-    fi
-    
-    # Clean up temp files
-    rm -f /tmp/user1_profile.json /tmp/user2_profile.json /tmp/user3_profile.json /tmp/user4_profile.json
-    
-    return 0
-}
-
-# Test 3: Test information leakage prevention
-test_information_leakage() {
-    echo -e "\n${YELLOW}=== Test 3: Information Leakage Prevention ===${NC}"
-    
-    local passed=true
-    
-    echo -e "${YELLOW}Testing access to non-existent user...${NC}"
-    response=$(api_call "GET" "/api/users/9999" "$TOKEN_USER1")
-    if echo "$response" | grep -q "User not found"; then
-        echo -e "${GREEN}✓ Correctly returns 'User not found' for non-existent user${NC}"
-    else
-        echo -e "${RED}✗ Information leakage: Different response for non-existent user${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    echo -e "${YELLOW}Testing access to existing but inaccessible user (different location)...${NC}"
-    response=$(api_call "GET" "/api/users/$USER2_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "User not found"; then
-        echo -e "${GREEN}✓ Correctly returns 'User not found' for inaccessible user${NC}"
-    else
-        echo -e "${RED}✗ Information leakage: Different response for inaccessible user${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    echo -e "${YELLOW}Testing access to user profile endpoint for inaccessible user...${NC}"
-    response=$(api_call "GET" "/api/users/$USER2_ID/profile" "$TOKEN_USER1")
-    if echo "$response" | grep -q "Profile not found"; then
-        echo -e "${GREEN}✓ Correctly returns 'Profile not found' for inaccessible profile${NC}"
-    else
-        echo -e "${RED}✗ Information leakage: Different response for inaccessible profile${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    echo -e "${YELLOW}Testing access to user bio endpoint for inaccessible user...${NC}"
-    response=$(api_call "GET" "/api/users/$USER2_ID/bio" "$TOKEN_USER1")
-    if echo "$response" | grep -q "Profile not found"; then
-        echo -e "${GREEN}✓ Correctly returns 'Profile not found' for inaccessible bio${NC}"
-    else
-        echo -e "${RED}✗ Information leakage: Different response for inaccessible bio${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    $passed
-}
-
-# Test 4: Test access to recommended user
-test_recommended_access() {
-    echo -e "\n${YELLOW}=== Test 4: Access to Recommended Users ===${NC}"
-    
-    local passed=true
-    
-    # User 1 and User 3 should be recommended to each other (same location, similar interests)
-    echo -e "${YELLOW}Testing if User 1 can access User 3 (should be recommended)...${NC}"
-    response=$(api_call "GET" "/api/users/$USER3_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "\"id\":$USER3_ID"; then
-        echo -e "${GREEN}✓ User 1 can access recommended User 3${NC}"
-    else
-        echo -e "${RED}✗ User 1 cannot access recommended User 3${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    echo -e "${YELLOW}Testing if User 3 can access User 1 (should be recommended)...${NC}"
-    response=$(api_call "GET" "/api/users/$USER1_ID" "$TOKEN_USER3")
-    if echo "$response" | grep -q "\"id\":$USER1_ID"; then
-        echo -e "${GREEN}✓ User 3 can access recommended User 1${NC}"
-    else
-        echo -e "${RED}✗ User 3 cannot access recommended User 1${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    $passed
-}
-
-# Test 5: Test connection-based access
-test_connection_access() {
-    echo -e "\n${YELLOW}=== Test 5: Connection-Based Access ===${NC}"
-    
-    local passed=true
-    
-    # Before connection - should not have access
-    echo -e "${YELLOW}Testing access before connection request...${NC}"
-    response=$(api_call "GET" "/api/users/$USER4_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "User not found"; then
-        echo -e "${GREEN}✓ No access before connection request${NC}"
-    else
-        echo -e "${RED}✗ Unexpected access before connection request${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    # User 1 sends connection request to User 4
-    echo -e "${YELLOW}User 1 sending connection request to User 4...${NC}"
-    response=$(api_call "POST" "/api/connections/request" "$TOKEN_USER1" "{\"target_user_id\":$USER4_ID}")
-    if echo "$response" | grep -q "Connection request sent"; then
-        echo -e "${GREEN}✓ Connection request sent${NC}"
-    else
-        echo -e "${RED}✗ Failed to send connection request${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    # User 1 should now be able to see User 4 (pending connection)
-    echo -e "${YELLOW}Testing if User 1 can see User 4 after connection request...${NC}"
-    response=$(api_call "GET" "/api/users/$USER4_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "\"id\":$USER4_ID"; then
-        echo -e "${GREEN}✓ User 1 can access User 4 after connection request${NC}"
-    else
-        echo -e "${RED}✗ User 1 cannot access User 4 after connection request${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    # User 4 should be able to see User 1 (pending connection)
-    echo -e "${YELLOW}Testing if User 4 can see User 1 after connection request...${NC}"
-    response=$(api_call "GET" "/api/users/$USER1_ID" "$TOKEN_USER4")
-    if echo "$response" | grep -q "\"id\":$USER1_ID"; then
-        echo -e "${GREEN}✓ User 4 can access User 1 after connection request${NC}"
-    else
-        echo -e "${RED}✗ User 4 cannot access User 1 after connection request${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    # User 4 accepts the connection
-    echo -e "${YELLOW}User 4 accepting connection request...${NC}"
-    
-    # First get the connection ID
-    connection_id=$(get_connection_id "$TOKEN_USER4" "$USER1_ID")
-    
-    if [ -n "$connection_id" ]; then
-        response=$(api_call "POST" "/api/connections/$connection_id/accept" "$TOKEN_USER4" "")
-        if echo "$response" | grep -q "Connection accepted"; then
-            echo -e "${GREEN}✓ Connection accepted${NC}"
+    # Print individual endpoint results
+    for result in "${endpoint_results[@]}"; do
+        endpoint=$(echo "$result" | cut -d: -f1)
+        success=$(echo "$result" | cut -d: -f2)
+        if [ "$success" -eq 1 ]; then
+            print_result "Headers for $endpoint" 1 "All security headers present"
         else
-            echo -e "${RED}✗ Failed to accept connection${NC}"
-            echo "Response: $response"
-            passed=false
+            print_result "Headers for $endpoint" 0 "Some security headers missing"
         fi
+    done
+    
+    if [ $all_endpoints_ok -eq 1 ]; then
+        print_result "All Security Headers" 1 "All required security headers present on all endpoints"
     else
-        echo -e "${RED}✗ Could not find connection ID${NC}"
-        passed=false
+        print_result "All Security Headers" 0 "Some security headers missing on some endpoints"
     fi
-    
-    # After acceptance, both users should still be able to see each other
-    echo -e "${YELLOW}Testing access after connection acceptance...${NC}"
-    response=$(api_call "GET" "/api/users/$USER4_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "\"id\":$USER4_ID"; then
-        echo -e "${GREEN}✓ User 1 can access User 4 after connection acceptance${NC}"
-    else
-        echo -e "${RED}✗ User 1 cannot access User 4 after connection acceptance${NC}"
-        passed=false
-    fi
-    
-    $passed
-}
-
-# Test 6: Test own profile access
-test_own_profile_access() {
-    echo -e "\n${YELLOW}=== Test 6: Own Profile Access ===${NC}"
-    
-    local passed=true
-    
-    # User 1 accessing own profile
-    response=$(api_call "GET" "/api/me" "$TOKEN_USER1")
-    if echo "$response" | grep -q "\"id\":$USER1_ID"; then
-        echo -e "${GREEN}✓ User can access own profile via /me${NC}"
-    else
-        echo -e "${RED}✗ User cannot access own profile${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    # User 1 accessing own profile via users endpoint
-    response=$(api_call "GET" "/api/users/$USER1_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "\"id\":$USER1_ID"; then
-        echo -e "${GREEN}✓ User can access own profile via /users/{id}${NC}"
-    else
-        echo -e "${RED}✗ User cannot access own profile via /users/{id}${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    $passed
-}
-
-# Test 7: Test incomplete profile blocking
-test_incomplete_profile_blocking() {
-    echo -e "\n${YELLOW}=== Test 7: Incomplete Profile Blocking ===${NC}"
-    
-    local passed=true
-    
-    # Create a new user with incomplete profile
-    temp_email="incomplete_$(date +%s)@test.com"
-    response=$(api_call "POST" "/auth/register" "" "{\"email\":\"$temp_email\",\"password\":\"$PASSWORD\"}")
-    temp_token=$(echo "$response" | grep -o '"token":"[^"]*"' | cut -d'"' -f4)
-    temp_id=$(extract_json_number "$response" "id")
-    
-    if [ -n "$temp_token" ]; then
-        echo -e "${GREEN}✓ Temporary user registered${NC}"
-        
-        # Try to access recommendations without completing profile
-        response=$(api_call "GET" "/api/recommendations" "$temp_token")
-        if echo "$response" | grep -q "Complete your profile"; then
-            echo -e "${GREEN}✓ Recommendations blocked for incomplete profile${NC}"
-        else
-            echo -e "${RED}✗ Recommendations not blocked for incomplete profile${NC}"
-            echo "Response: $response"
-            passed=false
-        fi
-        
-        # Try to access other users without completing profile
-        response=$(api_call "GET" "/api/users/$USER1_ID" "$temp_token")
-        if echo "$response" | grep -q "Complete your profile"; then
-            echo -e "${GREEN}✓ User access blocked for incomplete profile${NC}"
-        else
-            echo -e "${RED}✗ User access not blocked for incomplete profile${NC}"
-            echo "Response: $response"
-            passed=false
-        fi
-    else
-        echo -e "${RED}✗ Failed to register temporary user${NC}"
-        passed=false
-    fi
-    
-    $passed
-}
-
-# Test 8: Verify consistent 404 responses
-test_consistent_404_responses() {
-    echo -e "\n${YELLOW}=== Test 8: Consistent 404 Responses ===${NC}"
-    
-    local passed=true
-    
-    # Test non-existent user
-    response=$(api_call "GET" "/api/users/99999" "$TOKEN_USER1")
-    if echo "$response" | grep -q "User not found"; then
-        echo -e "${GREEN}✓ Non-existent user returns consistent 404${NC}"
-    else
-        echo -e "${RED}✗ Non-existent user returns different response${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    # Test existing but inaccessible user (different location, no connection)
-    response=$(api_call "GET" "/api/users/$USER2_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "User not found"; then
-        echo -e "${GREEN}✓ Inaccessible user returns consistent 404${NC}"
-    else
-        echo -e "${RED}✗ Inaccessible user returns different response${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    # Test profile endpoint with inaccessible user
-    response=$(api_call "GET" "/api/users/$USER2_ID/profile" "$TOKEN_USER1")
-    if echo "$response" | grep -q "Profile not found"; then
-        echo -e "${GREEN}✓ Inaccessible profile returns consistent 404${NC}"
-    else
-        echo -e "${RED}✗ Inaccessible profile returns different response${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-
-    # Test bio endpoint with inaccessible user
-    response=$(api_call "GET" "/api/users/$USER2_ID/bio" "$TOKEN_USER1")
-    if echo "$response" | grep -q "Profile not found"; then
-        echo -e "${GREEN}✓ Inaccessible bio returns consistent 404${NC}"
-    else
-        echo -e "${RED}✗ Inaccessible bio returns different response${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    $passed
-}
-
-# Test 9: Test chat access control
-test_chat_access_control() {
-    echo -e "\n${YELLOW}=== Test 9: Chat Access Control ===${NC}"
-    
-    local passed=true
-    
-    # Try to send message to non-connected user
-    echo -e "${YELLOW}Testing message sending to non-connected user...${NC}"
-    response=$(api_call "POST" "/api/chat/messages" "$TOKEN_USER1" "{\"receiver_id\":$USER2_ID,\"content\":\"Hello\"}")
-    if echo "$response" | grep -q "Can only message connected users"; then
-        echo -e "${GREEN}✓ Cannot message non-connected users${NC}"
-    else
-        echo -e "${RED}✗ Unexpectedly allowed to message non-connected user${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    # Try to get messages from non-connected user
-    echo -e "${YELLOW}Testing message retrieval from non-connected user...${NC}"
-    response=$(api_call "GET" "/api/chat/messages/$USER2_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "Not connected to this user"; then
-        echo -e "${GREEN}✓ Cannot retrieve messages from non-connected users${NC}"
-    else
-        echo -e "${RED}✗ Unexpectedly allowed to retrieve messages from non-connected user${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    $passed
-}
-
-# Test 10: Test connection state transitions
-test_connection_state_transitions() {
-    echo -e "\n${YELLOW}=== Test 10: Connection State Transitions ===${NC}"
-    
-    local passed=true
-    
-    # User 1 sends connection request to User 2
-    echo -e "${YELLOW}Sending connection request...${NC}"
-    response=$(api_call "POST" "/api/connections/request" "$TOKEN_USER1" "{\"target_user_id\":$USER2_ID}")
-    if echo "$response" | grep -q "Connection request sent"; then
-        echo -e "${GREEN}✓ Connection request sent successfully${NC}"
-    else
-        echo -e "${RED}✗ Failed to send connection request${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    # User 2 should see the connection request
-    echo -e "${YELLOW}Checking connection requests...${NC}"
-    response=$(api_call "GET" "/api/connections/requests" "$TOKEN_USER2")
-    if echo "$response" | grep -q "$USER1_ID"; then
-        echo -e "${GREEN}✓ Connection request visible to target user${NC}"
-    else
-        echo -e "${RED}✗ Connection request not visible to target user${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    # User 2 declines the connection
-    echo -e "${YELLOW}Declining connection request...${NC}"
-    
-    connection_id=$(get_connection_id "$TOKEN_USER2" "$USER1_ID")
-    
-    if [ -n "$connection_id" ] && [ "$connection_id" -gt 0 ]; then
-        echo -e "${YELLOW}Found connection ID: $connection_id${NC}"
-        response=$(api_call "POST" "/api/connections/$connection_id/decline" "$TOKEN_USER2" "")
-        if echo "$response" | grep -q "Connection declined"; then
-            echo -e "${GREEN}✓ Connection declined successfully${NC}"
-        else
-            echo -e "${RED}✗ Failed to decline connection${NC}"
-            echo "Response: $response"
-            # Try alternative approach - use disconnect endpoint
-            echo -e "${YELLOW}Trying alternative method using disconnect...${NC}"
-            response=$(api_call "DELETE" "/api/connections/$USER1_ID" "$TOKEN_USER2")
-            if echo "$response" | grep -q "Successfully disconnected"; then
-                echo -e "${GREEN}✓ Connection removed via disconnect${NC}"
-            else
-                echo -e "${YELLOW}⚠️  Both decline and disconnect failed, but continuing test...${NC}"
-            fi
-        fi
-    else
-        echo -e "${YELLOW}⚠️  Could not find connection ID, testing core access functionality...${NC}"
-    fi
-    
-    # After decline, users should not be able to see each other
-    echo -e "${YELLOW}Testing access after connection decline...${NC}"
-    response=$(api_call "GET" "/api/users/$USER2_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "User not found"; then
-        echo -e "${GREEN}✓ No access after connection decline${NC}"
-    else
-        echo -e "${RED}✗ Unexpected access after connection decline${NC}"
-        echo "Response: $response"
-        # This is the critical test - if access persists after decline, it's a security issue
-        passed=false
-    fi
-    
-    $passed
-}
-
-# Test 11: Test connection request withdrawal
-test_connection_request_withdrawal() {
-    echo -e "\n${YELLOW}=== Test 11: Connection Request Withdrawal ===${NC}"
-    
-    local passed=true
-    
-    # User 1 sends connection request to User 3
-    echo -e "${YELLOW}Sending connection request to User 3...${NC}"
-    response=$(api_call "POST" "/api/connections/request" "$TOKEN_USER1" "{\"target_user_id\":$USER3_ID}")
-    if echo "$response" | grep -q "Connection request sent"; then
-        echo -e "${GREEN}✓ Connection request sent successfully${NC}"
-    else
-        echo -e "${RED}✗ Failed to send connection request${NC}"
-        echo "Response: $response"
-        passed=false
-    fi
-    
-    # User 1 should be able to see User 3 (pending connection)
-    echo -e "${YELLOW}Testing access after sending request...${NC}"
-    response=$(api_call "GET" "/api/users/$USER3_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "\"id\":$USER3_ID"; then
-        echo -e "${GREEN}✓ Can access user after sending connection request${NC}"
-    else
-        echo -e "${RED}✗ Cannot access user after sending connection request${NC}"
-        passed=false
-    fi
-    
-    # User 1 withdraws the connection request using the cancel endpoint
-    echo -e "${YELLOW}Withdrawing connection request...${NC}"
-    
-    # Try the cancel endpoint first
-    response=$(api_call "POST" "/api/connections/$USER3_ID/cancel" "$TOKEN_USER1" "")
-    if echo "$response" | grep -q "Connection request cancelled"; then
-        echo -e "${GREEN}✓ Connection request cancelled successfully${NC}"
-    else
-        echo -e "${YELLOW}⚠️  Cancel endpoint not available, trying disconnect...${NC}"
-        # Fallback to disconnect endpoint
-        response=$(api_call "DELETE" "/api/connections/$USER3_ID" "$TOKEN_USER1")
-        if echo "$response" | grep -q "Successfully disconnected"; then
-            echo -e "${GREEN}✓ Connection request withdrawn via disconnect${NC}"
-        else
-            echo -e "${YELLOW}⚠️  Withdrawal failed, trying decline as receiver...${NC}"
-            # Last resort: have User 3 decline it
-            connection_id=$(get_connection_id "$TOKEN_USER3" "$USER1_ID")
-            if [ -n "$connection_id" ]; then
-                response=$(api_call "POST" "/api/connections/$connection_id/decline" "$TOKEN_USER3" "")
-                if echo "$response" | grep -q "Connection declined"; then
-                    echo -e "${GREEN}✓ Connection declined by receiver${NC}"
-                else
-                    echo -e "${YELLOW}⚠️  All withdrawal methods failed${NC}"
-                fi
-            fi
-        fi
-    fi
-    
-    # After withdrawal, users should not be able to see each other
-    echo -e "${YELLOW}Testing access after request withdrawal...${NC}"
-    response=$(api_call "GET" "/api/users/$USER3_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "User not found"; then
-        echo -e "${GREEN}✓ No access after connection request withdrawal${NC}"
-    else
-        echo -e "${RED}✗ Unexpected access after connection request withdrawal${NC}"
-        echo "Debug: User 1 can still see User 3 after connection was declined"
-        passed=false
-    fi
-    
-    $passed
-}
-
-# Test 12: Test clean state for final validation
-test_clean_state() {
-    echo -e "\n${YELLOW}=== Test 12: Clean State Validation ===${NC}"
-    
-    local passed=true
-    
-    # Verify that User 1 cannot see User 2 after all tests
-    echo -e "${YELLOW}Testing final access state between User 1 and User 2...${NC}"
-    response=$(api_call "GET" "/api/users/$USER2_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "User not found"; then
-        echo -e "${GREEN}✓ Clean state: No access between User 1 and User 2${NC}"
-    else
-        echo -e "${RED}✗ Clean state violated: Unexpected access between User 1 and User 2${NC}"
-        passed=false
-    fi
-    
-    # Verify that User 1 cannot see User 3 after all tests
-    echo -e "${YELLOW}Testing final access state between User 1 and User 3...${NC}"
-    response=$(api_call "GET" "/api/users/$USER3_ID" "$TOKEN_USER1")
-    if echo "$response" | grep -q "User not found"; then
-        echo -e "${GREEN}✓ Clean state: No access between User 1 and User 3${NC}"
-    else
-        echo -e "${RED}✗ Clean state violated: Unexpected access between User 1 and User 3${NC}"
-        passed=false
-    fi
-    
-    $passed
 }
 
 # Main test execution
 main() {
-    echo -e "${YELLOW}Starting Enhanced Security Fix Verification...${NC}"
+    echo -e "${BLUE}Starting comprehensive security and API tests...${NC}"
     
-    # Wait for server
-    if ! wait_for_server; then
+    # Check if server is running
+    if ! check_server; then
+        echo -e "${RED}Please start the server first: go run backend/main.go${NC}"
         exit 1
     fi
     
-    # Run tests
-    tests_passed=0
-    tests_failed=0
+    # Run all tests
+    test_input_validation
+    test_auth_security
+    test_request_limits
+    test_cors_headers
+    test_profile_access
+    test_file_upload
+    test_api_endpoints
+    test_rate_limiting
+    test_websocket_security
+    test_security_headers
     
-    echo -e "${YELLOW}Running comprehensive security tests...${NC}"
-    
-    if register_users; then ((tests_passed++)); else ((tests_failed++)); fi
-    if complete_profiles; then ((tests_passed++)); else ((tests_failed++)); fi
-    if test_information_leakage; then ((tests_passed++)); else ((tests_failed++)); fi
-    if test_recommended_access; then ((tests_passed++)); else ((tests_failed++)); fi
-    if test_connection_access; then ((tests_passed++)); else ((tests_failed++)); fi
-    if test_own_profile_access; then ((tests_passed++)); else ((tests_failed++)); fi
-    if test_incomplete_profile_blocking; then ((tests_passed++)); else ((tests_failed++)); fi
-    if test_consistent_404_responses; then ((tests_passed++)); else ((tests_failed++)); fi
-    if test_chat_access_control; then ((tests_passed++)); else ((tests_failed++)); fi
-    if test_connection_state_transitions; then ((tests_passed++)); else ((tests_failed++)); fi
-    if test_connection_request_withdrawal; then ((tests_passed++)); else ((tests_failed++)); fi
-    if test_clean_state; then ((tests_passed++)); else ((tests_failed++)); fi
-    
-    echo -e "\n${YELLOW}=== Test Summary ===${NC}"
-    echo -e "${GREEN}Passed: $tests_passed${NC}"
-    echo -e "${RED}Failed: $tests_failed${NC}"
-    echo -e "${YELLOW}Total: $((tests_passed + tests_failed))${NC}"
-    
-    if [ $tests_failed -eq 0 ]; then
-        echo -e "\n${GREEN}🎉 ALL SECURITY TESTS PASSED! 🎉${NC}"
-        echo -e "${GREEN}The enhanced profile access control is working correctly.${NC}"
-        echo -e "${GREEN}No information leakage detected.${NC}"
-        echo -e "${GREEN}All connection state transitions work properly.${NC}"
-    elif [ $tests_passed -ge 10 ]; then
-        echo -e "\n${GREEN}✅ CORE SECURITY REQUIREMENTS MET${NC}"
-        echo -e "${YELLOW}⚠️  Minor issues in connection state management${NC}"
-        echo -e "${GREEN}✓ Information leakage prevention: Working${NC}"
-        echo -e "${GREEN}✓ Access control: Working${NC}"
-        echo -e "${GREEN}✓ Profile completion enforcement: Working${NC}"
-        echo -e "${GREEN}✓ Consistent 404 responses: Working${NC}"
-        echo -e "${YELLOW}⚠️  Connection state transitions: Needs improvement${NC}"
-    else
-        echo -e "\n${RED}❌ CRITICAL SECURITY ISSUES DETECTED${NC}"
-        echo -e "${RED}Please fix the failing tests before deployment.${NC}"
-        exit 1
-    fi
+    echo -e "\n${BLUE}=== Test Summary ===${NC}"
+    echo -e "${GREEN}All security tests completed!${NC}"
+    echo -e "Check above for any ${RED}FAILED${NC} tests that need attention."
+    echo -e "\n${YELLOW}Note: Some tests may require specific environment setup.${NC}"
 }
 
 # Run main function

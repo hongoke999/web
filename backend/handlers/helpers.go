@@ -115,3 +115,13 @@ func getConnectionBetweenUsers(userID1, userID2 uint) (*models.Connection, error
 	}
 	return &connection, nil
 }
+
+// Helper function to check if user has any existing interaction (connection or dismissal)
+func isAlreadyInteracted(userID1, userID2 uint) bool {
+	var count int64
+	database.DB.Model(&models.Connection{}).
+		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
+			userID1, userID2, userID2, userID1).
+		Count(&count)
+	return count > 0
+}
