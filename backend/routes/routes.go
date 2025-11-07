@@ -4,6 +4,7 @@ import (
 	"matchme/backend/config"
 	"matchme/backend/handlers"
 	"matchme/backend/middleware"
+	"matchme/backend/websocket"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -37,6 +38,12 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 			dev.POST("/test-matching", handlers.TestMatchingAlgorithm) // New endpoint
 		}
 	}
+
+	// Initialize WebSocket hub
+    // websocket.InitHub()
+
+    // WebSocket route
+    r.GET("/ws", websocket.HandleWebSocket)
 
 	// Protected routes
 	protected := r.Group("/api")
@@ -81,13 +88,23 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 		}
 
 		// Message routes
-		messages := protected.Group("/messages")
-		{
-			messages.POST("", handlers.SendMessage)
-			messages.GET("/chats", handlers.GetChats)
-			messages.GET("/:userId", handlers.GetMessages)
-			messages.PUT("/:id/read", handlers.MarkAsRead)
-		}
+		// messages := protected.Group("/messages")
+		// {
+		// 	messages.POST("", handlers.SendMessage)
+		// 	messages.GET("/chats", handlers.GetChats)
+		// 	messages.GET("/:userId", handlers.GetMessages)
+		// 	messages.PUT("/:id/read", handlers.MarkAsRead)
+		// }
+
+		// Chat routes
+        chat := protected.Group("/chat")
+        {
+            chat.GET("/conversations", handlers.GetConversations)
+            chat.GET("/messages/:userID", handlers.GetMessages)
+            chat.POST("/messages", handlers.SendMessage)
+            chat.POST("/typing", handlers.HandleTyping)
+            chat.PUT("/read/:userID", handlers.MarkMessagesAsRead)
+        }
 	}
 
 	// Health check
