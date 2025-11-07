@@ -3,7 +3,6 @@ package handlers
 import (
 	"matchme/backend/models"
 	"matchme/database"
-	"matchme/backend/utils"
 	"net/http"
 	"strconv"
 	"time"
@@ -216,59 +215,4 @@ func GetUserBio(c *gin.Context) {
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
 	}
-}
-
-// canViewProfile checks if a user can view another user's profile
-// Users can only view profiles when:
-// 1. They are recommended to each other
-// 2. There is an outstanding connection request
-// 3. They are connected
-func canViewProfile(viewerID, targetID uint) bool {
-	// User can always view their own profile
-	if viewerID == targetID {
-		return true
-	}
-
-	// Check if users are connected (accepted connection)
-	var connectionCount int64
-	database.DB.Model(&models.Connection{}).
-		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
-			viewerID, targetID, targetID, viewerID).
-		Where("status = ?", "accepted").
-		Count(&connectionCount)
-	if connectionCount > 0 {
-		return true
-	}
-
-	// Check if there's a pending connection request between them
-	var requestCount int64
-	database.DB.Model(&models.Connection{}).
-		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
-			viewerID, targetID, targetID, viewerID).
-		Where("status = ?", "pending").
-		Count(&requestCount)
-	if requestCount > 0 {
-		return true
-	}
-
-	// Check if they are recommended to each other (using the same logic as recommendations)
-	return isRecommended(viewerID, targetID)
-}
-
-// isRecommended checks if two users would be recommended to each other
-func isRecommended(userID1, userID2 uint) bool {
-	// Get both users' profiles
-	var profile1, profile2 models.Profile
-	if err := database.DB.Where("user_id = ?", userID1).First(&profile1).Error; err != nil {
-		return false
-	}
-	if err := database.DB.Where("user_id = ?", userID2).First(&profile2).Error; err != nil {
-		return false
-	}
-
-	// Calculate match score using the same algorithm as recommendations
-	matchScore := utils.CalculateEnhancedMatchScore(profile1, profile2)
-	
-	// Use the same threshold as recommendations (30 points)
-	return matchScore.TotalScore >= 30
 }

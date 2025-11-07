@@ -48,6 +48,12 @@ func SendMessage(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	senderID := userID.(uint)
 
+	// Check if user has completed profile
+	if !hasCompletedProfile(senderID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to send messages"})
+		return
+	}
+
 	var req SendMessageRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
@@ -57,6 +63,12 @@ func SendMessage(c *gin.Context) {
 	// Validate message content
 	if len(req.Content) == 0 || len(req.Content) > 5000 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Message must be between 1 and 5000 characters"})
+		return
+	}
+
+	// Check if receiver has completed profile
+	if !hasCompletedProfile(req.ReceiverID) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Cannot message users who haven't completed their profile"})
 		return
 	}
 
@@ -111,10 +123,22 @@ func GetMessages(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	currentUserID := userID.(uint)
 
+	// Check if user has completed profile
+	if !hasCompletedProfile(currentUserID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to view messages"})
+		return
+	}
+
 	otherUserIDStr := c.Param("userID")
 	otherUserID, err := strconv.ParseUint(otherUserIDStr, 10, 32)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		return
+	}
+
+	// Check if other user has completed profile
+	if !hasCompletedProfile(uint(otherUserID)) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "User profile not found"})
 		return
 	}
 
@@ -180,6 +204,12 @@ func GetMessages(c *gin.Context) {
 func GetConversations(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	currentUserID := userID.(uint)
+
+	// Check if user has completed profile
+	if !hasCompletedProfile(currentUserID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to view conversations"})
+		return
+	}
 
 	var conversations []struct {
 		OtherUserID   uint      `json:"other_user_id"`
@@ -266,9 +296,21 @@ func HandleTyping(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	senderID := userID.(uint)
 
+	// Check if user has completed profile
+	if !hasCompletedProfile(senderID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to use chat features"})
+		return
+	}
+
 	var req TypingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// Check if receiver has completed profile
+	if !hasCompletedProfile(req.ReceiverID) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Cannot interact with users who haven't completed their profile"})
 		return
 	}
 
@@ -289,10 +331,22 @@ func MarkMessagesAsRead(c *gin.Context) {
 	userID, _ := c.Get("userID")
 	currentUserID := userID.(uint)
 
+	// Check if user has completed profile
+	if !hasCompletedProfile(currentUserID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to use chat features"})
+		return
+	}
+
 	otherUserIDStr := c.Param("userID")
 	otherUserID, err := strconv.ParseUint(otherUserIDStr, 10, 32)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		return
+	}
+
+	// Check if other user has completed profile
+	if !hasCompletedProfile(uint(otherUserID)) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "User profile not found"})
 		return
 	}
 
@@ -307,17 +361,6 @@ func MarkMessagesAsRead(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Messages marked as read"})
-}
-
-// Helper function to check if users are connected
-func areUsersConnected(userID1, userID2 uint) bool {
-	var count int64
-	database.DB.Model(&models.Connection{}).
-		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
-			userID1, userID2, userID2, userID1).
-		Where("status = ?", "accepted").
-		Count(&count)
-	return count > 0
 }
 
 // Helper function to update chat metadata

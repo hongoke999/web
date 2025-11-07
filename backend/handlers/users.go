@@ -18,10 +18,23 @@ func GetUser(c *gin.Context) {
 	}
 
 	currentUserID := userID.(uint)
+
+	// Check if current user has completed profile
+	if !hasCompletedProfile(currentUserID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to view other users"})
+		return
+	}
+
 	targetUserIDStr := c.Param("id")
 	targetUserID, err := strconv.ParseUint(targetUserIDStr, 10, 32)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		return
+	}
+
+	// Check if target user has completed profile
+	if !hasCompletedProfile(uint(targetUserID)) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
 		return
 	}
 
