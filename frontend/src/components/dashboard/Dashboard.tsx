@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { profileAPI, messagesAPI, connectionsAPI, usersAPI } from '../../services/api';
+import { profileAPI, messagesAPI, connectionsAPI, usersAPI, recommendationsAPI } from '../../services/api';
 import Button from '../ui/Button';
 import Header from '../ui/Header';
 
@@ -95,15 +95,16 @@ const Dashboard: React.FC = () => {
   const loadStats = async () => {
     try {
       // Load real stats from APIs
-      const [connections, chats] = await Promise.all([
+      const [connections, chats, recommendations] = await Promise.all([
         connectionsAPI.getConnections().catch(() => []),
-        messagesAPI.getChats().catch(() => [])
+        messagesAPI.getChats().catch(() => []),
+        recommendationsAPI.getRecommendations().catch(() => ({ users: [] }))
       ]);
 
       setStats({
         matches: chats.length || 0,
         connections: connections.length || 0,
-        recommendations: 0 // Will be loaded from recommendations API if needed
+        recommendations: recommendations?.users?.length || 0
       });
     } catch (err) {
       console.error('Error loading stats:', err);

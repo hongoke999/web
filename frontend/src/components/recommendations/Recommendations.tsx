@@ -136,6 +136,11 @@ const Recommendations: React.FC = () => {
       // Remove from recommendations list
       setRecommendations(prev => prev.filter(u => u.id !== userId));
       
+      // Refresh recommendations to potentially show new ones
+      setTimeout(() => {
+        loadRecommendations();
+      }, 500);
+      
       // Navigate to connections to see pending request
       // navigate('/connections');
     } catch (err: any) {
@@ -153,6 +158,11 @@ const Recommendations: React.FC = () => {
       setDismissing(userId);
       await recommendationsAPI.dismissRecommendation(userId);
       setRecommendations(prev => prev.filter(u => u.id !== userId));
+      
+      // Refresh recommendations to potentially show new ones
+      setTimeout(() => {
+        loadRecommendations();
+      }, 500);
     } catch (err: any) {
       console.error('Error dismissing:', err);
     } finally {
@@ -194,9 +204,19 @@ const Recommendations: React.FC = () => {
 
       <main className="container" style={{ paddingTop: '40px', paddingBottom: '40px' }}>
         <div className="card mb-8">
-          <div className="card-header">
-            <h2 className="card-title">Discover People</h2>
-            <div className="badge badge-primary">{recommendations.length} matches</div>
+          <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <h2 className="card-title">Discover People</h2>
+              <div className="badge badge-primary">{recommendations.length} matches</div>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={loadRecommendations}
+              disabled={loading}
+            >
+              🔄 Refresh
+            </Button>
           </div>
           <div className="card-body">
             {recommendations.length === 0 ? (
