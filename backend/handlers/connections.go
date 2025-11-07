@@ -10,6 +10,11 @@ import (
 	"gorm.io/gorm"
 )
 
+// ConnectionRequest struct for sending connection requests
+type ConnectionRequest struct {
+	TargetUserID uint `json:"target_user_id" binding:"required"`
+}
+
 // ConnectionResponse returns only connection IDs as per requirements
 type ConnectionResponse struct {
 	Connections []uint `json:"connections"`
@@ -72,7 +77,7 @@ func GetConnectionRequests(c *gin.Context) {
 		return
 	}
 
-	// Get pending connection requests TO the current user
+	// Get pending connection requests TO the current user with full connection data
 	var requests []models.Connection
 	if err := database.DB.Where("target_user_id = ? AND status = ?", 
 		currentUserID, "pending").Find(&requests).Error; err != nil {
@@ -80,14 +85,44 @@ func GetConnectionRequests(c *gin.Context) {
 		return
 	}
 
-	// Extract requesting user IDs
-	var requestingUserIDs []uint
+	// Return full connection objects including IDs for decline/accept operations
+	c.JSON(http.StatusOK, gin.H{
+		"connections": requests,
+	})
+}
+
+// GetOutgoingConnectionRequests returns connection requests sent by the current user
+func GetOutgoingConnectionRequests(c *gin.Context) {
+	userID, exists := c.Get("userID")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		return
+	}
+
+	currentUserID := userID.(uint)
+
+	// Check if user has completed profile
+	if !hasCompletedProfile(currentUserID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to view connection requests"})
+		return
+	}
+
+	// Get pending connection requests FROM the current user
+	var requests []models.Connection
+	if err := database.DB.Where("user_id = ? AND status = ?", 
+		currentUserID, "pending").Find(&requests).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get outgoing connection requests"})
+		return
+	}
+
+	// Extract target user IDs
+	var targetUserIDs []uint
 	for _, req := range requests {
-		requestingUserIDs = append(requestingUserIDs, req.UserID)
+		targetUserIDs = append(targetUserIDs, req.TargetUserID)
 	}
 
 	response := ConnectionResponse{
-		Connections: requestingUserIDs,
+		Connections: targetUserIDs,
 	}
 
 	c.JSON(http.StatusOK, response)
@@ -140,7 +175,32 @@ func SendConnectionRequest(c *gin.Context) {
 		First(&existingConnection).Error
 
 	if err == nil {
-		c.JSON(http.StatusConflict, gin.H{"error": "Connection already exists"})
+		// Connection already exists - return appropriate message based on status
+		switch existingConnection.Status {
+		case "pending":
+			if existingConnection.UserID == currentUserID {
+				c.JSON(http.StatusConflict, gin.H{"error": "Connection request already sent"})
+			} else {
+				c.JSON(http.StatusConflict, gin.H{"error": "Connection request already received from this user"})
+			}
+		case "accepted":
+			c.JSON(http.StatusConflict, gin.H{"error": "Already connected with this user"})
+		case "declined", "dismissed":
+			// Allow re-sending connection request if previously declined/dismissed
+			// Update existing record instead of creating new one
+			existingConnection.Status = "pending"
+			existingConnection.UserID = currentUserID
+			existingConnection.TargetUserID = req.TargetUserID
+			if err := database.DB.Save(&existingConnection).Error; err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create connection request"})
+				return
+			}
+			c.JSON(http.StatusCreated, gin.H{
+				"message":    "Connection request sent",
+				"connection": existingConnection,
+			})
+			return
+		}
 		return
 	}
 
@@ -254,7 +314,7 @@ func DeclineConnection(c *gin.Context) {
 		return
 	}
 
-	// Update connection status
+	// Update connection status to declined
 	if err := database.DB.Model(&connection).Update("status", "declined").Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to decline connection"})
 		return
@@ -262,6 +322,57 @@ func DeclineConnection(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"message":    "Connection declined",
+		"connection": connection,
+	})
+}
+
+// CancelConnectionRequest allows a user to cancel their own outgoing connection request
+func CancelConnectionRequest(c *gin.Context) {
+	userID, exists := c.Get("userID")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User not authenticated"})
+		return
+	}
+
+	currentUserID := userID.(uint)
+
+	// Check if user has completed profile
+	if !hasCompletedProfile(currentUserID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to manage connection requests"})
+		return
+	}
+
+	targetUserIDStr := c.Param("id")
+	targetUserID, err := strconv.ParseUint(targetUserIDStr, 10, 32)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		return
+	}
+
+	// Find the outgoing connection request
+	var connection models.Connection
+	err = database.DB.Where("user_id = ? AND target_user_id = ? AND status = ?",
+		currentUserID, uint(targetUserID), "pending").
+		First(&connection).Error
+
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Connection request not found"})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+		return
+	}
+
+	// Instead of deleting, mark as dismissed to prevent future recommendations
+	connection.Status = "dismissed"
+	if err := database.DB.Save(&connection).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to cancel connection request"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message":    "Connection request cancelled",
 		"connection": connection,
 	})
 }
@@ -310,8 +421,9 @@ func DisconnectUser(c *gin.Context) {
 		return
 	}
 
-	// Delete the connection
-	if err := database.DB.Delete(&connection).Error; err != nil {
+	// Mark as dismissed instead of deleting to maintain history
+	connection.Status = "dismissed"
+	if err := database.DB.Save(&connection).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to disconnect"})
 		return
 	}
@@ -319,4 +431,17 @@ func DisconnectUser(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Successfully disconnected",
 	})
+}
+
+// GetConnectionByUsers finds a connection between two users
+func GetConnectionByUsers(userID1, userID2 uint) (*models.Connection, error) {
+	var connection models.Connection
+	err := database.DB.Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
+		userID1, userID2, userID2, userID1).
+		First(&connection).Error
+	
+	if err != nil {
+		return nil, err
+	}
+	return &connection, nil
 }

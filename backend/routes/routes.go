@@ -81,9 +81,11 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 		{
 			connections.GET("", handlers.GetConnections)
 			connections.GET("/requests", handlers.GetConnectionRequests)
+			connections.GET("/outgoing", handlers.GetOutgoingConnectionRequests) // New endpoint
 			connections.POST("/request", handlers.SendConnectionRequest)
 			connections.POST("/:id/accept", handlers.AcceptConnection)
 			connections.POST("/:id/decline", handlers.DeclineConnection)
+			connections.POST("/:id/cancel", handlers.CancelConnectionRequest) // New endpoint
 			connections.DELETE("/:id", handlers.DisconnectUser)
 		}
 

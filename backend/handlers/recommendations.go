@@ -31,9 +31,9 @@ type UserProfileResponse struct {
 	Activities string `json:"activities"`
 }
 
-type ConnectionRequest struct {
-	TargetUserID uint `json:"target_user_id" binding:"required"`
-}
+// type ConnectionRequest struct {
+// 	TargetUserID uint `json:"target_user_id" binding:"required"`
+// }
 
 type DismissalRequest struct {
 	Reason string `json:"reason"` // "not_interested", "poor_match", "inappropriate"

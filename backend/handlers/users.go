@@ -28,27 +28,27 @@ func GetUser(c *gin.Context) {
 	targetUserIDStr := c.Param("id")
 	targetUserID, err := strconv.ParseUint(targetUserIDStr, 10, 32)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"}) // Consistent 404
 		return
 	}
 
 	// Single check for profile access - no information leakage
 	if !canViewProfile(currentUserID, uint(targetUserID)) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"}) // Consistent 404
 		return
 	}
 
 	// Get user basic info
 	var user models.User
 	if err := database.DB.First(&user, targetUserID).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"}) // Consistent 404
 		return
 	}
 
 	// Get profile for name and avatar
 	var profile models.Profile
 	if err := database.DB.Where("user_id = ?", targetUserID).First(&profile).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Profile not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"}) // Consistent 404
 		return
 	}
 

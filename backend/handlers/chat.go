@@ -68,11 +68,11 @@ func SendMessage(c *gin.Context) {
 
 	// Check if receiver has completed profile
 	if !hasCompletedProfile(req.ReceiverID) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Cannot message users who haven't completed their profile"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"}) // Consistent 404
 		return
 	}
 
-	// Check if users are connected
+	// Check if users are connected (must be accepted connection)
 	if !areUsersConnected(senderID, req.ReceiverID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Can only message connected users"})
 		return
@@ -138,11 +138,11 @@ func GetMessages(c *gin.Context) {
 
 	// Check if other user has completed profile
 	if !hasCompletedProfile(uint(otherUserID)) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User profile not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"}) // Consistent 404
 		return
 	}
 
-	// Check connection
+	// Check connection (must be accepted connection)
 	if !areUsersConnected(currentUserID, uint(otherUserID)) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Not connected to this user"})
 		return
@@ -310,11 +310,11 @@ func HandleTyping(c *gin.Context) {
 
 	// Check if receiver has completed profile
 	if !hasCompletedProfile(req.ReceiverID) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Cannot interact with users who haven't completed their profile"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"}) // Consistent 404
 		return
 	}
 
-	// Check if users are connected
+	// Check if users are connected (must be accepted connection)
 	if !areUsersConnected(senderID, req.ReceiverID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Not connected to this user"})
 		return
@@ -346,7 +346,13 @@ func MarkMessagesAsRead(c *gin.Context) {
 
 	// Check if other user has completed profile
 	if !hasCompletedProfile(uint(otherUserID)) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User profile not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"}) // Consistent 404
+		return
+	}
+
+	// Check if users are connected
+	if !areUsersConnected(currentUserID, uint(otherUserID)) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Not connected to this user"})
 		return
 	}
 
