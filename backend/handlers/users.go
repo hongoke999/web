@@ -32,13 +32,7 @@ func GetUser(c *gin.Context) {
 		return
 	}
 
-	// Check if target user has completed profile
-	if !hasCompletedProfile(uint(targetUserID)) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
-		return
-	}
-
-	// Check if current user can view target user's profile
+	// Single check for profile access - no information leakage
 	if !canViewProfile(currentUserID, uint(targetUserID)) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
 		return

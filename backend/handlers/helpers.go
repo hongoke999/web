@@ -29,10 +29,21 @@ func areUsersConnected(userID1, userID2 uint) bool {
 }
 
 // Helper function to check if users can view each other's profiles
+// Never reveal whether a user exists if access is denied
 func canViewProfile(viewerID, targetID uint) bool {
 	// User can always view their own profile
 	if viewerID == targetID {
 		return true
+	}
+
+	// First, verify target user exists and has completed profile
+	var targetUser models.User
+	var targetProfile models.Profile
+	if err := database.DB.First(&targetUser, targetID).Error; err != nil {
+		return false // User doesn't exist
+	}
+	if err := database.DB.Where("user_id = ?", targetID).First(&targetProfile).Error; err != nil {
+		return false // Profile not completed
 	}
 
 	// Check if users are connected (accepted connection)
@@ -57,14 +68,22 @@ func canViewProfile(viewerID, targetID uint) bool {
 		return true
 	}
 
-	// Check if they are recommended to each other (using the same logic as recommendations)
+	// Check if they are recommended to each other
 	return isRecommended(viewerID, targetID)
 }
 
 // Helper function to check if two users would be recommended to each other
 func isRecommended(userID1, userID2 uint) bool {
-	// Get both users' profiles
+	// First verify both users exist and have completed profiles
+	var user1, user2 models.User
 	var profile1, profile2 models.Profile
+	
+	if err := database.DB.First(&user1, userID1).Error; err != nil {
+		return false
+	}
+	if err := database.DB.First(&user2, userID2).Error; err != nil {
+		return false
+	}
 	if err := database.DB.Where("user_id = ?", userID1).First(&profile1).Error; err != nil {
 		return false
 	}

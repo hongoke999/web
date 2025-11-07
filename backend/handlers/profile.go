@@ -147,31 +147,29 @@ func GetUserPublicProfile(c *gin.Context) {
 		return
 	}
 
-	// Check if current user can view target user's profile
+	// Single access check - no information leakage
 	if !canViewProfile(currentUserID, uint(targetUserID)) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Profile not found"})
 		return
 	}
 
 	var profile models.Profile
-	switch err := database.DB.Where("user_id = ?", targetUserID).First(&profile).Error; {
-	case err == nil:
-		// Success - return public profile data
-		publicProfile := gin.H{
-			"user_id":    profile.UserID,
-			"first_name": profile.FirstName,
-			"last_name":  profile.LastName,
-			"bio":        profile.Bio,
-			"location":   profile.Location,
-			"avatar_url": profile.AvatarURL,
-			"created_at": profile.CreatedAt.Format(time.RFC3339),
-		}
-		c.JSON(http.StatusOK, publicProfile)
-	case err == gorm.ErrRecordNotFound:
+	if err := database.DB.Where("user_id = ?", targetUserID).First(&profile).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Profile not found"})
-	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+		return
 	}
+
+	// Success - return public profile data
+	publicProfile := gin.H{
+		"user_id":    profile.UserID,
+		"first_name": profile.FirstName,
+		"last_name":  profile.LastName,
+		"bio":        profile.Bio,
+		"location":   profile.Location,
+		"avatar_url": profile.AvatarURL,
+		"created_at": profile.CreatedAt.Format(time.RFC3339),
+	}
+	c.JSON(http.StatusOK, publicProfile)
 }
 
 // GetUserBio returns biographical data for recommendations
@@ -190,29 +188,27 @@ func GetUserBio(c *gin.Context) {
 		return
 	}
 
-	// Check if current user can view target user's bio
+	// Single access check - no information leakage
 	if !canViewProfile(currentUserID, uint(targetUserID)) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Profile not found"})
 		return
 	}
 
 	var profile models.Profile
-	switch err := database.DB.Where("user_id = ?", targetUserID).First(&profile).Error; {
-	case err == nil:
-		// Success - return biographical data for matching
-		bioData := gin.H{
-			"user_id":     profile.UserID,
-			"interests":   profile.Interests,
-			"music":       profile.Music,
-			"food":        profile.Food,
-			"activities":  profile.Activities,
-			"looking_for": profile.LookingFor,
-			"location":    profile.Location,
-		}
-		c.JSON(http.StatusOK, bioData)
-	case err == gorm.ErrRecordNotFound:
+	if err := database.DB.Where("user_id = ?", targetUserID).First(&profile).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Profile not found"})
-	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+		return
 	}
+
+	// Success - return biographical data for matching
+	bioData := gin.H{
+		"user_id":     profile.UserID,
+		"interests":   profile.Interests,
+		"music":       profile.Music,
+		"food":        profile.Food,
+		"activities":  profile.Activities,
+		"looking_for": profile.LookingFor,
+		"location":    profile.Location,
+	}
+	c.JSON(http.StatusOK, bioData)
 }
