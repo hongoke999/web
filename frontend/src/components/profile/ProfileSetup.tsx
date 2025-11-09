@@ -21,6 +21,7 @@ const ProfileSetup: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [avatarUrl, setAvatarUrl] = useState<string>('');
   const [avatarPreview, setAvatarPreview] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -78,6 +79,18 @@ const ProfileSetup: React.FC = () => {
       ...prev,
       [name]: value,
     }));
+    // Clear field error when user starts typing
+    if (fieldErrors[name]) {
+      setFieldErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors[name];
+        return newErrors;
+      });
+    }
+    // Clear general error when user makes changes
+    if (error) {
+      setError('');
+    }
   };
 
   const handleArrayInputChange = (field: string, value: string) => {
@@ -87,6 +100,14 @@ const ProfileSetup: React.FC = () => {
       ...prev,
       [field]: JSON.stringify(items),
     }));
+    // Clear field error when user starts typing
+    if (fieldErrors[field]) {
+      setFieldErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors[field];
+        return newErrors;
+      });
+    }
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -138,9 +159,105 @@ const ProfileSetup: React.FC = () => {
     }
   };
 
+  // Count biographical data points (matching backend logic)
+  const getBiographicalPoints = (): number => {
+    let points = 0;
+    
+    // Required fields (always count if filled)
+    if (formData.first_name.trim()) points++;
+    if (formData.last_name.trim()) points++;
+    if (formData.location.trim()) points++;
+    
+    // Optional biographical fields
+    if (formData.bio.trim()) points++;
+    
+    // Array fields (count if has items)
+    try {
+      const interests = JSON.parse(formData.interests || '[]');
+      if (Array.isArray(interests) && interests.length > 0) points++;
+    } catch {}
+    
+    try {
+      const music = JSON.parse(formData.music || '[]');
+      if (Array.isArray(music) && music.length > 0) points++;
+    } catch {}
+    
+    try {
+      const food = JSON.parse(formData.food || '[]');
+      if (Array.isArray(food) && food.length > 0) points++;
+    } catch {}
+    
+    try {
+      const activities = JSON.parse(formData.activities || '[]');
+      if (Array.isArray(activities) && activities.length > 0) points++;
+    } catch {}
+    
+    try {
+      const lookingFor = JSON.parse(formData.looking_for || '[]');
+      if (Array.isArray(lookingFor) && lookingFor.length > 0) points++;
+    } catch {}
+    
+    return points;
+  };
+
+  // Validate profile before submission
+  const validateProfile = (): { isValid: boolean; errors: Record<string, string> } => {
+    const errors: Record<string, string> = {};
+    
+    // Required field validation
+    if (!formData.first_name.trim()) {
+      errors.first_name = 'First name is required';
+    }
+    
+    if (!formData.last_name.trim()) {
+      errors.last_name = 'Last name is required';
+    }
+    
+    if (!formData.location.trim()) {
+      errors.location = 'Location is required';
+    }
+    
+    // Validate minimum 5 biographical points
+    const points = getBiographicalPoints();
+    if (points < 5) {
+      const remaining = 5 - points;
+      errors._general = `Please fill in at least ${remaining} more biographical data point${remaining > 1 ? 's' : ''}. Complete at least 5 of: First Name, Last Name, Location, Bio, Interests, Music, Food, Activities, or Looking For.`;
+    }
+    
+    // Validate JSON array fields
+    const arrayFields = ['interests', 'music', 'food', 'activities', 'looking_for'];
+    for (const field of arrayFields) {
+      try {
+        const value = formData[field as keyof ProfileFormData] as string;
+        if (value && value.trim()) {
+          JSON.parse(value);
+        }
+      } catch {
+        errors[field] = 'Invalid format. Please use comma-separated values.';
+      }
+    }
+    
+    return {
+      isValid: Object.keys(errors).length === 0,
+      errors,
+    };
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setFieldErrors({});
+
+    // Client-side validation
+    const validation = validateProfile();
+    if (!validation.isValid) {
+      setFieldErrors(validation.errors);
+      if (validation.errors._general) {
+        setError(validation.errors._general);
+      }
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -159,7 +276,26 @@ const ProfileSetup: React.FC = () => {
       // Redirect to dashboard after successful profile creation
       navigate('/dashboard');
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to create profile. Please try again.');
+      // Handle backend validation errors
+      const backendError = err.response?.data?.error || 'Failed to create profile. Please try again.';
+      
+      // Check if error mentions biographical points
+      if (backendError.toLowerCase().includes('biographical') || backendError.toLowerCase().includes('5')) {
+        setError(backendError);
+        // Highlight fields that might be missing
+        const points = getBiographicalPoints();
+        if (points < 5) {
+          const remaining = 5 - points;
+          setError(`Please complete at least ${remaining} more biographical data point${remaining > 1 ? 's' : ''}. Fill in at least 5 of: First Name, Last Name, Location, Bio, Interests, Music, Food, Activities, or Looking For.`);
+        }
+      } else {
+        setError(backendError);
+      }
+      
+      // Set field errors if backend provides specific field errors
+      if (err.response?.data?.field_errors) {
+        setFieldErrors(err.response.data.field_errors);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -176,10 +312,36 @@ const ProfileSetup: React.FC = () => {
           <div className="card-body">
           <form id="profile-setup-form" onSubmit={handleSubmit}>
             {error && (
-              <div className="error-message" style={{ marginBottom: '1rem', textAlign: 'center' }}>
+              <div className="error-message" style={{ 
+                marginBottom: '1rem', 
+                textAlign: 'center',
+                padding: '12px',
+                backgroundColor: '#fee',
+                border: '1px solid #fcc',
+                borderRadius: '8px',
+                color: '#c33'
+              }}>
                 {error}
               </div>
             )}
+            
+            {/* Biographical Points Counter */}
+            <div style={{ 
+              marginBottom: '1rem', 
+              padding: '10px',
+              backgroundColor: getBiographicalPoints() >= 5 ? '#e8f5e9' : '#fff3e0',
+              border: `1px solid ${getBiographicalPoints() >= 5 ? '#4caf50' : '#ff9800'}`,
+              borderRadius: '8px',
+              textAlign: 'center',
+              fontSize: '0.9rem'
+            }}>
+              <strong>Biographical Data Points: {getBiographicalPoints()}/5</strong>
+              {getBiographicalPoints() < 5 && (
+                <div style={{ marginTop: '4px', fontSize: '0.85rem', color: '#e65100' }}>
+                  Complete at least 5 biographical data points to save your profile
+                </div>
+              )}
+            </div>
 
             {/* Avatar Upload Section */}
             <div className="form-group" style={{ textAlign: 'center', marginBottom: '32px' }}>
@@ -289,7 +451,15 @@ const ProfileSetup: React.FC = () => {
                   required
                   disabled={isLoading}
                   placeholder="John"
+                  style={{
+                    borderColor: fieldErrors.first_name ? '#f44336' : undefined
+                  }}
                 />
+                {fieldErrors.first_name && (
+                  <div style={{ color: '#f44336', fontSize: '0.85rem', marginTop: '4px' }}>
+                    {fieldErrors.first_name}
+                  </div>
+                )}
               </div>
 
               <div className="form-group">
@@ -303,7 +473,15 @@ const ProfileSetup: React.FC = () => {
                   required
                   disabled={isLoading}
                   placeholder="Doe"
+                  style={{
+                    borderColor: fieldErrors.last_name ? '#f44336' : undefined
+                  }}
                 />
+                {fieldErrors.last_name && (
+                  <div style={{ color: '#f44336', fontSize: '0.85rem', marginTop: '4px' }}>
+                    {fieldErrors.last_name}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -340,7 +518,15 @@ const ProfileSetup: React.FC = () => {
                   onChange={(e) => handleArrayInputChange('interests', e.target.value)}
                   disabled={isLoading}
                   placeholder="e.g. Photography, hiking, music"
+                  style={{
+                    borderColor: fieldErrors.interests ? '#f44336' : undefined
+                  }}
                 />
+                {fieldErrors.interests && (
+                  <div style={{ color: '#f44336', fontSize: '0.85rem', marginTop: '4px' }}>
+                    {fieldErrors.interests}
+                  </div>
+                )}
               </div>
               <div className="form-group">
                 <label htmlFor="music">Favorite Music</label>
@@ -358,7 +544,15 @@ const ProfileSetup: React.FC = () => {
                   onChange={(e) => handleArrayInputChange('music', e.target.value)}
                   disabled={isLoading}
                   placeholder="e.g. Rock, jazz, classical"
+                  style={{
+                    borderColor: fieldErrors.music ? '#f44336' : undefined
+                  }}
                 />
+                {fieldErrors.music && (
+                  <div style={{ color: '#f44336', fontSize: '0.85rem', marginTop: '4px' }}>
+                    {fieldErrors.music}
+                  </div>
+                )}
               </div>
             </div>
             
@@ -379,7 +573,15 @@ const ProfileSetup: React.FC = () => {
                   onChange={(e) => handleArrayInputChange('food', e.target.value)}
                   disabled={isLoading}
                   placeholder="e.g. Italian, Mexican, Thai"
+                  style={{
+                    borderColor: fieldErrors.food ? '#f44336' : undefined
+                  }}
                 />
+                {fieldErrors.food && (
+                  <div style={{ color: '#f44336', fontSize: '0.85rem', marginTop: '4px' }}>
+                    {fieldErrors.food}
+                  </div>
+                )}
               </div>
               <div className="form-group">
                 <label htmlFor="activities">Favorite Activities</label>
@@ -397,12 +599,20 @@ const ProfileSetup: React.FC = () => {
                   onChange={(e) => handleArrayInputChange('activities', e.target.value)}
                   disabled={isLoading}
                   placeholder="e.g. Hiking, reading, movies"
+                  style={{
+                    borderColor: fieldErrors.activities ? '#f44336' : undefined
+                  }}
                 />
+                {fieldErrors.activities && (
+                  <div style={{ color: '#f44336', fontSize: '0.85rem', marginTop: '4px' }}>
+                    {fieldErrors.activities}
+                  </div>
+                )}
               </div>
             </div>
 
             <div className="form-group">
-              <label htmlFor="location">Location</label>
+              <label htmlFor="location">Location *</label>
               <select
                 id="location"
                 name="location"
@@ -410,6 +620,9 @@ const ProfileSetup: React.FC = () => {
                 onChange={handleInputChange}
                 required
                 disabled={isLoading}
+                style={{
+                  borderColor: fieldErrors.location ? '#f44336' : undefined
+                }}
               >
                 <option value="">Select Your City</option>
                 <option value="helsinki">Helsinki</option>
@@ -427,6 +640,11 @@ const ProfileSetup: React.FC = () => {
                 <option value="kotka">Kotka</option>
                 <option value="joensuu">Joensuu</option>
               </select>
+              {fieldErrors.location && (
+                <div style={{ color: '#f44336', fontSize: '0.85rem', marginTop: '4px' }}>
+                  {fieldErrors.location}
+                </div>
+              )}
             </div>
 
             <div className="form-group">
@@ -450,11 +668,27 @@ const ProfileSetup: React.FC = () => {
                     ...prev,
                     looking_for: JSON.stringify(items),
                   }));
+                  // Clear field error when user starts typing
+                  if (fieldErrors.looking_for) {
+                    setFieldErrors(prev => {
+                      const newErrors = { ...prev };
+                      delete newErrors.looking_for;
+                      return newErrors;
+                    });
+                  }
                 }}
                 disabled={isLoading}
                 rows={3}
                 placeholder="What kind of people are you hoping to meet?"
+                style={{
+                  borderColor: fieldErrors.looking_for ? '#f44336' : undefined
+                }}
               />
+              {fieldErrors.looking_for && (
+                <div style={{ color: '#f44336', fontSize: '0.85rem', marginTop: '4px' }}>
+                  {fieldErrors.looking_for}
+                </div>
+              )}
             </div>
 
             <div className="text-center mt-6">
