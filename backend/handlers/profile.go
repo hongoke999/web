@@ -13,32 +13,38 @@ import (
 )
 
 type ProfileRequest struct {
-	FirstName  string `json:"first_name" binding:"required,max=100"`
-	LastName   string `json:"last_name" binding:"required,max=100"`
-	Bio        string `json:"bio" max:"1000"`
-	Location   string `json:"location" binding:"required,max=100"`
-	Interests  string `json:"interests"`
-	Music      string `json:"music"`
-	Food       string `json:"food"`
-	Activities string `json:"activities"`
-	LookingFor string `json:"looking_for"`
-	AvatarURL  string `json:"avatar_url" max:"500"`
+	FirstName   string  `json:"first_name" binding:"required,max=100"`
+	LastName    string  `json:"last_name" binding:"required,max=100"`
+	Bio         string  `json:"bio" max:"1000"`
+	Location    string  `json:"location" binding:"required,max=100"`
+	Latitude    float64 `json:"latitude"`     // ✅ NEW: For proximity
+	Longitude   float64 `json:"longitude"`    // ✅ NEW: For proximity
+	MaxDistance int     `json:"max_distance"` // ✅ NEW: Max distance in km
+	Interests   string  `json:"interests"`
+	Music       string  `json:"music"`
+	Food        string  `json:"food"`
+	Activities  string  `json:"activities"`
+	LookingFor  string  `json:"looking_for"`
+	AvatarURL   string  `json:"avatar_url" max:"500"`
 }
 
 type ProfileResponse struct {
-	UserID     uint   `json:"user_id"`
-	FirstName  string `json:"first_name"`
-	LastName   string `json:"last_name"`
-	Bio        string `json:"bio"`
-	Location   string `json:"location"`
-	Interests  string `json:"interests"`
-	Music      string `json:"music"`
-	Food       string `json:"food"`
-	Activities string `json:"activities"`
-	LookingFor string `json:"looking_for"`
-	AvatarURL  string `json:"avatar_url"`
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
+	UserID      uint    `json:"user_id"`
+	FirstName   string  `json:"first_name"`
+	LastName    string  `json:"last_name"`
+	Bio         string  `json:"bio"`
+	Location    string  `json:"location"`
+	Latitude    float64 `json:"latitude"`      // ✅ NEW
+	Longitude   float64 `json:"longitude"`     // ✅ NEW
+	MaxDistance int     `json:"max_distance"`  // ✅ NEW
+	Interests   string  `json:"interests"`
+	Music       string  `json:"music"`
+	Food        string  `json:"food"`
+	Activities  string  `json:"activities"`
+	LookingFor  string  `json:"looking_for"`
+	AvatarURL   string  `json:"avatar_url"`
+	CreatedAt   string  `json:"created_at"`
+	UpdatedAt   string  `json:"updated_at"`
 }
 
 // GetCurrentUserProfile returns the authenticated user's profile
@@ -54,19 +60,22 @@ func GetCurrentUserProfile(c *gin.Context) {
 	case nil:
 		// Success case
 		response := ProfileResponse{
-			UserID:     profile.UserID,
-			FirstName:  profile.FirstName,
-			LastName:   profile.LastName,
-			Bio:        profile.Bio,
-			Location:   profile.Location,
-			Interests:  profile.Interests,
-			Music:      profile.Music,
-			Food:       profile.Food,
-			Activities: profile.Activities,
-			LookingFor: profile.LookingFor,
-			AvatarURL:  profile.AvatarURL,
-			CreatedAt:  profile.CreatedAt.Format(time.RFC3339),
-			UpdatedAt:  profile.UpdatedAt.Format(time.RFC3339),
+			UserID:      profile.UserID,
+			FirstName:   profile.FirstName,
+			LastName:    profile.LastName,
+			Bio:         profile.Bio,
+			Location:    profile.Location,
+			Latitude:    profile.Latitude,      // ✅ NEW
+			Longitude:   profile.Longitude,     // ✅ NEW
+			MaxDistance: profile.MaxDistance,   // ✅ NEW
+			Interests:   profile.Interests,
+			Music:       profile.Music,
+			Food:        profile.Food,
+			Activities:  profile.Activities,
+			LookingFor:  profile.LookingFor,
+			AvatarURL:   profile.AvatarURL,
+			CreatedAt:   profile.CreatedAt.Format(time.RFC3339),
+			UpdatedAt:   profile.UpdatedAt.Format(time.RFC3339),
 		}
 		c.JSON(http.StatusOK, response)
 	case gorm.ErrRecordNotFound:
@@ -96,18 +105,29 @@ func CreateOrUpdateProfile(c *gin.Context) {
 	req.Bio = strings.TrimSpace(req.Bio)
 	req.Location = strings.TrimSpace(req.Location)
 
+	// ✅ NEW: Validate max distance
+	if req.MaxDistance <= 0 {
+		req.MaxDistance = 50 // Default to 50km
+	}
+	if req.MaxDistance > 1000 {
+		req.MaxDistance = 1000 // Cap at 1000km
+	}
+
 	profile := models.Profile{
-		UserID:     userID.(uint),
-		FirstName:  req.FirstName,
-		LastName:   req.LastName,
-		Bio:        req.Bio,
-		Location:   req.Location,
-		Interests:  req.Interests,
-		Music:      req.Music,
-		Food:       req.Food,
-		Activities: req.Activities,
-		LookingFor: req.LookingFor,
-		AvatarURL:  req.AvatarURL,
+		UserID:      userID.(uint),
+		FirstName:   req.FirstName,
+		LastName:    req.LastName,
+		Bio:         req.Bio,
+		Location:    req.Location,
+		Latitude:    req.Latitude,      // ✅ NEW
+		Longitude:   req.Longitude,     // ✅ NEW
+		MaxDistance: req.MaxDistance,   // ✅ NEW
+		Interests:   req.Interests,
+		Music:       req.Music,
+		Food:        req.Food,
+		Activities:  req.Activities,
+		LookingFor:  req.LookingFor,
+		AvatarURL:   req.AvatarURL,
 	}
 
 	// Validate profile has minimum 5 biographical points

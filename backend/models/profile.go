@@ -9,19 +9,22 @@ import (
 )
 
 type Profile struct {
-	UserID     uint   `gorm:"primaryKey" json:"user_id"`
-	FirstName  string `gorm:"size:100;not null" json:"first_name"`
-	LastName   string `gorm:"size:100;not null" json:"last_name"`
-	Bio        string `gorm:"type:text" json:"bio"`
-	Location   string `gorm:"size:100;not null" json:"location"`
-	Interests  string `gorm:"type:text" json:"interests"` // JSON string
-	Music      string `gorm:"type:text" json:"music"`
-	Food       string `gorm:"type:text" json:"food"`
-	Activities string `gorm:"type:text" json:"activities"`
-	LookingFor string `gorm:"type:text" json:"looking_for"`
-	AvatarURL  string `gorm:"size:500" json:"avatar_url"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	UserID          uint    `gorm:"primaryKey" json:"user_id"`
+	FirstName       string  `gorm:"size:100;not null" json:"first_name"`
+	LastName        string  `gorm:"size:100;not null" json:"last_name"`
+	Bio             string  `gorm:"type:text" json:"bio"`
+	Location        string  `gorm:"size:100;not null" json:"location"`
+	Latitude        float64 `gorm:"type:decimal(10,8)" json:"latitude"`        // ✅ NEW: For proximity
+	Longitude       float64 `gorm:"type:decimal(11,8)" json:"longitude"`       // ✅ NEW: For proximity
+	MaxDistance     int     `gorm:"default:50" json:"max_distance"`            // ✅ NEW: Max distance in km
+	Interests       string  `gorm:"type:text" json:"interests"`
+	Music           string  `gorm:"type:text" json:"music"`
+	Food            string  `gorm:"type:text" json:"food"`
+	Activities      string  `gorm:"type:text" json:"activities"`
+	LookingFor      string  `gorm:"type:text" json:"looking_for"`
+	AvatarURL       string  `gorm:"size:500" json:"avatar_url"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 // InterestsData struct for JSON unmarshaling
@@ -36,6 +39,11 @@ type InterestsData struct {
 func (p *Profile) BeforeCreate(tx *gorm.DB) error {
 	p.CreatedAt = time.Now()
 	p.UpdatedAt = time.Now()
+	
+	// Set default max distance if not set
+	if p.MaxDistance == 0 {
+		p.MaxDistance = 50 // Default 50km
+	}
 	return nil
 }
 
@@ -73,6 +81,10 @@ func (p *Profile) GetBiographicalPoints() int {
 		points++
 	}
 	if p.LookingFor != "" {
+		points++
+	}
+	// ✅ NEW: Location coordinates count as a data point
+	if p.Latitude != 0 && p.Longitude != 0 {
 		points++
 	}
 	return points
@@ -115,4 +127,9 @@ func (p *Profile) ParseLookingFor() ([]string, error) {
 		}
 	}
 	return lookingFor, nil
+}
+
+// ✅ NEW: Check if location data is complete
+func (p *Profile) HasLocationData() bool {
+	return p.Latitude != 0 && p.Longitude != 0 && p.MaxDistance > 0
 }

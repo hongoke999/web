@@ -35,7 +35,6 @@ type DismissalRequest struct {
 	Reason string `json:"reason"` // "not_interested", "poor_match", "inappropriate"
 }
 
-// Enhanced scoring structure
 type scoredProfile struct {
 	Profile models.Profile
 	Score   utils.MatchScore
@@ -107,11 +106,12 @@ func getEnhancedRecommendedUserIDs(currentUserID uint) ([]uint, error) {
 			continue
 		}
 
-		// Calculate enhanced match score
+		// ✅ ENHANCED: Calculate enhanced match score with proximity filtering
 		matchScore := utils.CalculateEnhancedMatchScore(currentProfile, profile)
 		
 		// Only include users with good enough scores (threshold: 30 points)
-		if matchScore.TotalScore >= 30 {
+		// AND location score must be > 0 (within range)
+		if matchScore.TotalScore >= 30 && matchScore.LocationScore > 0 {
 			scoredUsers = append(scoredUsers, scoredProfile{
 				Profile: profile,
 				Score:   matchScore,

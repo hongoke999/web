@@ -112,7 +112,15 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 			connections.DELETE("/:id", handlers.DisconnectUser)
 		}
 
-		// Chat routes
+		// ✅ NEW: Frontend-compatible message endpoints
+		messages := protected.Group("/messages")
+		{
+			messages.GET("/chats", handlers.GetConversations)    // Frontend expects this
+			messages.GET("/:userId", handlers.GetMessages)       // Frontend expects this
+			messages.POST("", handlers.SendMessage)              // Frontend expects this
+		}
+
+		// Chat routes (keep existing for backward compatibility)
 		chat := protected.Group("/chat")
 		{
 			chat.GET("/conversations", handlers.GetConversations)
