@@ -192,6 +192,22 @@ func SeedComprehensiveData(db *gorm.DB) error {
 	return nil
 }
 
+// SeedIfEmpty seeds the database only if it has fewer than minUsers
+func SeedIfEmpty(db *gorm.DB, minUsers int) error {
+	var userCount int64
+	if err := db.Model(&models.User{}).Count(&userCount).Error; err != nil {
+		return fmt.Errorf("failed to check user count: %v", err)
+	}
+
+	if userCount >= int64(minUsers) {
+		log.Printf("Database has %d users (>= %d), skipping seeding", userCount, minUsers)
+		return nil
+	}
+
+	log.Printf("Database has only %d users (< %d), starting comprehensive seeding...", userCount, minUsers)
+	return SeedComprehensiveData(db)
+}
+
 func clearExistingData(db *gorm.DB) error {
 	log.Println("Clearing existing data...")
 	// Delete in reverse order of dependencies
