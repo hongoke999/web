@@ -20,6 +20,7 @@ USER1_TOKEN=""
 USER2_TOKEN=""
 USER1_ID=""
 USER2_ID=""
+CONNECTION_ID=""
 
 echo -e "${YELLOW}=== API Functional Test Runner ===${NC}"
 
@@ -152,23 +153,40 @@ test_connections() {
         return 1
     fi
     
-    # User 2 gets connection requests
+    # User 2 gets connection requests (using the new endpoint)
     response=$(api_call "GET" "/api/connections/requests" "" "$USER2_TOKEN")
-    if echo "$response" | grep -q "connections"; then
+    if echo "$response" | grep -q "connection_requests"; then
         echo -e "${GREEN}✓ Connection requests retrievable${NC}"
+        
+        # Extract connection ID from response
+        CONNECTION_ID=$(echo "$response" | grep -o '"connection_id":[0-9]*' | cut -d':' -f2 | head -1)
+        if [ -n "$CONNECTION_ID" ]; then
+            echo -e "${GREEN}✓ Connection ID extracted: $CONNECTION_ID${NC}"
+        fi
     else
         echo -e "${RED}✗ Cannot get connection requests${NC}"
         return 1
     fi
     
     # User 2 accepts connection request
-    # First, we need to get the connection ID (this would need to be extracted from the previous response)
-    # For now, we'll assume it works if the endpoint responds
-    response=$(api_call "POST" "/api/connections/1/accept" "" "$USER2_TOKEN")
-    if echo "$response" | grep -q "Connection accepted\\|Connection not found"; then
-        echo -e "${GREEN}✓ Connection acceptance process working${NC}"
+    if [ -n "$CONNECTION_ID" ]; then
+        response=$(api_call "POST" "/api/connections/$CONNECTION_ID/accept" "" "$USER2_TOKEN")
+        if echo "$response" | grep -q "Connection accepted"; then
+            echo -e "${GREEN}✓ Connection accepted successfully${NC}"
+        else
+            echo -e "${RED}✗ Connection acceptance failed${NC}"
+            return 1
+        fi
     else
-        echo -e "${YELLOW}⚠ Connection acceptance may need manual testing${NC}"
+        echo -e "${YELLOW}⚠ No connection ID found, skipping acceptance test${NC}"
+    fi
+    
+    # Test compliant connections endpoint
+    response=$(api_call "GET" "/api/connections" "" "$USER1_TOKEN")
+    if echo "$response" | grep -q "connections"; then
+        echo -e "${GREEN}✓ Compliant connections endpoint working${NC}"
+    else
+        echo -e "${RED}✗ Compliant connections endpoint failed${NC}"
     fi
 }
 

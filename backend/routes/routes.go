@@ -104,15 +104,15 @@ func SetupRoutes(r *gin.Engine, db *gorm.DB) {
 		// Connection routes
 		connections := protected.Group("/connections")
 		{
-			connections.GET("", handlers.GetConnections)
-			connections.GET("/requests", handlers.GetConnectionRequests)
+			connections.GET("", handlers.GetConnections)                    // COMPLIANT: Returns {"connections": [6,7,8]}
+			connections.GET("/requests", handlers.GetConnectionRequests)    // FUNCTIONAL: Returns {"connection_requests": [{"user_id":6,"connection_id":123}]}
 			connections.POST("/request", handlers.SendConnectionRequest)
 			connections.POST("/:id/accept", handlers.AcceptConnection)
 			connections.POST("/:id/decline", handlers.DeclineConnection)
 			connections.DELETE("/:id", handlers.DisconnectUser)
 		}
 
-		// ✅ NEW: Frontend-compatible message endpoints
+		// Frontend-compatible message endpoints
 		messages := protected.Group("/messages")
 		{
 			messages.GET("/chats", handlers.GetConversations)    // Frontend expects this
