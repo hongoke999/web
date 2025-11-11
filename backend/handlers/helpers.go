@@ -4,6 +4,8 @@ import (
 	"matchme/backend/models"
 	"matchme/database"
 	"matchme/backend/utils"
+	"strconv"
+	"strings"
 )
 
 // Helper function to check if user has completed profile
@@ -95,11 +97,54 @@ func isRecommended(userID1, userID2 uint) bool {
 		return false
 	}
 
+	// ✅ ENHANCED: Apply preferred distance filtering
+	if !isWithinPreferredDistance(profile1, profile2) {
+		return false
+	}
+
 	// Calculate match score using the same algorithm as recommendations
 	matchScore := utils.CalculateEnhancedMatchScore(profile1, profile2)
 	
 	// Use the same threshold as recommendations (30 points)
 	return matchScore.TotalScore >= 30
+}
+
+// ✅ NEW: Helper function for distance filtering
+func isWithinPreferredDistance(currentProfile, targetProfile models.Profile) bool {
+	// If user prefers "any" distance, allow all
+	if currentProfile.PreferredDistance == "any" {
+		return true
+	}
+
+	// If both have coordinates, use precise distance calculation
+	if currentProfile.HasLocationData() && targetProfile.HasLocationData() {
+		distance := utils.CalculateDistance( // ✅ FIXED: Now using exported function
+			currentProfile.Latitude, currentProfile.Longitude,
+			targetProfile.Latitude, targetProfile.Longitude,
+		)
+		
+		maxDistance, _ := strconv.Atoi(currentProfile.PreferredDistance)
+		return distance <= float64(maxDistance)
+	}
+
+	// Fallback: same location only for strict filtering
+	// For "5", "10" - require same city (strict)
+	// For "25", "50" - allow nearby cities (loose)
+	if currentProfile.PreferredDistance == "5" || currentProfile.PreferredDistance == "10" {
+		return currentProfile.Location == targetProfile.Location
+	}
+	
+	// For larger distances, allow some flexibility
+	return getCityName(currentProfile.Location) == getCityName(targetProfile.Location)
+}
+
+// ✅ NEW: Extract city name from location string
+func getCityName(location string) string {
+	parts := strings.Split(location, ",")
+	if len(parts) > 0 {
+		return strings.TrimSpace(parts[0])
+	}
+	return location
 }
 
 // Helper function to get connection between two users
