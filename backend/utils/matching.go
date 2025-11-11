@@ -63,7 +63,7 @@ func calculateEnhancedLocationScore(profile1, profile2 models.Profile) int {
 	}
 
 	// Calculate distance between coordinates
-	distance := calculateDistance(
+	distance := CalculateDistance( // ✅ FIXED: Changed to exported function
 		profile1.Latitude, profile1.Longitude,
 		profile2.Latitude, profile2.Longitude,
 	)
@@ -82,8 +82,8 @@ func calculateEnhancedLocationScore(profile1, profile2 models.Profile) int {
 	return 0
 }
 
-// ✅ NEW: Calculate distance between two coordinates using Haversine formula
-func calculateDistance(lat1, lon1, lat2, lon2 float64) float64 {
+// ✅ FIXED: CalculateDistance is now exported (capitalized)
+func CalculateDistance(lat1, lon1, lat2, lon2 float64) float64 {
 	const R = 6371 // Earth radius in kilometers
 
 	// Convert to radians
