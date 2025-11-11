@@ -17,10 +17,10 @@ type ProfileRequest struct {
 	LastName         string  `json:"last_name" binding:"required,max=100"`
 	Bio              string  `json:"bio" max:"1000"`
 	Location         string  `json:"location" binding:"required,max=100"`
-	Latitude         float64 `json:"latitude"`                    // ✅ For proximity
-	Longitude        float64 `json:"longitude"`                   // ✅ For proximity
-	MaxDistance      int     `json:"max_distance"`                // ✅ Max distance in km
-	PreferredDistance string `json:"preferred_distance"`          // ✅ NEW: Preferred distance filter
+	Latitude         float64 `json:"latitude"`                    
+	Longitude        float64 `json:"longitude"`                   
+	MaxDistance      int     `json:"max_distance"`                
+	PreferredDistance string `json:"preferred_distance"`          
 	Interests        string  `json:"interests"`
 	Music            string  `json:"music"`
 	Food             string  `json:"food"`
@@ -35,10 +35,10 @@ type ProfileResponse struct {
 	LastName         string  `json:"last_name"`
 	Bio              string  `json:"bio"`
 	Location         string  `json:"location"`
-	Latitude         float64 `json:"latitude"`                    // ✅ For proximity
-	Longitude        float64 `json:"longitude"`                   // ✅ For proximity
-	MaxDistance      int     `json:"max_distance"`                // ✅ Max distance in km
-	PreferredDistance string `json:"preferred_distance"`          // ✅ NEW: Preferred distance filter
+	Latitude         float64 `json:"latitude"`                    
+	Longitude        float64 `json:"longitude"`                   
+	MaxDistance      int     `json:"max_distance"`                
+	PreferredDistance string `json:"preferred_distance"`          
 	Interests        string  `json:"interests"`
 	Music            string  `json:"music"`
 	Food             string  `json:"food"`
@@ -67,10 +67,10 @@ func GetCurrentUserProfile(c *gin.Context) {
 			LastName:         profile.LastName,
 			Bio:              profile.Bio,
 			Location:         profile.Location,
-			Latitude:         profile.Latitude,                    // ✅ For proximity
-			Longitude:        profile.Longitude,                   // ✅ For proximity
-			MaxDistance:      profile.MaxDistance,                 // ✅ Max distance in km
-			PreferredDistance: profile.PreferredDistance,          // ✅ NEW: Preferred distance filter
+			Latitude:         profile.Latitude,                    
+			Longitude:        profile.Longitude,                   
+			MaxDistance:      profile.MaxDistance,                 
+			PreferredDistance: profile.PreferredDistance,          
 			Interests:        profile.Interests,
 			Music:            profile.Music,
 			Food:             profile.Food,
@@ -108,13 +108,13 @@ func CreateOrUpdateProfile(c *gin.Context) {
 	req.Bio = strings.TrimSpace(req.Bio)
 	req.Location = strings.TrimSpace(req.Location)
 
-	// ✅ Validate and set preferred distance
+	// Validate and set preferred distance
 	allowedDistances := map[string]bool{"5": true, "10": true, "25": true, "50": true, "any": true}
 	if !allowedDistances[req.PreferredDistance] {
 		req.PreferredDistance = "any" // Default to "any"
 	}
 
-	// ✅ Validate max distance
+	// Validate max distance
 	if req.MaxDistance <= 0 {
 		req.MaxDistance = 50 // Default to 50km
 	}
@@ -128,10 +128,10 @@ func CreateOrUpdateProfile(c *gin.Context) {
 		LastName:         req.LastName,
 		Bio:              req.Bio,
 		Location:         req.Location,
-		Latitude:         req.Latitude,                    // ✅ For proximity
-		Longitude:        req.Longitude,                   // ✅ For proximity
-		MaxDistance:      req.MaxDistance,                 // ✅ Max distance in km
-		PreferredDistance: req.PreferredDistance,          // ✅ NEW: Preferred distance filter
+		Latitude:         req.Latitude,                    
+		Longitude:        req.Longitude,                   
+		MaxDistance:      req.MaxDistance,                 
+		PreferredDistance: req.PreferredDistance,          
 		Interests:        req.Interests,
 		Music:            req.Music,
 		Food:             req.Food,

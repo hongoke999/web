@@ -106,12 +106,12 @@ func getEnhancedRecommendedUserIDs(currentUserID uint) ([]uint, error) {
 			continue
 		}
 
-		// ✅ ENHANCED: Apply preferred distance filtering
+		// Apply preferred distance filtering
 		if !isWithinPreferredDistance(currentProfile, profile) {
 			continue // Skip users outside preferred distance
 		}
 
-		// ✅ ENHANCED: Calculate enhanced match score with proximity filtering
+		// Calculate enhanced match score with proximity filtering
 		matchScore := utils.CalculateEnhancedMatchScore(currentProfile, profile)
 		
 		// Only include users with good enough scores (threshold: 30 points)
