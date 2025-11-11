@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { usersAPI, connectionsAPI, BACKEND_URL } from '../../services/api';
@@ -19,6 +19,8 @@ const UserProfile: React.FC = () => {
   const [error, setError] = useState('');
   const [connectionStatus, setConnectionStatus] = useState<'none' | 'pending' | 'accepted' | 'connected'>('none');
   const [connecting, setConnecting] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(false);
+  const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
     if (userId && userId !== user?.id) {
@@ -27,6 +29,62 @@ const UserProfile: React.FC = () => {
       navigate('/dashboard');
     }
   }, [userId, user?.id, navigate]);
+
+  // WebSocket connection for real-time online status
+  useEffect(() => {
+    if (!user || !userId || userId === user.id) return;
+
+    const token = localStorage.getItem('token');
+    if (!token) return;
+
+    const BACKEND_WS_URL = BACKEND_URL.replace('http://', 'ws://').replace('https://', 'wss://');
+    const wsUrl = `${BACKEND_WS_URL}/ws?token=${token}`;
+    
+    let isMounted = true;
+    let ws: WebSocket | null = null;
+
+    try {
+      ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        console.log('[UserProfile WebSocket] Connected');
+      };
+
+      ws.onmessage = (event) => {
+        if (!isMounted) return;
+        
+        try {
+          const data = JSON.parse(event.data);
+          
+          if ((data.type === 'user_online' || data.type === 'user_offline') && data.user_id === userId) {
+            setIsOnline(data.type === 'user_online');
+          }
+        } catch (err) {
+          console.error('[UserProfile WebSocket] Error parsing message:', err);
+        }
+      };
+
+      ws.onerror = (error) => {
+        console.error('[UserProfile WebSocket] Error:', error);
+      };
+
+      ws.onclose = () => {
+        console.log('[UserProfile WebSocket] Disconnected');
+        wsRef.current = null;
+      };
+    } catch (err) {
+      console.error('[UserProfile WebSocket] Connection error:', err);
+    }
+
+    return () => {
+      isMounted = false;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
+      wsRef.current = null;
+    };
+  }, [user, userId]);
 
   const loadUserProfile = async () => {
     try {
@@ -211,7 +269,7 @@ const UserProfile: React.FC = () => {
                   width: '20px',
                   height: '20px',
                   borderRadius: '50%',
-                  backgroundColor: 'var(--secondary-mint)',
+                  backgroundColor: isOnline ? 'var(--secondary-mint)' : 'var(--gray-400)',
                   border: '3px solid white',
                   display: 'inline-block'
                 }}></span>

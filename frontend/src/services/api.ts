@@ -75,6 +75,7 @@ export interface ProfileRequest {
   last_name: string;
   bio?: string;
   location: string;
+  preferred_distance?: string;
   interests?: string;
   music?: string;
   food?: string;
@@ -89,6 +90,7 @@ export interface ProfileResponse {
   last_name: string;
   bio: string;
   location: string;
+  preferred_distance?: string;
   interests: string;
   music: string;
   food: string;
@@ -195,15 +197,25 @@ export const connectionsAPI = {
   getConnectionRequests: async (): Promise<{
     incoming: number[];
     outgoing: number[];
-    incomingMap?: Map<number, number>; // Map of user_id -> connection_id (if available)
+    incomingMap?: Map<number, number>; // Map of user_id -> connection_id
   }> => {
-    // Backend returns {connections: [user_id1, user_id2, ...]} for incoming only
-    // We'll need to fetch outgoing separately or handle it differently
+    // Backend now returns {connection_requests: [{user_id, connection_id}, ...]}
     const response = await api.get('/api/connections/requests');
+    const connectionRequests = response.data.connection_requests || [];
+    
+    // Extract user IDs and create mapping
+    const incomingUserIds: number[] = [];
+    const incomingMap = new Map<number, number>();
+    
+    connectionRequests.forEach((req: { user_id: number; connection_id: number }) => {
+      incomingUserIds.push(req.user_id);
+      incomingMap.set(req.user_id, req.connection_id);
+    });
+    
     return {
-      incoming: response.data.connections || [],
-      outgoing: [] // Backend doesn't provide outgoing, will need to handle differently
-      // Note: Backend doesn't return connection IDs, so we can't map user_id -> connection_id
+      incoming: incomingUserIds,
+      outgoing: [], // Backend doesn't provide outgoing
+      incomingMap: incomingMap,
     };
   },
 
@@ -216,44 +228,13 @@ export const connectionsAPI = {
     };
   },
 
-  // Helper function to get connection ID from user ID for pending requests
-  // Since backend doesn't return connection IDs, we need to query the connection
-  // by making a request that finds the connection between current user and other user
-  // Note: This is a workaround - ideally backend should return connection IDs
-  getConnectionIdByUserId: async (otherUserId: number, currentUserId: number): Promise<number | null> => {
-    try {
-      // Unfortunately, we can't query for connection ID directly from frontend
-      // The backend would need to provide an endpoint or return connection IDs
-      // For now, we'll return null and the accept/decline will fail
-      // This is a known limitation that requires backend changes
-      console.warn('Cannot get connection ID from user ID - backend limitation');
-      return null;
-    } catch (err) {
-      console.error('Error getting connection ID:', err);
-      return null;
-    }
+  // Note: Backend expects connection ID for accept/decline
+  acceptConnection: async (connectionId: number): Promise<void> => {
+    await api.post(`/api/connections/${connectionId}/accept`);
   },
 
-  // Note: Backend expects connection ID, but we often only have user ID
-  // This is a limitation that may need backend partner to fix
-  acceptConnection: async (connectionIdOrUserId: number, otherUserId?: number): Promise<void> => {
-    // Backend expects connection ID, but we may only have user ID
-    // If we have otherUserId, we can try to find the connection ID
-    // For now, we'll try with the provided value - if it's a user ID, backend will reject
-    // TODO: Backend should be updated to either:
-    // 1. Return connection IDs along with user IDs in /api/connections/requests
-    // 2. Accept user IDs instead of connection IDs for accept/decline
-    await api.post(`/api/connections/${connectionIdOrUserId}/accept`);
-  },
-
-  declineConnection: async (connectionIdOrUserId: number, otherUserId?: number): Promise<void> => {
-    // Backend expects connection ID, but we may only have user ID
-    // If we have otherUserId, we can try to find the connection ID
-    // For now, we'll try with the provided value - if it's a user ID, backend will reject
-    // TODO: Backend should be updated to either:
-    // 1. Return connection IDs along with user IDs in /api/connections/requests
-    // 2. Accept user IDs instead of connection IDs for accept/decline
-    await api.post(`/api/connections/${connectionIdOrUserId}/decline`);
+  declineConnection: async (connectionId: number): Promise<void> => {
+    await api.post(`/api/connections/${connectionId}/decline`);
   },
 
   disconnectUser: async (userId: number): Promise<void> => {
@@ -288,8 +269,14 @@ export interface SendMessageRequest {
 
 export const messagesAPI = {
   getChats: async (): Promise<ChatListResponse[]> => {
-    const response = await api.get('/api/messages/chats');
-    return response.data;
+    // Try /api/chat/conversations first, fallback to /api/messages/chats
+    try {
+      const response = await api.get('/api/chat/conversations');
+      return response.data || [];
+    } catch {
+      const response = await api.get('/api/messages/chats');
+      return response.data || [];
+    }
   },
 
   getMessages: async (otherUserId: number, page: number = 1, limit: number = 50): Promise<{
@@ -298,17 +285,37 @@ export const messagesAPI = {
     page: number;
     limit: number;
   }> => {
-    const response = await api.get(`/api/messages/${otherUserId}?page=${page}&limit=${limit}`);
-    return response.data;
+    // Try /api/chat/messages/:userID first, fallback to /api/messages/:userId
+    try {
+      const response = await api.get(`/api/chat/messages/${otherUserId}?page=${page}&limit=${limit}`);
+      return response.data;
+    } catch {
+      const response = await api.get(`/api/messages/${otherUserId}?page=${page}&limit=${limit}`);
+      return response.data;
+    }
   },
 
   sendMessage: async (data: SendMessageRequest): Promise<MessageResponse> => {
-    const response = await api.post('/api/messages', data);
-    return response.data;
+    // Try /api/chat/messages first, fallback to /api/messages
+    try {
+      const response = await api.post('/api/chat/messages', data);
+      return response.data;
+    } catch {
+      const response = await api.post('/api/messages', data);
+      return response.data;
+    }
   },
 
-  markAsRead: async (messageId: number): Promise<void> => {
-    await api.put(`/api/messages/${messageId}/read`);
+  markAsRead: async (otherUserId: number): Promise<void> => {
+    // Backend expects user ID, not message ID
+    await api.put(`/api/chat/read/${otherUserId}`);
+  },
+
+  sendTyping: async (otherUserId: number, isTyping: boolean): Promise<void> => {
+    await api.post('/api/chat/typing', {
+      receiver_id: otherUserId,
+      is_typing: isTyping,
+    });
   },
 };
 

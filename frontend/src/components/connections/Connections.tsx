@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../contexts/AuthContext';
 import { connectionsAPI, usersAPI, BACKEND_URL } from '../../services/api';
 import Button from '../ui/Button';
 import Header from '../ui/Header';
@@ -15,16 +16,77 @@ interface ConnectionUser {
 
 const Connections: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [connections, setConnections] = useState<ConnectionUser[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<ConnectionUser[]>([]);
   const [outgoingRequests, setOutgoingRequests] = useState<ConnectionUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [processing, setProcessing] = useState<number | null>(null);
+  const [onlineUsers, setOnlineUsers] = useState<Record<number, boolean>>({});
+  const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
     loadConnections();
   }, []);
+
+  // WebSocket connection for real-time online status
+  useEffect(() => {
+    if (!user) return;
+
+    const token = localStorage.getItem('token');
+    if (!token) return;
+
+    const BACKEND_WS_URL = BACKEND_URL.replace('http://', 'ws://').replace('https://', 'wss://');
+    const wsUrl = `${BACKEND_WS_URL}/ws?token=${token}`;
+    
+    let isMounted = true;
+    let ws: WebSocket | null = null;
+
+    try {
+      ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        console.log('[Connections WebSocket] Connected');
+      };
+
+      ws.onmessage = (event) => {
+        if (!isMounted) return;
+        
+        try {
+          const data = JSON.parse(event.data);
+          
+          if (data.type === 'user_online' || data.type === 'user_offline') {
+            const userId = data.user_id;
+            const isOnline = data.type === 'user_online';
+            setOnlineUsers(prev => ({ ...prev, [userId]: isOnline }));
+          }
+        } catch (err) {
+          console.error('[Connections WebSocket] Error parsing message:', err);
+        }
+      };
+
+      ws.onerror = (error) => {
+        console.error('[Connections WebSocket] Error:', error);
+      };
+
+      ws.onclose = () => {
+        console.log('[Connections WebSocket] Disconnected');
+        wsRef.current = null;
+      };
+    } catch (err) {
+      console.error('[Connections WebSocket] Connection error:', err);
+    }
+
+    return () => {
+      isMounted = false;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
+      wsRef.current = null;
+    };
+  }, [user]);
 
   const loadConnections = async () => {
     try {
@@ -34,9 +96,10 @@ const Connections: React.FC = () => {
       // Backend returns {connections: [user_id1, user_id2, ...]} for accepted connections
       const connectedUserIds = await connectionsAPI.getConnections();
       
-      // Backend returns {connections: [user_id1, user_id2, ...]} for incoming requests only
+      // Backend now returns {connection_requests: [{user_id, connection_id}, ...]}
       const requestsData = await connectionsAPI.getConnectionRequests();
       const incomingUserIds = requestsData.incoming || [];
+      const connectionIdMap = requestsData.incomingMap || new Map<number, number>();
 
       // Load connected users (accepted connections)
       const connectedUsers = await Promise.all(
@@ -81,9 +144,7 @@ const Connections: React.FC = () => {
       setConnections(validConnections);
 
       // Load incoming requests
-      // FRONTEND WORKAROUND: Backend only returns user IDs, but accept/decline need connection IDs
-      // We'll try to find connection IDs by attempting to query them
-      // Since backend doesn't provide this, we'll try a workaround approach
+      // Backend now provides connection IDs, so we can use them directly
       const incomingUsers = await Promise.all(
         incomingUserIds.map(async (userId) => {
           try {
@@ -107,16 +168,8 @@ const Connections: React.FC = () => {
               avatarUrl = `${BACKEND_URL}${avatarUrl}`;
             }
             
-            // Try to find connection ID by attempting to query it
-            // We'll try the user ID first, and if that fails, we'll try to find it another way
-            // Note: This is a workaround - ideally backend should return connection IDs
-            let connectionId: number | null = null;
-            
-            // Try to find connection ID by attempting accept with user ID
-            // If backend accepts user IDs, this will work. Otherwise, we'll need another approach.
-            // Actually, we can't test this without making the request, so we'll store userId
-            // and try it when accepting
-            connectionId = userId; // Will try this first when accepting
+            // Get connection ID from the map provided by backend
+            const connectionId = connectionIdMap.get(userId) || null;
             
             return {
               id: userId,
@@ -151,69 +204,25 @@ const Connections: React.FC = () => {
     try {
       setProcessing(userId);
       
-      // FRONTEND WORKAROUND: Backend requires connection ID but we only have user ID
-      // We'll try a smart approach: test a small range of possible connection IDs
-      // Connection IDs are usually sequential in databases, so they might be close to user IDs
+      // Find the connection ID for this user from the incoming requests
+      const request = incomingRequests.find(req => req.id === userId);
+      const connectionId = request?.connectionId;
       
-      // Try user ID first (in case backend is flexible)
-      let connectionId = userId;
-      let success = false;
-      
-      // Try the user ID first
-      try {
-        await connectionsAPI.acceptConnection(connectionId);
-        await loadConnections();
-        success = true;
-      } catch (firstErr: any) {
-        // If 404, try to find the actual connection ID
-        if (firstErr.response?.status === 404) {
-          // Try a small range of possible connection IDs
-          // Connection IDs might be sequential or close to user IDs
-          const offsetsToTry = [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 10, -10, 20, -20];
-          
-          for (const offset of offsetsToTry) {
-            const testConnectionId = userId + offset;
-            if (testConnectionId > 0) {
-              try {
-                await connectionsAPI.acceptConnection(testConnectionId);
-                // Success! Found the connection ID
-                await loadConnections();
-                success = true;
-                break;
-              } catch (testErr: any) {
-                // If 403, we found the connection but it's not for this user
-                // If 404, connection ID doesn't exist
-                // Continue trying other IDs
-                if (testErr.response?.status === 403) {
-                  // Found a connection but wrong user - might be close, continue
-                  continue;
-                }
-                // 404 or other error - continue
-              }
-            }
-          }
-        } else {
-          // Not a 404, might be a different error
-          throw firstErr;
-        }
+      if (!connectionId) {
+        throw new Error('Connection ID not found for this user');
       }
       
-      if (!success) {
-        // Couldn't find connection ID - show error
-        throw new Error('Connection ID not found');
-      }
+      // Backend now provides connection IDs, so we can use them directly
+      await connectionsAPI.acceptConnection(connectionId);
+      await loadConnections();
     } catch (err: any) {
       console.error('Error accepting connection:', err);
       
-      // Show user-friendly error explaining the API limitation
-      if (err.message === 'Connection ID not found' || err.response?.status === 404) {
+      if (err.message === 'Connection ID not found for this user') {
         alert(
           '⚠️ Cannot Accept Connection\n\n' +
-          'Unable to find the connection ID needed to accept this request.\n\n' +
-          'The backend API requires a connection ID, but only provides user IDs.\n\n' +
-          'This is a backend limitation. The backend needs to return connection IDs\n' +
-          'along with user IDs in the response from /api/connections/requests.\n\n' +
-          'Please contact your backend partner to fix this issue.\n\n' +
+          'Unable to find the connection ID for this request.\n\n' +
+          'Please refresh the page and try again.\n\n' +
           `User ID: ${userId}`
         );
       } else if (err.response?.status === 403) {
@@ -222,8 +231,14 @@ const Connections: React.FC = () => {
           'You are not authorized to accept this connection request.\n\n' +
           `User ID: ${userId}`
         );
+      } else if (err.response?.status === 404) {
+        alert(
+          '⚠️ Cannot Accept Connection\n\n' +
+          'Connection request not found. It may have already been accepted or declined.\n\n' +
+          `User ID: ${userId}`
+        );
       } else {
-        const errorMsg = err.response?.data?.error || 'Failed to accept connection';
+        const errorMsg = err.response?.data?.error || err.message || 'Failed to accept connection';
         alert(`Error: ${errorMsg}`);
       }
     } finally {
@@ -235,66 +250,25 @@ const Connections: React.FC = () => {
     try {
       setProcessing(userId);
       
-      // FRONTEND WORKAROUND: Same approach as accept - try to find connection ID
-      // Try user ID first, then a small range of possible connection IDs
+      // Find the connection ID for this user from the incoming requests
+      const request = incomingRequests.find(req => req.id === userId);
+      const connectionId = request?.connectionId;
       
-      let connectionId = userId;
-      let success = false;
-      
-      // Try the user ID first
-      try {
-        await connectionsAPI.declineConnection(connectionId);
-        await loadConnections();
-        success = true;
-      } catch (firstErr: any) {
-        // If 404, try to find the actual connection ID
-        if (firstErr.response?.status === 404) {
-          // Try a small range of possible connection IDs
-          const offsetsToTry = [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 10, -10, 20, -20];
-          
-          for (const offset of offsetsToTry) {
-            const testConnectionId = userId + offset;
-            if (testConnectionId > 0) {
-              try {
-                await connectionsAPI.declineConnection(testConnectionId);
-                // Success! Found the connection ID
-                await loadConnections();
-                success = true;
-                break;
-              } catch (testErr: any) {
-                // If 403, we found the connection but it's not for this user
-                // If 404, connection ID doesn't exist
-                // Continue trying other IDs
-                if (testErr.response?.status === 403) {
-                  // Found a connection but wrong user - might be close, continue
-                  continue;
-                }
-                // 404 or other error - continue
-              }
-            }
-          }
-        } else {
-          // Not a 404, might be a different error
-          throw firstErr;
-        }
+      if (!connectionId) {
+        throw new Error('Connection ID not found for this user');
       }
       
-      if (!success) {
-        // Couldn't find connection ID - show error
-        throw new Error('Connection ID not found');
-      }
+      // Backend now provides connection IDs, so we can use them directly
+      await connectionsAPI.declineConnection(connectionId);
+      await loadConnections();
     } catch (err: any) {
       console.error('Error declining connection:', err);
       
-      // Show user-friendly error explaining the API limitation
-      if (err.message === 'Connection ID not found' || err.response?.status === 404) {
+      if (err.message === 'Connection ID not found for this user') {
         alert(
           '⚠️ Cannot Decline Connection\n\n' +
-          'Unable to find the connection ID needed to decline this request.\n\n' +
-          'The backend API requires a connection ID, but only provides user IDs.\n\n' +
-          'This is a backend limitation. The backend needs to return connection IDs\n' +
-          'along with user IDs in the response from /api/connections/requests.\n\n' +
-          'Please contact your backend partner to fix this issue.\n\n' +
+          'Unable to find the connection ID for this request.\n\n' +
+          'Please refresh the page and try again.\n\n' +
           `User ID: ${userId}`
         );
       } else if (err.response?.status === 403) {
@@ -303,8 +277,14 @@ const Connections: React.FC = () => {
           'You are not authorized to decline this connection request.\n\n' +
           `User ID: ${userId}`
         );
+      } else if (err.response?.status === 404) {
+        alert(
+          '⚠️ Cannot Decline Connection\n\n' +
+          'Connection request not found. It may have already been accepted or declined.\n\n' +
+          `User ID: ${userId}`
+        );
       } else {
-        const errorMsg = err.response?.data?.error || 'Failed to decline connection';
+        const errorMsg = err.response?.data?.error || err.message || 'Failed to decline connection';
         alert(`Error: ${errorMsg}`);
       }
     } finally {
@@ -382,7 +362,7 @@ const Connections: React.FC = () => {
                           width: '16px',
                           height: '16px',
                           borderRadius: '50%',
-                          backgroundColor: 'var(--secondary-mint)',
+                          backgroundColor: onlineUsers[req.id] !== false ? 'var(--secondary-mint)' : 'var(--gray-400)',
                           border: '3px solid white',
                           display: 'inline-block'
                         }}></span>
@@ -455,7 +435,7 @@ const Connections: React.FC = () => {
                           width: '16px',
                           height: '16px',
                           borderRadius: '50%',
-                          backgroundColor: 'var(--secondary-mint)',
+                          backgroundColor: onlineUsers[conn.id] !== false ? 'var(--secondary-mint)' : 'var(--gray-400)',
                           border: '3px solid white',
                           display: 'inline-block'
                         }}></span>

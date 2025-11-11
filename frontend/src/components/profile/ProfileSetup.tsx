@@ -9,6 +9,7 @@ interface ProfileFormData {
   last_name: string;
   bio: string;
   location: string;
+  preferred_distance?: string;
   interests: string; // JSON string
   music: string; // JSON string
   food: string; // JSON string
@@ -30,6 +31,7 @@ const ProfileSetup: React.FC = () => {
     last_name: '',
     bio: '',
     location: '',
+    preferred_distance: 'any',
     interests: JSON.stringify([]),
     music: JSON.stringify([]),
     food: JSON.stringify([]),
@@ -48,6 +50,7 @@ const ProfileSetup: React.FC = () => {
           last_name: profileData.last_name || '',
           bio: profileData.bio || '',
           location: profileData.location || '',
+          preferred_distance: profileData.preferred_distance || 'any',
           interests: profileData.interests || JSON.stringify([]),
           music: profileData.music || JSON.stringify([]),
           food: profileData.food || JSON.stringify([]),
@@ -643,6 +646,31 @@ const ProfileSetup: React.FC = () => {
               {fieldErrors.location && (
                 <div style={{ color: '#f44336', fontSize: '0.85rem', marginTop: '4px' }}>
                   {fieldErrors.location}
+                </div>
+              )}
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="preferred_distance">Preferred Match Distance</label>
+              <select
+                id="preferred_distance"
+                name="preferred_distance"
+                value={formData.preferred_distance || 'any'}
+                onChange={handleInputChange}
+                disabled={isLoading}
+                style={{
+                  borderColor: fieldErrors.preferred_distance ? '#f44336' : undefined
+                }}
+              >
+                <option value="5">Within 5km</option>
+                <option value="10">Within 10km</option>
+                <option value="25">Within 25km</option>
+                <option value="50">Within 50km</option>
+                <option value="any">Any distance</option>
+              </select>
+              {fieldErrors.preferred_distance && (
+                <div style={{ color: '#f44336', fontSize: '0.85rem', marginTop: '4px' }}>
+                  {fieldErrors.preferred_distance}
                 </div>
               )}
             </div>

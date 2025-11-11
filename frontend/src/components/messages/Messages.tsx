@@ -27,6 +27,12 @@ const Messages: React.FC = () => {
   const [connectedUsers, setConnectedUsers] = useState<number[]>([]);
   const [lastMessages, setLastMessages] = useState<Record<number, string>>({});
   const [currentUserProfile, setCurrentUserProfile] = useState<ProfileResponse | null>(null);
+  const [onlineUsers, setOnlineUsers] = useState<Record<number, boolean>>({});
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectAttemptsRef = useRef(0);
+  const maxReconnectAttempts = 5;
+  const reconnectDelay = 3000;
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -88,13 +94,11 @@ const Messages: React.FC = () => {
         }));
       }
 
-      // Mark each unread message as read on backend
-      for (const msg of unreadMessages) {
-        try {
-          await messagesAPI.markAsRead(msg.id);
-        } catch (err) {
-          console.error('Error marking message as read:', err);
-        }
+      // Mark all messages from this user as read on backend (single API call)
+      try {
+        await messagesAPI.markAsRead(otherUserId);
+      } catch (err) {
+        console.error('Error marking messages as read:', err);
       }
 
       // Refresh chat list to update unread counts
@@ -158,71 +162,153 @@ const Messages: React.FC = () => {
     }
   }, [messages.length, selectedChat]); // Only trigger on message count change or chat change
 
-  // Polling mechanism for real-time updates
-  // Note: This is a polling fallback - true real-time requires WebSocket backend support
+  // Real-time WebSocket connection for real-time chat
   useEffect(() => {
-    // Poll more frequently for better responsiveness
-    const pollInterval = 3000; // 3 seconds for active chat, 10 seconds when inactive
+    if (!user) return;
+
+    const token = localStorage.getItem('token');
+    if (!token) return;
+
+    const BACKEND_WS_URL = BACKEND_URL.replace('http://', 'ws://').replace('https://', 'wss://');
+    const wsUrl = `${BACKEND_WS_URL}/ws?token=${token}`;
     
-    const interval = setInterval(() => {
-      loadChats(); // Always refresh chat list to update unread counts and order
-      if (selectedChat) {
-        loadMessages(selectedChat, 1, false); // Refresh messages for active chat
+    let isMounted = true;
+    let ws: WebSocket | null = null;
+
+    const connectWebSocket = () => {
+      try {
+        ws = new WebSocket(wsUrl);
+        wsRef.current = ws;
+
+        ws.onopen = () => {
+          console.log('[WebSocket] Connected');
+          reconnectAttemptsRef.current = 0;
+          if (reconnectTimeoutRef.current) {
+            clearTimeout(reconnectTimeoutRef.current);
+            reconnectTimeoutRef.current = null;
+          }
+        };
+
+        ws.onmessage = (event) => {
+          if (!isMounted) return;
+          
+          try {
+            const data = JSON.parse(event.data);
+            
+            if (data.type === 'new_message') {
+              // Backend sends: { type: "new_message", data: { sender_id, receiver_id, message } }
+              const messageData = data.data || data;
+              const message = messageData.message || messageData;
+              const senderId = message.sender_id || messageData.sender_id;
+              const receiverId = message.receiver_id || messageData.receiver_id;
+              
+              if (receiverId === user.id || senderId === user.id) {
+                // Refresh chat list to update order and unread counts
+                loadChats();
+                
+                // If viewing this chat, add message immediately
+                if (selectedChat === senderId || selectedChat === receiverId) {
+                  setMessages(prev => {
+                    // Check if message already exists
+                    const exists = prev.some(m => m.id === message.id);
+                    if (exists) return prev;
+                    return [...prev, message];
+                  });
+                  // Scroll to bottom
+                  setTimeout(() => scrollToBottom(), 100);
+                }
+              }
+            } else if (data.type === 'typing') {
+              // Handle typing indicators
+              // Backend sends: { type: "typing", data: { sender_id, receiver_id, is_typing } }
+              const typingData = data.data || data;
+              const senderId = typingData.sender_id || typingData.user_id;
+              const receiverId = typingData.receiver_id;
+              const isTyping = typingData.is_typing;
+              
+              console.log('[WebSocket] Typing event received:', {
+                senderId,
+                receiverId,
+                isTyping,
+                currentUserId: user.id,
+                selectedChat,
+                fullData: data
+              });
+              
+              // Only show typing if we're the receiver and viewing this chat
+              if (receiverId === user.id && selectedChat === senderId && isTyping) {
+                console.log('[WebSocket] Showing typing indicator for user', senderId);
+                setTyping(senderId);
+              } else if (!isTyping && selectedChat === senderId) {
+                console.log('[WebSocket] Clearing typing indicator for user', senderId);
+                setTyping(null);
+              }
+            } else if (data.type === 'user_online' || data.type === 'user_offline') {
+              // Handle online status updates
+              // Backend sends: { type: "user_online"/"user_offline", data: { user_id } }
+              const statusData = data.data || data;
+              const userId = statusData.user_id || data.user_id;
+              const isOnline = data.type === 'user_online';
+              setOnlineUsers(prev => ({ ...prev, [userId]: isOnline }));
+            } else if (data.type === 'message_read') {
+              // Handle read receipts
+              // Backend sends: { type: "message_read", data: { reader_id, sender_id } }
+              const readData = data.data || data;
+              const readerId = readData.reader_id || readData.user_id;
+              if (readerId === selectedChat && user.id) {
+                // Mark messages as read if the other user read them
+                setMessages(prev => prev.map(msg => {
+                  if (msg.sender_id === user.id && msg.receiver_id === readerId && !msg.read) {
+                    return { ...msg, read: true, read_at: readData.read_at || data.read_at || new Date().toISOString() };
+                  }
+                  return msg;
+                }));
+              }
+            }
+          } catch (err) {
+            console.error('[WebSocket] Error parsing message:', err);
+          }
+        };
+
+        ws.onerror = (error) => {
+          console.error('[WebSocket] Error:', error);
+        };
+
+        ws.onclose = () => {
+          console.log('[WebSocket] Disconnected');
+          wsRef.current = null;
+          
+          // Attempt to reconnect if component is still mounted
+          if (isMounted && reconnectAttemptsRef.current < maxReconnectAttempts) {
+            reconnectAttemptsRef.current++;
+            console.log(`[WebSocket] Reconnecting (attempt ${reconnectAttemptsRef.current}/${maxReconnectAttempts})...`);
+            reconnectTimeoutRef.current = setTimeout(() => {
+              if (isMounted) {
+                connectWebSocket();
+              }
+            }, reconnectDelay);
+          } else if (reconnectAttemptsRef.current >= maxReconnectAttempts) {
+            console.error('[WebSocket] Max reconnection attempts reached');
+          }
+        };
+      } catch (err) {
+        console.error('[WebSocket] Connection error:', err);
       }
-    }, pollInterval);
+    };
 
-    return () => clearInterval(interval);
-  }, [selectedChat]);
+    connectWebSocket();
 
-  // TODO: Real-time WebSocket connection (to be implemented when backend supports WebSocket)
-  // This will replace the polling mechanism above for real-time message updates
-  // 
-  // useEffect(() => {
-  //   if (!user) return;
-  //   
-  //   const BACKEND_WS_URL = BACKEND_URL.replace('http://', 'ws://').replace('https://', 'wss://');
-  //   const ws = new WebSocket(`${BACKEND_WS_URL}/ws?token=${localStorage.getItem('token')}`);
-  //   
-  //   ws.onopen = () => {
-  //     console.log('WebSocket connected');
-  //   };
-  //   
-  //   ws.onmessage = (event) => {
-  //     try {
-  //       const data = JSON.parse(event.data);
-  //       if (data.type === 'new_message') {
-  //         if (data.message.receiver_id === user.id || data.message.sender_id === user.id) {
-  //           loadChats(); // Refresh chat list
-  //           if (selectedChat === data.message.sender_id || selectedChat === data.message.receiver_id) {
-  //             loadMessages(selectedChat, 1, false); // Refresh messages
-  //           }
-  //         }
-  //       } else if (data.type === 'typing') {
-  //         // Handle typing indicators
-  //         setTypingUsers(prev => ({ ...prev, [data.user_id]: data.is_typing }));
-  //       } else if (data.type === 'user_online') {
-  //         // Handle online status updates
-  //         setOnlineUsers(prev => ({ ...prev, [data.user_id]: data.is_online }));
-  //       }
-  //     } catch (err) {
-  //       console.error('Error parsing WebSocket message:', err);
-  //     }
-  //   };
-  //   
-  //   ws.onerror = (error) => {
-  //     console.error('WebSocket error:', error);
-  //   };
-  //   
-  //   ws.onclose = () => {
-  //     console.log('WebSocket disconnected');
-  //   };
-  //   
-  //   return () => {
-  //     if (ws.readyState === WebSocket.OPEN) {
-  //       ws.close();
-  //     }
-  //   };
-  // }, [user, selectedChat, loadChats, loadMessages]);
+    return () => {
+      isMounted = false;
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+      }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.close();
+      }
+      wsRef.current = null;
+    };
+  }, [user, selectedChat]);
 
   const loadChats = async () => {
     try {
@@ -425,11 +511,9 @@ const Messages: React.FC = () => {
             setMessages(updatedMessages);
           }
           
-          // Mark as read on backend (async, don't wait)
-          receivedMessages.forEach((msg: MessageResponse) => {
-            messagesAPI.markAsRead(msg.id).catch(err => {
-              console.error('Error marking message as read:', err);
-            });
+          // Mark all messages from this user as read on backend (single API call)
+          messagesAPI.markAsRead(otherUserId).catch(err => {
+            console.error('Error marking messages as read:', err);
           });
           
           // Refresh chat list to update unread counts
@@ -583,25 +667,14 @@ const Messages: React.FC = () => {
   };
 
   const handleTyping = () => {
-    // When current user (sender) types, notify the receiver via localStorage
-    // This is a frontend-only workaround - in production, this would use WebSocket
-    if (selectedChat && user?.id) {
-      // Store typing status in localStorage so the RECEIVER can see it
-      // Key format: typing_{senderId}_{receiverId}
-      // When User 1 types to User 2, we store: typing_1_2
-      // User 2 will check for: typing_1_2 to see if User 1 is typing
-      const typingKey = `typing_${user.id}_${selectedChat}`;
-      const timestamp = Date.now().toString();
+    // Send typing status via WebSocket API
+    if (selectedChat && user?.id && connectedUsers.includes(selectedChat)) {
+      console.log('[Typing] Sending typing status to user', selectedChat);
       
-      // Store in localStorage (this works across browser tabs)
-      localStorage.setItem(typingKey, timestamp);
-      
-      // Also trigger a custom event for same-tab detection (localStorage events only fire in OTHER tabs)
-      // This helps with testing in the same browser - dispatch immediately for real-time updates
-      const customEvent = new CustomEvent('typing-update', {
-        detail: { typingKey, timestamp, senderId: user.id, receiverId: selectedChat }
+      // Send typing status to backend (which broadcasts via WebSocket)
+      messagesAPI.sendTyping(selectedChat, true).catch(err => {
+        console.error('[Typing] Error sending typing status:', err);
       });
-      window.dispatchEvent(customEvent);
       
       // Clear existing timeout
       if (typingTimeoutRef.current) {
@@ -610,154 +683,32 @@ const Messages: React.FC = () => {
       
       // Stop showing "typing" after 2 seconds of inactivity
       typingTimeoutRef.current = setTimeout(() => {
-        // Remove typing indicator from localStorage
-        localStorage.removeItem(typingKey);
-        window.dispatchEvent(new CustomEvent('typing-update', {
-          detail: { typingKey, timestamp: null, senderId: user.id, receiverId: selectedChat }
-        }));
+        console.log('[Typing] Auto-clearing typing status after 2s');
+        messagesAPI.sendTyping(selectedChat, false).catch(err => {
+          console.error('[Typing] Error clearing typing status:', err);
+        });
       }, 2000);
+    } else {
+      console.log('[Typing] Not sending - missing requirements:', {
+        selectedChat,
+        userId: user?.id,
+        isConnected: selectedChat ? connectedUsers.includes(selectedChat) : false
+      });
     }
   };
 
   // Clear typing indicator when message is sent
   const clearTypingIndicator = () => {
     if (selectedChat && user?.id) {
-      const typingKey = `typing_${user.id}_${selectedChat}`;
-      localStorage.removeItem(typingKey);
+      messagesAPI.sendTyping(selectedChat, false).catch(err => {
+        console.error('Error clearing typing status:', err);
+      });
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
         typingTimeoutRef.current = null;
       }
     }
   };
-
-  // Poll for typing status from other users (receiver sees sender typing)
-  // NOTE: This is a workaround - ideally this would be real-time via WebSocket
-  useEffect(() => {
-    if (!selectedChat || !user?.id) {
-      setTyping(null);
-      return;
-    }
-
-    // Poll every 200ms to check if the other user (sender) is typing to current user (receiver)
-    // Check localStorage for typing status from the other user
-    const checkTyping = () => {
-      // Check if the OTHER user (selectedChat = sender) is typing to the current user (receiver)
-      // Key format: typing_{senderId}_{receiverId}
-      // Example: If User 1 (selectedChat=1) is typing to User 2 (current user id=2), check: typing_1_2
-      const typingKey = `typing_${selectedChat}_${user.id}`;
-      const typingTimestamp = localStorage.getItem(typingKey);
-      
-      // Debug: Log all typing keys in localStorage (more frequently for debugging)
-      if (Math.random() < 0.1) { // Log 10% of the time
-        const allKeys = Object.keys(localStorage).filter(k => k.startsWith('typing_'));
-        if (allKeys.length > 0) {
-          console.log(`[TYPING DEBUG] All typing keys in localStorage:`, allKeys);
-        }
-      }
-      
-      if (typingTimestamp) {
-        const timestamp = parseInt(typingTimestamp, 10);
-        const now = Date.now();
-        const timeSinceTyping = now - timestamp;
-        
-        // If typing was detected within the last 2.5 seconds, show indicator to receiver
-        // (Slightly longer than the 2 second timeout to account for polling delay)
-        if (timeSinceTyping < 2500) {
-          setTyping((prevTyping) => {
-            if (prevTyping !== selectedChat) {
-              console.log(`[TYPING] ✅ Showing indicator: User ${selectedChat} is typing to User ${user.id}`, {
-                typingKey,
-                timestamp,
-                now,
-                timeSinceTyping: `${timeSinceTyping}ms`
-              });
-            }
-            return selectedChat; // Show that the sender is typing
-          });
-        } else {
-          // Typing indicator expired, clear it
-          setTyping((prevTyping) => {
-            if (prevTyping === selectedChat) {
-              console.log(`[TYPING] ⏱️ Hiding indicator: User ${selectedChat} stopped typing (expired after ${timeSinceTyping}ms)`);
-            }
-            return null;
-          });
-          localStorage.removeItem(typingKey);
-        }
-      } else {
-        // No typing indicator found, clear it
-        setTyping((prevTyping) => {
-          if (prevTyping === selectedChat) {
-            console.log(`[TYPING] ❌ No typing data found for key: ${typingKey}, clearing indicator`);
-          }
-          return null;
-        });
-      }
-    };
-
-    // Check immediately
-    checkTyping();
-
-    // Poll every 100ms for real-time responsiveness
-    const interval = setInterval(checkTyping, 100);
-
-    return () => clearInterval(interval);
-  }, [selectedChat, user?.id]); // Removed 'typing' from dependencies to prevent unnecessary re-renders
-
-  // Listen for storage events (works across browser tabs/windows)
-  // This provides real-time updates when localStorage changes in other tabs
-  useEffect(() => {
-    const handleStorageChange = (e: StorageEvent) => {
-      if (!selectedChat || !user?.id) return;
-      
-      // Check if this is a typing event for the current chat
-      // When User 1 types to User 2, the key is: typing_1_2
-      // User 2 listens for: typing_1_2
-      const typingKey = `typing_${selectedChat}_${user.id}`;
-      
-      if (e.key === typingKey) {
-        if (e.newValue) {
-          // Other user (sender) started typing - receiver sees this
-          console.log(`[TYPING] 📢 Storage event: User ${selectedChat} is typing to User ${user.id}`);
-          setTyping(selectedChat);
-        } else {
-          // Other user (sender) stopped typing
-          console.log(`[TYPING] 📢 Storage event: User ${selectedChat} stopped typing`);
-          setTyping(null);
-        }
-      }
-    };
-
-    // Also listen for custom events (works in same tab for real-time updates)
-    const handleCustomTyping = (e: Event) => {
-      const customEvent = e as CustomEvent;
-      if (!selectedChat || !user?.id) return;
-      
-      const { senderId, receiverId, timestamp } = customEvent.detail || {};
-      
-      // Check if this typing event is for the current chat
-      // When User 1 types to User 2: senderId=1, receiverId=2
-      // User 2 (current user) should see: senderId === selectedChat (1) && receiverId === user.id (2)
-      if (senderId === selectedChat && receiverId === user.id) {
-        if (timestamp) {
-          // Immediately show typing indicator for real-time feedback
-          setTyping(selectedChat);
-        } else {
-          // Clear typing indicator
-          setTyping(null);
-        }
-      }
-    };
-
-    window.addEventListener('storage', handleStorageChange);
-    window.addEventListener('typing-update', handleCustomTyping as EventListener);
-    
-    return () => {
-      window.removeEventListener('storage', handleStorageChange);
-      window.removeEventListener('typing-update', handleCustomTyping as EventListener);
-    };
-  }, [selectedChat, user?.id]);
 
   // Clear typing indicator when chat changes
   useEffect(() => {
@@ -919,7 +870,7 @@ const Messages: React.FC = () => {
                           width: '12px',
                           height: '12px',
                           borderRadius: '50%',
-                          backgroundColor: 'var(--secondary-mint)',
+                          backgroundColor: onlineUsers[chatUser.id] !== false ? 'var(--secondary-mint)' : 'var(--gray-400)',
                           border: '2px solid white',
                           display: 'inline-block'
                         }}></span>
@@ -1329,77 +1280,62 @@ const Messages: React.FC = () => {
                   })
                 )}
                 
-                {/* Typing indicator - only show when the OTHER user is typing (receiver sees sender typing) */}
-                {typing === selectedChat && (
-                  <div style={{ 
-                    display: 'flex', 
-                    justifyContent: 'flex-start', 
-                    marginTop: '12px',
-                    marginBottom: '8px',
-                    animation: 'fadeIn 0.3s ease-in',
-                    paddingLeft: '8px',
-                    zIndex: 10
-                  }}>
-                    <div style={{
-                      padding: '14px 18px',
-                      borderRadius: 'var(--radius-lg)',
-                      backgroundColor: 'rgba(255, 107, 74, 0.15)',
-                      boxShadow: '0 4px 16px rgba(255, 107, 74, 0.3)',
+                <div ref={messagesEndRef} />
+                
+                {/* Typing indicator - simple and visible */}
+                {typing === selectedChat && selectedChat && (
+                  <div 
+                    id="typingIndicator"
+                    style={{ 
+                      color: 'var(--text-black)',
+                      fontStyle: 'italic',
+                      fontSize: '0.9rem',
+                      padding: '8px 16px',
+                      minHeight: '20px',
                       display: 'flex',
                       alignItems: 'center',
-                      gap: '14px',
-                      border: '2px solid var(--primary-coral)',
-                      maxWidth: 'fit-content',
-                      position: 'relative'
+                      gap: '8px',
+                      animation: 'fadeIn 0.3s ease-in'
+                    }}
+                  >
+                    <span style={{
+                      display: 'inline-flex',
+                      gap: '4px',
+                      alignItems: 'center'
                     }}>
-                      <div style={{
-                        display: 'flex',
-                        gap: '6px',
-                        alignItems: 'center',
-                        paddingRight: '6px'
-                      }}>
-                        <span style={{
-                          width: '14px',
-                          height: '14px',
-                          borderRadius: '50%',
-                          backgroundColor: '#4CAF50',
-                          animation: 'typing-dot 1.4s infinite',
-                          animationDelay: '0s',
-                          boxShadow: '0 0 8px rgba(76, 175, 80, 0.8)'
-                        }}></span>
-                        <span style={{
-                          width: '14px',
-                          height: '14px',
-                          borderRadius: '50%',
-                          backgroundColor: '#4CAF50',
-                          animation: 'typing-dot 1.4s infinite',
-                          animationDelay: '0.2s',
-                          boxShadow: '0 0 8px rgba(76, 175, 80, 0.8)'
-                        }}></span>
-                        <span style={{
-                          width: '14px',
-                          height: '14px',
-                          borderRadius: '50%',
-                          backgroundColor: '#4CAF50',
-                          animation: 'typing-dot 1.4s infinite',
-                          animationDelay: '0.4s',
-                          boxShadow: '0 0 8px rgba(76, 175, 80, 0.8)'
-                        }}></span>
-                      </div>
-                      <span style={{ 
-                        fontWeight: 700,
-                        color: 'var(--text-black)',
-                        fontSize: '1rem',
-                        fontStyle: 'italic',
-                        textShadow: '0 1px 2px rgba(0, 0, 0, 0.1)'
-                      }}>
-                        {chatUsers[selectedChat]?.name || `User ${selectedChat}`} is typing...
-                      </span>
-                    </div>
+                      <span style={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '50%',
+                        backgroundColor: 'var(--text-black)',
+                        animation: 'typing-dot 1.4s infinite',
+                        animationDelay: '0s',
+                        display: 'inline-block'
+                      }}></span>
+                      <span style={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '50%',
+                        backgroundColor: 'var(--text-black)',
+                        animation: 'typing-dot 1.4s infinite',
+                        animationDelay: '0.2s',
+                        display: 'inline-block'
+                      }}></span>
+                      <span style={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '50%',
+                        backgroundColor: 'var(--text-black)',
+                        animation: 'typing-dot 1.4s infinite',
+                        animationDelay: '0.4s',
+                        display: 'inline-block'
+                      }}></span>
+                    </span>
+                    <span>
+                      {chatUsers[selectedChat]?.name || `User ${selectedChat}`} is typing...
+                    </span>
                   </div>
                 )}
-                
-                <div ref={messagesEndRef} />
               </div>
 
               {/* Message Input */}
