@@ -21,7 +21,7 @@ type MatchScore struct {
 func CalculateEnhancedMatchScore(currentProfile, targetProfile models.Profile) MatchScore {
 	var score MatchScore
 
-	// 1. Location Matching (30% weight) - ✅ ENHANCED with proximity
+	// 1. Location Matching (30% weight) with proximity
 	score.LocationScore = calculateEnhancedLocationScore(currentProfile, targetProfile)
 
 	// If location score is 0 (too far away), return early with 0 total score
@@ -55,7 +55,7 @@ func CalculateEnhancedMatchScore(currentProfile, targetProfile models.Profile) M
 	return score
 }
 
-// ✅ NEW: Enhanced location scoring with proximity calculation
+// Location scoring with proximity calculation
 func calculateEnhancedLocationScore(profile1, profile2 models.Profile) int {
 	// If either profile doesn't have location data, use basic string matching
 	if !profile1.HasLocationData() || !profile2.HasLocationData() {
@@ -63,7 +63,7 @@ func calculateEnhancedLocationScore(profile1, profile2 models.Profile) int {
 	}
 
 	// Calculate distance between coordinates
-	distance := CalculateDistance( // ✅ FIXED: Changed to exported function
+	distance := CalculateDistance( 
 		profile1.Latitude, profile1.Longitude,
 		profile2.Latitude, profile2.Longitude,
 	)
@@ -82,7 +82,6 @@ func calculateEnhancedLocationScore(profile1, profile2 models.Profile) int {
 	return 0
 }
 
-// ✅ FIXED: CalculateDistance is now exported (capitalized)
 func CalculateDistance(lat1, lon1, lat2, lon2 float64) float64 {
 	const R = 6371 // Earth radius in kilometers
 
