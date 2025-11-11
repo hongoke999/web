@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 type MatchTestRequest struct {
@@ -51,15 +52,27 @@ func GetDatabaseInfo(c *gin.Context) {
 	})
 }
 
-// SeedTestData seeds the database with test users
+// SeedTestData seeds the database with 100 test users
 func SeedTestData(c *gin.Context) {
 	db := database.GetDB()
+	
+	// Clear existing data first for a fresh start
+	if err := clearExistingData(db); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to clear existing data: " + err.Error()})
+		return
+	}
+	
+	// Seed with comprehensive data (100 users)
 	if err := scripts.SeedComprehensiveData(db); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Test data seeded successfully"})
+	c.JSON(http.StatusOK, gin.H{
+		"message":      "100 users seeded successfully", 
+		"users_created": 100,
+		"note":         "Database cleared and fresh data loaded",
+	})
 }
 
 // TestMatchingAlgorithm tests the matching between two profiles
@@ -123,4 +136,19 @@ func generateMatchExplanation(score utils.MatchScore, shouldMatch bool) string {
 	}
 
 	return explanation
+}
+
+// Helper function to clear existing data
+func clearExistingData(db *gorm.DB) error {
+	// Delete in reverse order of dependencies
+	if err := db.Exec("DELETE FROM connections").Error; err != nil {
+		return err
+	}
+	if err := db.Exec("DELETE FROM profiles").Error; err != nil {
+		return err
+	}
+	if err := db.Exec("DELETE FROM users").Error; err != nil {
+		return err
+	}
+	return nil
 }
