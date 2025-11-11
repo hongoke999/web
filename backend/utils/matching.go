@@ -3,6 +3,7 @@ package utils
 import (
 	"encoding/json"
 	"matchme/backend/models"
+	"math"
 	"strings"
 )
 
@@ -16,12 +17,17 @@ type MatchScore struct {
 	LookingForScore int `json:"looking_for_score"`
 }
 
-// CalculateEnhancedMatchScore calculates compatibility with weighted factors
+// CalculateEnhancedMatchScore calculates compatibility with weighted factors and proximity filtering
 func CalculateEnhancedMatchScore(currentProfile, targetProfile models.Profile) MatchScore {
 	var score MatchScore
 
-	// 1. Location Matching (30% weight)
-	score.LocationScore = calculateLocationScore(currentProfile.Location, targetProfile.Location)
+	// 1. Location Matching (30% weight) - ✅ ENHANCED with proximity
+	score.LocationScore = calculateEnhancedLocationScore(currentProfile, targetProfile)
+
+	// If location score is 0 (too far away), return early with 0 total score
+	if score.LocationScore == 0 {
+		return MatchScore{TotalScore: 0}
+	}
 
 	// 2. Interest Matching (25% weight)
 	score.InterestScore = calculateInterestScore(currentProfile.Interests, targetProfile.Interests)
@@ -49,12 +55,64 @@ func CalculateEnhancedMatchScore(currentProfile, targetProfile models.Profile) M
 	return score
 }
 
-func calculateLocationScore(loc1, loc2 string) int {
+// ✅ NEW: Enhanced location scoring with proximity calculation
+func calculateEnhancedLocationScore(profile1, profile2 models.Profile) int {
+	// If either profile doesn't have location data, use basic string matching
+	if !profile1.HasLocationData() || !profile2.HasLocationData() {
+		return calculateBasicLocationScore(profile1.Location, profile2.Location)
+	}
+
+	// Calculate distance between coordinates
+	distance := calculateDistance(
+		profile1.Latitude, profile1.Longitude,
+		profile2.Latitude, profile2.Longitude,
+	)
+
+	// Use the stricter distance limit (the smaller of the two max distances)
+	maxDistance := min(profile1.MaxDistance, profile2.MaxDistance)
+
+	// If within range, calculate proximity score
+	if distance <= float64(maxDistance) {
+		// Score based on proximity (closer = higher score)
+		proximityRatio := 1 - (distance / float64(maxDistance))
+		return int(proximityRatio * 100)
+	}
+
+	// Too far away - no match
+	return 0
+}
+
+// ✅ NEW: Calculate distance between two coordinates using Haversine formula
+func calculateDistance(lat1, lon1, lat2, lon2 float64) float64 {
+	const R = 6371 // Earth radius in kilometers
+
+	// Convert to radians
+	lat1Rad := lat1 * math.Pi / 180
+	lon1Rad := lon1 * math.Pi / 180
+	lat2Rad := lat2 * math.Pi / 180
+	lon2Rad := lon2 * math.Pi / 180
+
+	// Haversine formula
+	dlat := lat2Rad - lat1Rad
+	dlon := lon2Rad - lon1Rad
+
+	a := math.Sin(dlat/2)*math.Sin(dlat/2) +
+		math.Cos(lat1Rad)*math.Cos(lat2Rad)*
+			math.Sin(dlon/2)*math.Sin(dlon/2)
+
+	c := 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
+	distance := R * c
+
+	return distance
+}
+
+// Basic location scoring for profiles without coordinates
+func calculateBasicLocationScore(loc1, loc2 string) int {
 	if loc1 == loc2 {
 		return 100
 	}
 
-	// Simple city matching - can be enhanced with coordinates later
+	// Simple city matching
 	if strings.EqualFold(loc1, loc2) {
 		return 100
 	}
@@ -181,4 +239,11 @@ func splitAndTrim(input string) []string {
 		}
 	}
 	return result
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }

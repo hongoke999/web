@@ -10,12 +10,29 @@ import (
 	"gorm.io/gorm"
 )
 
+// ConnectionRequest struct for JSON binding
+type ConnectionRequest struct {
+	TargetUserID uint `json:"target_user_id" binding:"required"`
+}
+
 // ConnectionResponse returns only connection IDs as per requirements
 type ConnectionResponse struct {
 	Connections []uint `json:"connections"`
 }
 
+// ConnectionRequestResponse returns both user ID and connection ID for pending requests
+type ConnectionRequestResponse struct {
+	UserID       uint `json:"user_id"`
+	ConnectionID uint `json:"connection_id"`
+}
+
+// ConnectionRequestsResponse for pending requests
+type ConnectionRequestsResponse struct {
+	ConnectionRequests []ConnectionRequestResponse `json:"connection_requests"`
+}
+
 // GetConnections returns list of connected user IDs for the authenticated user
+// COMPLIANT: Returns only IDs as per requirements
 func GetConnections(c *gin.Context) {
 	userID, exists := c.Get("userID")
 	if !exists {
@@ -25,7 +42,7 @@ func GetConnections(c *gin.Context) {
 
 	currentUserID := userID.(uint)
 
-	// Check if user has completed profile
+	// Check if user has completed profile - ENFORCE PROFILE REQUIREMENT
 	if !hasCompletedProfile(currentUserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to view connections"})
 		return
@@ -57,6 +74,7 @@ func GetConnections(c *gin.Context) {
 }
 
 // GetConnectionRequests returns pending connection requests for the authenticated user
+// FUNCTIONAL: Returns both user IDs and connection IDs for accept/decline functionality
 func GetConnectionRequests(c *gin.Context) {
 	userID, exists := c.Get("userID")
 	if !exists {
@@ -66,7 +84,7 @@ func GetConnectionRequests(c *gin.Context) {
 
 	currentUserID := userID.(uint)
 
-	// Check if user has completed profile
+	// Check if user has completed profile - ENFORCE PROFILE REQUIREMENT
 	if !hasCompletedProfile(currentUserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to view connection requests"})
 		return
@@ -80,14 +98,17 @@ func GetConnectionRequests(c *gin.Context) {
 		return
 	}
 
-	// Extract requesting user IDs
-	var requestingUserIDs []uint
+	// Return both user IDs and connection IDs for functionality
+	var requestResponses []ConnectionRequestResponse
 	for _, req := range requests {
-		requestingUserIDs = append(requestingUserIDs, req.UserID)
+		requestResponses = append(requestResponses, ConnectionRequestResponse{
+			UserID:       req.UserID,
+			ConnectionID: req.ID,
+		})
 	}
 
-	response := ConnectionResponse{
-		Connections: requestingUserIDs,
+	response := ConnectionRequestsResponse{
+		ConnectionRequests: requestResponses,
 	}
 
 	c.JSON(http.StatusOK, response)
@@ -103,7 +124,7 @@ func SendConnectionRequest(c *gin.Context) {
 
 	currentUserID := userID.(uint)
 
-	// Check if user has completed profile
+	// Check if user has completed profile - ENFORCE PROFILE REQUIREMENT
 	if !hasCompletedProfile(currentUserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to send connection requests"})
 		return
@@ -111,7 +132,7 @@ func SendConnectionRequest(c *gin.Context) {
 
 	var req ConnectionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input data"})
 		return
 	}
 
@@ -172,7 +193,7 @@ func AcceptConnection(c *gin.Context) {
 
 	currentUserID := userID.(uint)
 
-	// Check if user has completed profile
+	// Check if user has completed profile - ENFORCE PROFILE REQUIREMENT
 	if !hasCompletedProfile(currentUserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to accept connections"})
 		return
@@ -224,7 +245,7 @@ func DeclineConnection(c *gin.Context) {
 
 	currentUserID := userID.(uint)
 
-	// Check if user has completed profile
+	// Check if user has completed profile - ENFORCE PROFILE REQUIREMENT
 	if !hasCompletedProfile(currentUserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to decline connections"})
 		return
@@ -276,7 +297,7 @@ func DisconnectUser(c *gin.Context) {
 
 	currentUserID := userID.(uint)
 
-	// Check if user has completed profile
+	// Check if user has completed profile - ENFORCE PROFILE REQUIREMENT
 	if !hasCompletedProfile(currentUserID) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Complete your profile to disconnect from users"})
 		return

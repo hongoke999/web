@@ -66,7 +66,7 @@ func SeedTestData(c *gin.Context) {
 func TestMatchingAlgorithm(c *gin.Context) {
 	var req MatchTestRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input data"})
 		return
 	}
 

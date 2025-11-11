@@ -14,14 +14,18 @@ func hasCompletedProfile(userID uint) bool {
 	}
 	
 	// Check if profile meets minimum requirements (at least 5 biographical points)
-	return profile.GetBiographicalPoints() >= 5
+	// AND has required fields filled
+	return profile.GetBiographicalPoints() >= 5 && 
+	       profile.FirstName != "" && 
+	       profile.LastName != "" && 
+	       profile.Location != ""
 }
 
 // Helper function to check if users are connected
 func areUsersConnected(userID1, userID2 uint) bool {
 	var count int64
 	database.DB.Model(&models.Connection{}).
-		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
+		Where("((user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?))",
 			userID1, userID2, userID2, userID1).
 		Where("status = ?", "accepted").
 		Count(&count)
@@ -29,16 +33,27 @@ func areUsersConnected(userID1, userID2 uint) bool {
 }
 
 // Helper function to check if users can view each other's profiles
+// Never reveal whether a user exists if access is denied
 func canViewProfile(viewerID, targetID uint) bool {
 	// User can always view their own profile
 	if viewerID == targetID {
 		return true
 	}
 
+	// First, verify target user exists and has completed profile
+	var targetUser models.User
+	var targetProfile models.Profile
+	if err := database.DB.First(&targetUser, targetID).Error; err != nil {
+		return false // User doesn't exist
+	}
+	if err := database.DB.Where("user_id = ?", targetID).First(&targetProfile).Error; err != nil {
+		return false // Profile not completed
+	}
+
 	// Check if users are connected (accepted connection)
 	var connectionCount int64
 	database.DB.Model(&models.Connection{}).
-		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
+		Where("((user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?))",
 			viewerID, targetID, targetID, viewerID).
 		Where("status = ?", "accepted").
 		Count(&connectionCount)
@@ -49,7 +64,7 @@ func canViewProfile(viewerID, targetID uint) bool {
 	// Check if there's a pending connection request between them
 	var requestCount int64
 	database.DB.Model(&models.Connection{}).
-		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
+		Where("((user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?))",
 			viewerID, targetID, targetID, viewerID).
 		Where("status = ?", "pending").
 		Count(&requestCount)
@@ -57,14 +72,22 @@ func canViewProfile(viewerID, targetID uint) bool {
 		return true
 	}
 
-	// Check if they are recommended to each other (using the same logic as recommendations)
+	// Check if they are recommended to each other
 	return isRecommended(viewerID, targetID)
 }
 
 // Helper function to check if two users would be recommended to each other
 func isRecommended(userID1, userID2 uint) bool {
-	// Get both users' profiles
+	// First verify both users exist and have completed profiles
+	var user1, user2 models.User
 	var profile1, profile2 models.Profile
+	
+	if err := database.DB.First(&user1, userID1).Error; err != nil {
+		return false
+	}
+	if err := database.DB.First(&user2, userID2).Error; err != nil {
+		return false
+	}
 	if err := database.DB.Where("user_id = ?", userID1).First(&profile1).Error; err != nil {
 		return false
 	}
@@ -77,4 +100,28 @@ func isRecommended(userID1, userID2 uint) bool {
 	
 	// Use the same threshold as recommendations (30 points)
 	return matchScore.TotalScore >= 30
+}
+
+// Helper function to get connection between two users
+func getConnectionBetweenUsers(userID1, userID2 uint) (*models.Connection, error) {
+	var connection models.Connection
+	err := database.DB.
+		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
+			userID1, userID2, userID2, userID1).
+		First(&connection).Error
+		
+	if err != nil {
+		return nil, err
+	}
+	return &connection, nil
+}
+
+// Helper function to check if user has any existing interaction (connection or dismissal)
+func isAlreadyInteracted(userID1, userID2 uint) bool {
+	var count int64
+	database.DB.Model(&models.Connection{}).
+		Where("(user_id = ? AND target_user_id = ?) OR (user_id = ? AND target_user_id = ?)",
+			userID1, userID2, userID2, userID1).
+		Count(&count)
+	return count > 0
 }

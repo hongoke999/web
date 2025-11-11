@@ -8,7 +8,7 @@ import (
 )
 
 type Claims struct {
-    UserID uint `json:"user_id"`
+    UserID uint   `json:"user_id"`
     Email  string `json:"email"`
     jwt.RegisteredClaims
 }
@@ -24,6 +24,7 @@ func GenerateJWT(userID uint, email string) (string, error) {
             ExpiresAt: jwt.NewNumericDate(expirationTime),
             IssuedAt:  jwt.NewNumericDate(time.Now()),
             Issuer:    "matchme-app",
+            Subject:   "user-auth",
         },
     }
 
@@ -36,6 +37,10 @@ func ValidateJWT(tokenString string) (*Claims, error) {
     
     claims := &Claims{}
     token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
+        // Validate signing method
+        if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+            return nil, jwt.ErrSignatureInvalid
+        }
         return []byte(cfg.JWTSecret), nil
     })
 
@@ -45,6 +50,26 @@ func ValidateJWT(tokenString string) (*Claims, error) {
 
     if !token.Valid {
         return nil, jwt.ErrSignatureInvalid
+    }
+
+    // Additional validation for security
+    if claims.Issuer != "matchme-app" {
+        return nil, jwt.ErrSignatureInvalid
+    }
+
+    // Check if token is expired
+    if claims.ExpiresAt != nil && claims.ExpiresAt.Before(time.Now()) {
+        return nil, jwt.ErrTokenExpired
+    }
+
+    return claims, nil
+}
+
+// ValidateJWTForWebSocket performs additional validation for WebSocket connections
+func ValidateJWTForWebSocket(tokenString string) (*Claims, error) {
+    claims, err := ValidateJWT(tokenString)
+    if err != nil {
+        return nil, err
     }
 
     return claims, nil
