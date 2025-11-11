@@ -4,7 +4,10 @@ go 1.24.0
 
 toolchain go1.24.9
 
-require github.com/gin-gonic/gin v1.11.0
+require (
+	github.com/gin-gonic/gin v1.11.0
+	github.com/gorilla/websocket v1.5.3
+)
 
 require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect

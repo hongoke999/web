@@ -152,6 +152,7 @@ html, body, #root {
 
 body {
   font-family: 'Inter', sans-serif;
+  font-size: 18px;
   background: linear-gradient(135deg, #fef8f3 0%, #fff5ed 25%, #fff2e8 50%, #fef0e6 75%, #feede3 100%);
   background-attachment: fixed;
   color: var(--text-black);
@@ -190,12 +191,12 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--text-black);
 }
 
-h1 { font-size: 2.5rem; }
-h2 { font-size: 2rem; }
-h3 { font-size: 1.5rem; }
-h4 { font-size: 1.25rem; }
-h5 { font-size: 1.125rem; }
-h6 { font-size: 1rem; }
+h1 { font-size: 2.75rem; }
+h2 { font-size: 2.25rem; }
+h3 { font-size: 1.75rem; }
+h4 { font-size: 1.5rem; }
+h5 { font-size: 1.25rem; }
+h6 { font-size: 1.125rem; }
 
 
 header {
@@ -362,7 +363,7 @@ nav a.active::after {
 .username {
   font-weight: 500;
   color: var(--text-black);
-  font-size: 0.95rem;
+  font-size: 1.05rem;
 }
 
 .btn {
@@ -378,7 +379,7 @@ nav a.active::after {
   color: var(--text-black);
   transition: all var(--transform-speed) var(--transform-ease);
   font-family: 'Inter', sans-serif;
-  font-size: 1rem;
+  font-size: 1.1rem;
   border-radius: var(--radius);
   position: relative;
   overflow: hidden;
@@ -486,7 +487,7 @@ nav a.active::after {
 
 .btn-sm {
   padding: 6px 12px;
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
 .btn:disabled {
@@ -563,7 +564,7 @@ nav a.active::after {
 
 .card-subtitle {
   color: var(--text-gray);
-  font-size: 0.875rem;
+  font-size: 1rem;
   margin-top: var(--space-1);
 }
 
@@ -638,7 +639,7 @@ select {
   font-family: 'Inter', sans-serif;
   background: rgba(255, 255, 255, 0.9);
   backdrop-filter: blur(10px);
-  font-size: 1rem;
+  font-size: 1.1rem;
   border-radius: var(--radius);
   transition: all var(--transform-speed) var(--transform-ease);
   box-shadow: 0 2px 8px rgba(26, 26, 26, 0.05);
@@ -735,7 +736,7 @@ textarea::placeholder {
 
 .error-message {
   color: var(--error-500);
-  font-size: 0.875rem;
+  font-size: 1rem;
   margin-top: var(--space-1);
   display: flex;
   align-items: center;
@@ -945,7 +946,7 @@ textarea::placeholder {
   margin-bottom: var(--space-2);
   font-weight: 600;
   color: var(--text-black);
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   letter-spacing: 0.01em;
 }
 
@@ -957,7 +958,7 @@ textarea::placeholder {
   font-family: 'Inter', sans-serif;
   background: rgba(255, 255, 255, 0.8);
   backdrop-filter: blur(10px);
-  font-size: 1rem;
+  font-size: 1.1rem;
   border-radius: var(--radius);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   box-shadow: 0 2px 8px rgba(26, 26, 26, 0.06);
@@ -1018,7 +1019,7 @@ textarea::placeholder {
 .login-text {
   text-align: center;
   margin-top: var(--space-6);
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   color: var(--text-gray);
   position: relative;
   z-index: 2;
@@ -1235,14 +1236,14 @@ textarea::placeholder {
   overflow: hidden;
 }
 
-.text-xs { font-size: 0.75rem; }
-.text-sm { font-size: 0.875rem; }
-.text-base { font-size: 1rem; }
-.text-lg { font-size: 1.125rem; }
-.text-xl { font-size: 1.25rem; }
-.text-2xl { font-size: 1.5rem; }
-.text-3xl { font-size: 1.875rem; }
-.text-4xl { font-size: 2.25rem; }
+.text-xs { font-size: 0.875rem; }
+.text-sm { font-size: 1rem; }
+.text-base { font-size: 1.125rem; }
+.text-lg { font-size: 1.25rem; }
+.text-xl { font-size: 1.5rem; }
+.text-2xl { font-size: 1.75rem; }
+.text-3xl { font-size: 2.125rem; }
+.text-4xl { font-size: 2.5rem; }
 
 .font-normal { font-weight: 400; }
 .font-medium { font-weight: 500; }
@@ -1363,7 +1364,7 @@ textarea::placeholder {
   align-items: center;
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-full);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1470,7 +1471,7 @@ textarea::placeholder {
   margin-left: -60px;
   opacity: 0;
   transition: var(--transition);
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
 .tooltip .tooltip-text::after {
@@ -1548,6 +1549,28 @@ textarea::placeholder {
 
 .animate-bounce {
   animation: bounce 1s infinite;
+}
+
+@keyframes typing-dot {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.7;
+  }
+  30% {
+    transform: translateY(-10px);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes bounce {
