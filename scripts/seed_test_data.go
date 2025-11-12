@@ -30,6 +30,7 @@ func SeedTestData(db *gorm.DB) error {
 				Food:       "italian,vegetarian",
 				Activities: "hiking,yoga",
 				LookingFor: "Someone who loves nature",
+				AvatarURL:  "https://api.dicebear.com/7.x/avataaars/svg?seed=Alice-Smith",
 			},
 		},
 		{
@@ -45,6 +46,7 @@ func SeedTestData(db *gorm.DB) error {
 				Food:       "vegetarian,mediterranean",
 				Activities: "hiking,photography",
 				LookingFor: "Adventure partner",
+				AvatarURL:  "https://api.dicebear.com/7.x/avataaars/svg?seed=Bob-Johnson",
 			},
 		},
 		// Poor match examples (different location, different interests)
@@ -61,6 +63,7 @@ func SeedTestData(db *gorm.DB) error {
 				Food:       "fastfood",
 				Activities: "gaming,netflix",
 				LookingFor: "Gaming buddy",
+				AvatarURL:  "https://api.dicebear.com/7.x/avataaars/svg?seed=Charlie-Brown",
 			},
 		},
 		{
@@ -76,6 +79,7 @@ func SeedTestData(db *gorm.DB) error {
 				Food:       "healthy,organic",
 				Activities: "gym,running",
 				LookingFor: "Fitness partner",
+				AvatarURL:  "https://api.dicebear.com/7.x/avataaars/svg?seed=Diana-Prince",
 			},
 		},
 	}

@@ -130,6 +130,13 @@ var finnishLastNames = []string{
 	"Rissanen", "Koskela", "Peltola", "Hanninen", "Mikkonen", "Leskinen", "Moilanen", "Pulkkinen", "Seppälä", "Kemppainen",
 }
 
+// Placeholder avatar URLs - using a service that provides consistent avatars based on user ID
+var placeholderAvatars = []string{
+	"https://api.dicebear.com/7.x/avataaars/svg?seed=",
+	"https://api.dicebear.com/7.x/micah/svg?seed=",
+	"https://api.dicebear.com/7.x/personas/svg?seed=",
+}
+
 // Track used emails to avoid duplicates
 var usedEmails = make(map[string]bool)
 
@@ -322,6 +329,9 @@ func createUserWithProfile(db *gorm.DB, userData struct {
 	maxDistance := maxDistanceOptions[rand.Intn(len(maxDistanceOptions))]
 	preferredDistance := preferredDistanceOptions[rand.Intn(len(preferredDistanceOptions))]
 
+	// Generate placeholder avatar URL
+	avatarURL := generatePlaceholderAvatar(user.ID, userData.FirstName, userData.LastName)
+
 	// Create profile with coordinates and distance preferences
 	profile := models.Profile{
 		UserID:           user.ID,
@@ -338,7 +348,7 @@ func createUserWithProfile(db *gorm.DB, userData struct {
 		Food:             string(foodJSON),
 		Activities:       string(activitiesJSON),
 		LookingFor:       string(lookingForJSON),
-		AvatarURL:        "", // Will be set to placeholder later
+		AvatarURL:        avatarURL, // Set placeholder avatar
 	}
 
 	if err := db.Create(&profile).Error; err != nil {
@@ -347,10 +357,18 @@ func createUserWithProfile(db *gorm.DB, userData struct {
 		return fmt.Errorf("failed to create profile: %v", err)
 	}
 
-	log.Printf("Created profile for %s %s in %s (Lat: %.4f, Lng: %.4f, MaxDistance: %dkm, Preferred: %s)", 
-		userData.FirstName, userData.LastName, userData.Location, latitude, longitude, maxDistance, preferredDistance)
+	log.Printf("Created profile for %s %s in %s (Lat: %.4f, Lng: %.4f, MaxDistance: %dkm, Preferred: %s, Avatar: %s)", 
+		userData.FirstName, userData.LastName, userData.Location, latitude, longitude, maxDistance, preferredDistance, avatarURL)
 
 	return nil
+}
+
+// Helper function to generate placeholder avatar URL
+func generatePlaceholderAvatar(userID uint, firstName, lastName string) string {
+	// Use DiceBear API to generate consistent avatars based on user data
+	seed := fmt.Sprintf("%s-%s-%d", firstName, lastName, userID)
+	avatarStyle := safeRandomChoice(placeholderAvatars)
+	return avatarStyle + seed
 }
 
 // Helper function to normalize city names for coordinate lookup

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
+	"fmt"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -76,7 +76,7 @@ func GetCurrentUserProfile(c *gin.Context) {
 			Food:             profile.Food,
 			Activities:       profile.Activities,
 			LookingFor:       profile.LookingFor,
-			AvatarURL:        profile.AvatarURL,
+			AvatarURL:        getAvatarURL(profile.AvatarURL, profile.UserID, profile.FirstName, profile.LastName),
 			CreatedAt:        profile.CreatedAt.Format(time.RFC3339),
 			UpdatedAt:        profile.UpdatedAt.Format(time.RFC3339),
 		}
@@ -120,6 +120,11 @@ func CreateOrUpdateProfile(c *gin.Context) {
 	}
 	if req.MaxDistance > 1000 {
 		req.MaxDistance = 1000 // Cap at 1000km
+	}
+
+	// Generate placeholder avatar if none provided
+	if req.AvatarURL == "" {
+		req.AvatarURL = generatePlaceholderAvatar(userID.(uint), req.FirstName, req.LastName)
 	}
 
 	profile := models.Profile{
@@ -203,7 +208,7 @@ func GetUserPublicProfile(c *gin.Context) {
 		"last_name":  profile.LastName,
 		"bio":        profile.Bio,
 		"location":   profile.Location,
-		"avatar_url": profile.AvatarURL,
+		"avatar_url": getAvatarURL(profile.AvatarURL, profile.UserID, profile.FirstName, profile.LastName),
 		"created_at": profile.CreatedAt.Format(time.RFC3339),
 	}
 	c.JSON(http.StatusOK, publicProfile)
@@ -248,4 +253,20 @@ func GetUserBio(c *gin.Context) {
 		"location":    profile.Location,
 	}
 	c.JSON(http.StatusOK, bioData)
+}
+
+// Helper function to get avatar URL - returns placeholder if empty
+func getAvatarURL(avatarURL string, userID uint, firstName, lastName string) string {
+	if avatarURL == "" {
+		return generatePlaceholderAvatar(userID, firstName, lastName)
+	}
+	return avatarURL
+}
+
+// Helper function to generate placeholder avatar URL
+func generatePlaceholderAvatar(userID uint, firstName, lastName string) string {
+	// Use DiceBear API to generate consistent avatars based on user data
+	seed := strings.ToLower(fmt.Sprintf("%s-%s-%d", firstName, lastName, userID))
+	// Use a simple avatar style
+	return "https://api.dicebear.com/7.x/avataaars/svg?seed=" + seed
 }
