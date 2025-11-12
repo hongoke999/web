@@ -256,18 +256,35 @@ func SeedIfEmpty(db *gorm.DB, minUsers int) error {
 func clearExistingData(db *gorm.DB) error {
 	log.Println("Clearing existing data...")
 	
-	// Use raw SQL queries to avoid prepared statement caching
-	queries := []string{
-		"DELETE FROM chats",
-		"DELETE FROM messages", 
-		"DELETE FROM connections",
-		"DELETE FROM profiles",
-		"DELETE FROM users",
+	// ✅ FIXED: PostgreSQL-compatible data clearing using TRUNCATE with CASCADE
+	// Disable foreign key checks for PostgreSQL
+	if err := db.Exec("SET session_replication_role = 'replica'").Error; err != nil {
+		log.Printf("Warning: Could not disable foreign key checks: %v", err)
 	}
 	
-	for _, query := range queries {
-		if err := db.Exec(query).Error; err != nil {
-			log.Printf("Warning: Could not execute %s: %v", query, err)
+	tables := []string{"chats", "messages", "connections", "profiles", "users"}
+	
+	for _, table := range tables {
+		// Use TRUNCATE for PostgreSQL (faster and resets sequences)
+		if err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s CASCADE", table)).Error; err != nil {
+			log.Printf("Warning: Could not truncate table %s: %v", table, err)
+			// Fallback to DELETE if TRUNCATE fails
+			if err := db.Exec(fmt.Sprintf("DELETE FROM %s", table)).Error; err != nil {
+				log.Printf("Warning: Could not delete from table %s: %v", table, err)
+			}
+		}
+	}
+	
+	// Re-enable foreign key checks
+	if err := db.Exec("SET session_replication_role = 'origin'").Error; err != nil {
+		log.Printf("Warning: Could not re-enable foreign key checks: %v", err)
+	}
+	
+	// Reset sequences for PostgreSQL
+	sequences := []string{"users_id_seq", "connections_id_seq", "messages_id_seq", "chats_user_id_seq"}
+	for _, seq := range sequences {
+		if err := db.Exec(fmt.Sprintf("ALTER SEQUENCE %s RESTART WITH 1", seq)).Error; err != nil {
+			log.Printf("Warning: Could not reset sequence %s: %v", seq, err)
 		}
 	}
 	

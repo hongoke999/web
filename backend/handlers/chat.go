@@ -30,13 +30,13 @@ type MessageResponse struct {
 }
 
 type ConversationResponse struct {
-	OtherUserID    uint      `json:"other_user_id"`
-	OtherUserName  string    `json:"other_user_name"`
-	OtherUserAvatar string   `json:"other_user_avatar"`
-	LastMessage    string    `json:"last_message"`
-	LastMessageAt  string    `json:"last_message_at"`
-	UnreadCount    int       `json:"unread_count"`
-	IsOnline       bool      `json:"is_online"`
+	OtherUserID    uint   `json:"other_user_id"`
+	OtherUserName  string `json:"other_user_name"`
+	OtherUserAvatar string `json:"other_user_avatar"`
+	LastMessage    string `json:"last_message"`
+	LastMessageAt  string `json:"last_message_at"`
+	UnreadCount    int    `json:"unread_count"`
+	IsOnline       bool   `json:"is_online"`
 }
 
 type TypingRequest struct {
@@ -224,54 +224,65 @@ func GetConversations(c *gin.Context) {
 		return
 	}
 
-	var conversations []struct {
+	// ✅ FIXED: PostgreSQL compatible approach using GORM instead of complex raw SQL
+	type ConversationData struct {
 		OtherUserID   uint      `json:"other_user_id"`
 		LastMessage   string    `json:"last_message"`
 		LastMessageAt time.Time `json:"last_message_at"`
 		UnreadCount   int       `json:"unread_count"`
 	}
 
-	// Get conversations with last message and unread count
-	if err := database.DB.Raw(`
-		WITH UserMessages AS (
-			SELECT 
-				CASE 
-					WHEN sender_id = ? THEN receiver_id 
-					ELSE sender_id 
-				END as other_user_id,
-				content,
-				created_at,
-				read,
-				ROW_NUMBER() OVER (PARTITION BY 
-					CASE 
-						WHEN sender_id = ? THEN receiver_id 
-						ELSE sender_id 
-					END 
-					ORDER BY created_at DESC
-				) as rn
-			FROM messages 
-			WHERE sender_id = ? OR receiver_id = ?
-		),
-		UnreadCounts AS (
-			SELECT 
-				sender_id as other_user_id,
-				COUNT(*) as unread_count
-			FROM messages 
-			WHERE receiver_id = ? AND read = false
-			GROUP BY sender_id
-		)
-		SELECT 
-			um.other_user_id,
-			um.content as last_message,
-			um.created_at as last_message_at,
-			COALESCE(uc.unread_count, 0) as unread_count
-		FROM UserMessages um
-		LEFT JOIN UnreadCounts uc ON um.other_user_id = uc.other_user_id
-		WHERE um.rn = 1
-		ORDER BY um.created_at DESC
-	`, currentUserID, currentUserID, currentUserID, currentUserID, currentUserID).Scan(&conversations).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get conversations"})
+	var conversations []ConversationData
+
+	// Get all messages involving the current user, ordered by creation date
+	var messages []models.Message
+	if err := database.DB.
+		Where("sender_id = ? OR receiver_id = ?", currentUserID, currentUserID).
+		Order("created_at DESC").
+		Find(&messages).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get messages"})
 		return
+	}
+
+	// Process in memory to avoid complex PostgreSQL-specific SQL
+	conversationMap := make(map[uint]*ConversationData)
+	
+	for _, msg := range messages {
+		// Determine the other user in the conversation
+		var otherUserID uint
+		if msg.SenderID == currentUserID {
+			otherUserID = msg.ReceiverID
+		} else {
+			otherUserID = msg.SenderID
+		}
+
+		// Initialize conversation if it doesn't exist
+		if _, exists := conversationMap[otherUserID]; !exists {
+			conversationMap[otherUserID] = &ConversationData{
+				OtherUserID:   otherUserID,
+				LastMessage:   msg.Content,
+				LastMessageAt: msg.CreatedAt,
+				UnreadCount:   0,
+			}
+		}
+
+		conv := conversationMap[otherUserID]
+		
+		// Update last message if this one is newer
+		if msg.CreatedAt.After(conv.LastMessageAt) {
+			conv.LastMessage = msg.Content
+			conv.LastMessageAt = msg.CreatedAt
+		}
+
+		// Count unread messages (messages from others to current user that are unread)
+		if msg.ReceiverID == currentUserID && msg.SenderID == otherUserID && !msg.Read {
+			conv.UnreadCount++
+		}
+	}
+
+	// Convert map to slice
+	for _, conv := range conversationMap {
+		conversations = append(conversations, *conv)
 	}
 
 	// Get online users

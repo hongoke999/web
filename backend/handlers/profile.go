@@ -1,13 +1,14 @@
 package handlers
 
 import (
+	"fmt"
 	"matchme/backend/models"
 	"matchme/database"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
-	"fmt"
+
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )

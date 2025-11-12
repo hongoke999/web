@@ -6,6 +6,7 @@ import (
 	"matchme/backend/config"
 	"matchme/backend/models"
 	"os"
+	"strings"
 	"time"
 
 	"gorm.io/driver/postgres"
@@ -27,6 +28,7 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
         PrepareStmt: false,
         // ✅ Skip default transaction for better performance
         SkipDefaultTransaction: true,
+        // ✅ REMOVED: NamingStrategy as it's not available in this GORM version
     }
     
     if cfg.Environment == "development" {
@@ -46,11 +48,13 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
         }
     }
     
-    // Add parameters to disable prepared statements at the driver level
-    if databaseURL[len(databaseURL)-1] != '?' {
-        databaseURL += "?"
+    // ✅ FIXED: Proper PostgreSQL connection string with parameters
+    // Add PostgreSQL specific parameters
+    if strings.Contains(databaseURL, "?") {
+        databaseURL += "&sslmode=require&TimeZone=UTC"
+    } else {
+        databaseURL += "?sslmode=require&TimeZone=UTC"
     }
-    databaseURL += "prefer_simple_protocol=true"
     
     db, err = gorm.Open(postgres.Open(databaseURL), gormConfig)
     if err != nil {
@@ -65,9 +69,9 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
         return nil, fmt.Errorf("failed to get database instance: %w", err)
     }
     
-    // Configure connection pool
-    sqlDB.SetMaxIdleConns(2)
-    sqlDB.SetMaxOpenConns(10)
+    // Configure connection pool for PostgreSQL
+    sqlDB.SetMaxIdleConns(5)  // ✅ Increased for PostgreSQL
+    sqlDB.SetMaxOpenConns(20) // ✅ Increased for PostgreSQL
     sqlDB.SetConnMaxLifetime(30 * time.Minute)
     
     // Test with a simple query
@@ -83,7 +87,7 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
 func RunMigrations(db *gorm.DB) error {
     log.Println("Running database migrations...")
     
-    // Check if tables exist using a simple query
+    // Check if tables exist using a simple query (PostgreSQL compatible)
     var tableExists bool
     err := db.Raw("SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'users')").Scan(&tableExists).Error
     if err != nil {
