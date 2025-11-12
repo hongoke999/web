@@ -1,8 +1,10 @@
 package config
 
 import (
+    "log"
 	"os"
 	"strconv"
+    "github.com/joho/godotenv"
 )
 
 type Config struct {
@@ -15,16 +17,18 @@ type Config struct {
 }
 
 func Load() *Config {
-    env := getEnv("ENVIRONMENT", "development")
-    
-    // For development, use SQLite; for production, use PostgreSQL
-    var dbURL string
-    if env == "production" {
-        dbURL = getEnv("DATABASE_URL", "postgres://user:password@localhost:5432/matchme")
-    } else {
-        dbURL = getEnv("DATABASE_URL", "sqlite://matchme.db")
+        // Load .env file
+    err := godotenv.Load()
+    if err != nil {
+        log.Printf("Warning: Error loading .env file: %v", err)
+        log.Println("Falling back to environment variables...")
     }
 
+    env := getEnv("ENVIRONMENT", "development")
+    
+    // For both development and production, use PostgreSQL (Supabase)
+    dbURL := getEnv("DATABASE_URL", "postgresql://postgres.qkkesygpephfgnojvicp:h1t3n-m1tsurug1-ryu@aws-1-eu-west-1.pooler.supabase.com:6543/postgres")
+    
     // Auto-seeding configuration
     autoSeed := getEnvBool("AUTO_SEED", env == "development")
     minUsers := getEnvInt("MIN_USERS", 10)

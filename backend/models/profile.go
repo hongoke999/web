@@ -9,21 +9,21 @@ import (
 )
 
 type Profile struct {
-	UserID           uint    `gorm:"primaryKey" json:"user_id"`
-	FirstName        string  `gorm:"size:100;not null" json:"first_name"`
-	LastName         string  `gorm:"size:100;not null" json:"last_name"`
-	Bio              string  `gorm:"type:text" json:"bio"`
-	Location         string  `gorm:"size:100;not null" json:"location"`
-	Latitude         float64 `gorm:"type:decimal(10,8)" json:"latitude"`        // ✅ For proximity
-	Longitude        float64 `gorm:"type:decimal(11,8)" json:"longitude"`       // ✅ For proximity
-	MaxDistance      int     `gorm:"default:50" json:"max_distance"`            // ✅ Max distance in km
-	PreferredDistance string `gorm:"size:20;default:'any'" json:"preferred_distance"` // ✅ NEW: Preferred distance filter
-	Interests        string  `gorm:"type:text" json:"interests"`
-	Music            string  `gorm:"type:text" json:"music"`
-	Food             string  `gorm:"type:text" json:"food"`
-	Activities       string  `gorm:"type:text" json:"activities"`
-	LookingFor       string  `gorm:"type:text" json:"looking_for"`
-	AvatarURL        string  `gorm:"size:500" json:"avatar_url"`
+	UserID           uint      `gorm:"primaryKey" json:"user_id"`
+	FirstName        string    `gorm:"size:100;not null" json:"first_name"`
+	LastName         string    `gorm:"size:100;not null" json:"last_name"`
+	Bio              string    `gorm:"type:text" json:"bio"`
+	Location         string    `gorm:"size:100;not null" json:"location"`
+	Latitude         float64   `gorm:"type:decimal(10,8)" json:"latitude"`        
+	Longitude        float64   `gorm:"type:decimal(11,8)" json:"longitude"`       
+	MaxDistance      int       `gorm:"default:50" json:"max_distance"`            
+	PreferredDistance string   `gorm:"size:20;default:'any'" json:"preferred_distance"` 
+	Interests        string    `gorm:"type:text" json:"interests"`
+	Music            string    `gorm:"type:text" json:"music"`
+	Food             string    `gorm:"type:text" json:"food"`
+	Activities       string    `gorm:"type:text" json:"activities"`
+	LookingFor       string    `gorm:"type:text" json:"looking_for"`
+	AvatarURL        string    `gorm:"size:500" json:"avatar_url"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
 }
@@ -46,7 +46,7 @@ func (p *Profile) BeforeCreate(tx *gorm.DB) error {
 		p.MaxDistance = 50 // Default 50km
 	}
 	
-	// ✅ NEW: Set default preferred distance if not set
+	// Set default preferred distance if not set
 	if p.PreferredDistance == "" {
 		p.PreferredDistance = "any" // Options: "5", "10", "25", "50", "any"
 	}
@@ -89,11 +89,11 @@ func (p *Profile) GetBiographicalPoints() int {
 	if p.LookingFor != "" {
 		points++
 	}
-	// ✅ Location coordinates count as a data point
+	// Location coordinates count as a data point
 	if p.Latitude != 0 && p.Longitude != 0 {
 		points++
 	}
-	// ✅ Preferred distance counts as a data point
+	// Preferred distance counts as a data point
 	if p.PreferredDistance != "" {
 		points++
 	}
@@ -139,12 +139,12 @@ func (p *Profile) ParseLookingFor() ([]string, error) {
 	return lookingFor, nil
 }
 
-// ✅ Check if location data is complete
+// Check if location data is complete
 func (p *Profile) HasLocationData() bool {
 	return p.Latitude != 0 && p.Longitude != 0 && p.MaxDistance > 0
 }
 
-// ✅ ValidatePreferredDistance checks if preferred distance is valid
+// ValidatePreferredDistance checks if preferred distance is valid
 func (p *Profile) ValidatePreferredDistance() bool {
 	validDistances := map[string]bool{
 		"5":   true,

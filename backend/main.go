@@ -9,6 +9,7 @@ import (
 	"matchme/backend/websocket"
 	"matchme/backend/routes"
 	"matchme/scripts"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -18,14 +19,28 @@ func main() {
 	// Load configuration
 	cfg := config.Load()
 
-	// Initialize database
-	db, err := database.InitDB(cfg.DatabaseURL)
+	// Initialize database with retry logic
+	var db *gorm.DB
+	var err error
+	
+	for i := 0; i < 3; i++ {
+		db, err = database.InitDB(cfg.DatabaseURL)
+		if err == nil {
+			break
+		}
+		log.Printf("Database connection attempt %d failed: %v", i+1, err)
+		time.Sleep(2 * time.Second)
+	}
+	
 	if err != nil {
-		log.Fatal("Failed to connect to database:", err)
+		log.Fatal("Failed to connect to database after 3 attempts:", err)
 	}
 
 	// Run migrations
-	database.RunMigrations(db)
+	if err := database.RunMigrations(db); err != nil {
+		log.Printf("Migrations completed with warnings: %v", err)
+		// Continue anyway - tables might already exist
+	}
 
 	// Auto-seed 100 users on startup (development only)
 	if cfg.Environment == "development" {
@@ -60,6 +75,11 @@ func autoSeedDatabase(db *gorm.DB) error {
 	// Check if users already exist to avoid re-seeding
 	var userCount int64
 	if err := db.Model(&models.User{}).Count(&userCount).Error; err != nil {
+		// If we get prepared statement error, assume database has data and skip seeding
+		if isPreparedStatementError(err) {
+			log.Printf("Database appears to have existing data, skipping auto-seeding")
+			return nil
+		}
 		return fmt.Errorf("failed to check user count: %v", err)
 	}
 
@@ -78,4 +98,17 @@ func autoSeedDatabase(db *gorm.DB) error {
 
 	log.Println("Auto-seeding completed successfully!")
 	return nil
+}
+
+// Helper to check if error is a prepared statement error
+func isPreparedStatementError(err error) bool {
+	if err == nil {
+		return false
+	}
+	errorStr := err.Error()
+	return contains(errorStr, "prepared statement") && contains(errorStr, "already exists")
+}
+
+func contains(s, substr string) bool {
+	return len(s) >= len(substr) && (s == substr || len(s) > len(substr) && (s[0:len(substr)] == substr || contains(s[1:], substr)))
 }

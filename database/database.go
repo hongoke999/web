@@ -5,10 +5,9 @@ import (
 	"log"
 	"matchme/backend/config"
 	"matchme/backend/models"
-	"strings"
+	"os"
 
 	"gorm.io/driver/postgres"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -22,41 +21,60 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
     cfg := config.Load()
 
     // Configure GORM for development/production
-    gormConfig := &gorm.Config{}
+    gormConfig := &gorm.Config{
+        // ✅ DISABLE prepared statements to fix the error
+        PrepareStmt: false,
+    }
+    
     if cfg.Environment == "development" {
         gormConfig.Logger = logger.Default.LogMode(logger.Info)
     } else {
         gormConfig.Logger = logger.Default.LogMode(logger.Silent)
     }
 
-    if strings.HasPrefix(databaseURL, "sqlite://") {
-        // SQLite configuration
-        dbPath := strings.TrimPrefix(databaseURL, "sqlite://")
-        log.Printf("Using SQLite database: %s", dbPath)
-        
-        db, err = gorm.Open(sqlite.Open(dbPath), gormConfig)
-    } else {
-        // PostgreSQL configuration
-        log.Printf("Using PostgreSQL database")
-        db, err = gorm.Open(postgres.Open(databaseURL), gormConfig)
+    // Always use PostgreSQL for Supabase
+    log.Printf("Using PostgreSQL database with Supabase")
+    
+    // Get database URL from environment variable for production
+    if cfg.Environment == "production" {
+        databaseURL = os.Getenv("DATABASE_URL")
+        if databaseURL == "" {
+            return nil, fmt.Errorf("DATABASE_URL environment variable is required in production")
+        }
     }
-
+    
+    db, err = gorm.Open(postgres.Open(databaseURL), gormConfig)
     if err != nil {
         return nil, fmt.Errorf("failed to connect to database: %w", err)
     }
 
     DB = db
+    
+    // Test the connection
+    sqlDB, err := db.DB()
+    if err != nil {
+        return nil, fmt.Errorf("failed to get database instance: %w", err)
+    }
+    
+    if err := sqlDB.Ping(); err != nil {
+        return nil, fmt.Errorf("failed to ping database: %w", err)
+    }
+    
+    // ✅ Set connection pool settings to avoid issues
+    sqlDB.SetMaxIdleConns(10)
+    sqlDB.SetMaxOpenConns(100)
+    sqlDB.SetConnMaxLifetime(0) // Keep connections alive
+    
+    log.Printf("Successfully connected to PostgreSQL database")
+
     return db, nil
 }
 
 func RunMigrations(db *gorm.DB) error {
     log.Println("Running database migrations...")
     
-    // Enable foreign keys for SQLite
-    if dialect := db.Dialector.Name(); dialect == "sqlite" {
-        db.Exec("PRAGMA foreign_keys = ON")
-    }
-
+    // ✅ Remove the session_replication_role calls that cause issues
+    // Just run AutoMigrate directly
     err := db.AutoMigrate(
         &models.User{},
         &models.Profile{},
