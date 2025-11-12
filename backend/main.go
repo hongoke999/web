@@ -43,9 +43,9 @@ func main() {
 	}
 
 	// Auto-seed 100 users on startup (development only)
-	if cfg.Environment == "development" {
+	if cfg.Environment == "development" && cfg.AutoSeed {
 		log.Println("Development environment detected - checking if auto-seeding is needed...")
-		if err := autoSeedDatabase(db); err != nil {
+		if err := autoSeedDatabase(db, cfg.MinUsers); err != nil {
 			log.Printf("Auto-seeding failed: %v", err)
 		}
 	}
@@ -71,25 +71,26 @@ func main() {
 }
 
 // autoSeedDatabase automatically seeds the database with 100 users if empty
-func autoSeedDatabase(db *gorm.DB) error {
+func autoSeedDatabase(db *gorm.DB, minUsers int) error {
 	// Check if users already exist to avoid re-seeding
 	var userCount int64
 	if err := db.Model(&models.User{}).Count(&userCount).Error; err != nil {
-		// If we get prepared statement error, assume database has data and skip seeding
-		if isPreparedStatementError(err) {
-			log.Printf("Database appears to have existing data, skipping auto-seeding")
-			return nil
+		// If we get an error, try a direct SQL query as fallback
+		var count int
+		if err := db.Raw("SELECT COUNT(*) FROM users").Scan(&count).Error; err != nil {
+			log.Printf("Failed to check user count with raw query: %v", err)
+			return fmt.Errorf("failed to check user count: %v", err)
 		}
-		return fmt.Errorf("failed to check user count: %v", err)
+		userCount = int64(count)
 	}
 
 	// Only seed if database is empty or has very few users
-	if userCount > 10 {
-		log.Printf("Database already has %d users, skipping auto-seeding", userCount)
+	if userCount >= int64(minUsers) {
+		log.Printf("Database already has %d users (>= %d), skipping auto-seeding", userCount, minUsers)
 		return nil
 	}
 
-	log.Printf("Database has %d users, auto-seeding 100 users...", userCount)
+	log.Printf("Database has %d users (< %d), auto-seeding 100 users...", userCount, minUsers)
 	
 	// Use the comprehensive seeding script
 	if err := scripts.SeedComprehensiveData(db); err != nil {
@@ -98,17 +99,4 @@ func autoSeedDatabase(db *gorm.DB) error {
 
 	log.Println("Auto-seeding completed successfully!")
 	return nil
-}
-
-// Helper to check if error is a prepared statement error
-func isPreparedStatementError(err error) bool {
-	if err == nil {
-		return false
-	}
-	errorStr := err.Error()
-	return contains(errorStr, "prepared statement") && contains(errorStr, "already exists")
-}
-
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || len(s) > len(substr) && (s[0:len(substr)] == substr || contains(s[1:], substr)))
 }

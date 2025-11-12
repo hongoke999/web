@@ -140,7 +140,13 @@ func generateMatchExplanation(score utils.MatchScore, shouldMatch bool) string {
 
 // Helper function to clear existing data
 func clearExistingData(db *gorm.DB) error {
-	// Delete in reverse order of dependencies
+	// Delete in reverse order of dependencies using raw SQL
+	if err := db.Exec("DELETE FROM chats").Error; err != nil {
+		return err
+	}
+	if err := db.Exec("DELETE FROM messages").Error; err != nil {
+		return err
+	}
 	if err := db.Exec("DELETE FROM connections").Error; err != nil {
 		return err
 	}

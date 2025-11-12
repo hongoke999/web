@@ -16,7 +16,7 @@ func ResetDatabase() error {
 
     log.Println("Resetting database by truncating all tables...")
     
-    // Disable foreign key checks
+    // Disable foreign key checks for PostgreSQL
     DB.Exec("SET session_replication_role = 'replica'")
     
     // Truncate all tables in correct order to respect foreign keys
@@ -30,6 +30,11 @@ func ResetDatabase() error {
     
     // Re-enable foreign key checks
     DB.Exec("SET session_replication_role = 'origin'")
+    
+    // Reset sequences for PostgreSQL
+    DB.Exec("ALTER SEQUENCE users_id_seq RESTART WITH 1")
+    DB.Exec("ALTER SEQUENCE connections_id_seq RESTART WITH 1")
+    DB.Exec("ALTER SEQUENCE messages_id_seq RESTART WITH 1")
     
     log.Println("Database reset successfully")
     return nil

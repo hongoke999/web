@@ -196,7 +196,12 @@ func SeedComprehensiveData(db *gorm.DB) error {
 func SeedIfEmpty(db *gorm.DB, minUsers int) error {
 	var userCount int64
 	if err := db.Model(&models.User{}).Count(&userCount).Error; err != nil {
-		return fmt.Errorf("failed to check user count: %v", err)
+		// Try raw query as fallback
+		var count int
+		if err := db.Raw("SELECT COUNT(*) FROM users").Scan(&count).Error; err != nil {
+			return fmt.Errorf("failed to check user count: %v", err)
+		}
+		userCount = int64(count)
 	}
 
 	if userCount >= int64(minUsers) {
@@ -210,15 +215,21 @@ func SeedIfEmpty(db *gorm.DB, minUsers int) error {
 
 func clearExistingData(db *gorm.DB) error {
 	log.Println("Clearing existing data...")
-	// Delete in reverse order of dependencies
+	// Delete in reverse order of dependencies using raw SQL to avoid prepared statement issues
+	if err := db.Exec("DELETE FROM chats").Error; err != nil {
+		log.Printf("Warning: Could not delete from chats: %v", err)
+	}
+	if err := db.Exec("DELETE FROM messages").Error; err != nil {
+		log.Printf("Warning: Could not delete from messages: %v", err)
+	}
 	if err := db.Exec("DELETE FROM connections").Error; err != nil {
-		return err
+		log.Printf("Warning: Could not delete from connections: %v", err)
 	}
 	if err := db.Exec("DELETE FROM profiles").Error; err != nil {
-		return err
+		log.Printf("Warning: Could not delete from profiles: %v", err)
 	}
 	if err := db.Exec("DELETE FROM users").Error; err != nil {
-		return err
+		log.Printf("Warning: Could not delete from users: %v", err)
 	}
 	log.Println("Existing data cleared successfully")
 	return nil

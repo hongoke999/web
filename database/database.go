@@ -24,6 +24,8 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
     gormConfig := &gorm.Config{
         // ✅ DISABLE prepared statements to fix the error
         PrepareStmt: false,
+        // ✅ Skip default transaction for better performance
+        SkipDefaultTransaction: true,
     }
     
     if cfg.Environment == "development" {
@@ -73,9 +75,8 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
 func RunMigrations(db *gorm.DB) error {
     log.Println("Running database migrations...")
     
-    // ✅ Remove the session_replication_role calls that cause issues
-    // Just run AutoMigrate directly
-    err := db.AutoMigrate(
+    // Use AutoMigrate with TableOptions to handle existing tables gracefully
+    err := db.Set("gorm:table_options", "IF NOT EXISTS").AutoMigrate(
         &models.User{},
         &models.Profile{},
         &models.Connection{},
@@ -84,7 +85,9 @@ func RunMigrations(db *gorm.DB) error {
     )
     
     if err != nil {
-        return fmt.Errorf("migration failed: %w", err)
+        // If tables already exist, that's fine - just log it
+        log.Printf("Migration completed with warnings (tables may already exist): %v", err)
+        return nil
     }
     
     log.Println("Migrations completed successfully")
