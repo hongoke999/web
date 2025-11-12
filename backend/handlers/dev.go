@@ -141,19 +141,38 @@ func generateMatchExplanation(score utils.MatchScore, shouldMatch bool) string {
 
 // Helper function to clear existing data
 func clearExistingData(db *gorm.DB) error {
-	// Delete in reverse order of dependencies using raw SQL
-	queries := []string{
-		"DELETE FROM chats",
-		"DELETE FROM messages",
-		"DELETE FROM connections", 
-		"DELETE FROM profiles",
-		"DELETE FROM users",
+	// ✅ FIXED: PostgreSQL-compatible data clearing
+	// Disable triggers for PostgreSQL
+	if err := db.Exec("SET session_replication_role = 'replica'").Error; err != nil {
+		log.Printf("Warning: Could not disable triggers: %v", err)
 	}
+
+	// Delete in reverse order of dependencies using TRUNCATE for PostgreSQL
+	tables := []string{"chats", "messages", "connections", "profiles", "users"}
 	
-	for _, query := range queries {
-		if err := db.Exec(query).Error; err != nil {
-			log.Printf("Warning: Could not execute %s: %v", query, err)
+	for _, table := range tables {
+		// Use TRUNCATE for PostgreSQL (faster and resets sequences)
+		if err := db.Exec(fmt.Sprintf("TRUNCATE TABLE %s CASCADE", table)).Error; err != nil {
+			log.Printf("Warning: Could not truncate table %s: %v", table, err)
+			// Fallback to DELETE if TRUNCATE fails
+			if err := db.Exec(fmt.Sprintf("DELETE FROM %s", table)).Error; err != nil {
+				log.Printf("Warning: Could not delete from table %s: %v", table, err)
+			}
 		}
 	}
+	
+	// Re-enable triggers
+	if err := db.Exec("SET session_replication_role = 'origin'").Error; err != nil {
+		log.Printf("Warning: Could not re-enable triggers: %v", err)
+	}
+
+	// ✅ FIXED: PostgreSQL sequence reset using setval()
+	sequences := []string{"users_id_seq", "connections_id_seq", "messages_id_seq", "chats_user_id_seq"}
+	for _, seq := range sequences {
+		if err := db.Exec(fmt.Sprintf("SELECT setval('%s', 1, false)", seq)).Error; err != nil {
+			log.Printf("Warning: Could not reset sequence %s: %v", seq, err)
+		}
+	}
+	
 	return nil
 }

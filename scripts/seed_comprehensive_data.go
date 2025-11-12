@@ -257,9 +257,9 @@ func clearExistingData(db *gorm.DB) error {
 	log.Println("Clearing existing data...")
 	
 	// ✅ FIXED: PostgreSQL-compatible data clearing using TRUNCATE with CASCADE
-	// Disable foreign key checks for PostgreSQL
+	// Disable triggers for PostgreSQL
 	if err := db.Exec("SET session_replication_role = 'replica'").Error; err != nil {
-		log.Printf("Warning: Could not disable foreign key checks: %v", err)
+		log.Printf("Warning: Could not disable triggers: %v", err)
 	}
 	
 	tables := []string{"chats", "messages", "connections", "profiles", "users"}
@@ -275,15 +275,15 @@ func clearExistingData(db *gorm.DB) error {
 		}
 	}
 	
-	// Re-enable foreign key checks
+	// Re-enable triggers
 	if err := db.Exec("SET session_replication_role = 'origin'").Error; err != nil {
-		log.Printf("Warning: Could not re-enable foreign key checks: %v", err)
+		log.Printf("Warning: Could not re-enable triggers: %v", err)
 	}
 	
-	// Reset sequences for PostgreSQL
+	// ✅ FIXED: PostgreSQL sequence reset using setval()
 	sequences := []string{"users_id_seq", "connections_id_seq", "messages_id_seq", "chats_user_id_seq"}
 	for _, seq := range sequences {
-		if err := db.Exec(fmt.Sprintf("ALTER SEQUENCE %s RESTART WITH 1", seq)).Error; err != nil {
+		if err := db.Exec(fmt.Sprintf("SELECT setval('%s', 1, false)", seq)).Error; err != nil {
 			log.Printf("Warning: Could not reset sequence %s: %v", seq, err)
 		}
 	}

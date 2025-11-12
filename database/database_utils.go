@@ -31,10 +31,10 @@ func ResetDatabase() error {
     // Re-enable foreign key checks
     DB.Exec("SET session_replication_role = 'origin'")
     
-    // ✅ FIXED: PostgreSQL sequence reset
-    sequences := []string{"users_id_seq", "connections_id_seq", "messages_id_seq"}
+    // ✅ FIXED: PostgreSQL sequence reset using setval()
+    sequences := []string{"users_id_seq", "connections_id_seq", "messages_id_seq", "chats_user_id_seq"}
     for _, seq := range sequences {
-        if err := DB.Exec(fmt.Sprintf("ALTER SEQUENCE %s RESTART WITH 1", seq)).Error; err != nil {
+        if err := DB.Exec(fmt.Sprintf("SELECT setval('%s', 1, false)", seq)).Error; err != nil {
             log.Printf("Warning: Could not reset sequence %s: %v", seq, err)
         }
     }
@@ -57,3 +57,8 @@ func BackupDatabase() error {
     
     return nil
 }
+
+// GetDB returns the database instance
+// func GetDB() *gorm.DB {
+//     return DB
+// }

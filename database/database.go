@@ -22,13 +22,12 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
 
     cfg := config.Load()
 
-    // Configure GORM for development/production
+    // ✅ OPTIMIZED: GORM config for PostgreSQL
     gormConfig := &gorm.Config{
-        // ✅ COMPLETELY DISABLE prepared statements to fix the error
+        // ✅ Disable prepared statements for better PostgreSQL connection pooling
         PrepareStmt: false,
         // ✅ Skip default transaction for better performance
         SkipDefaultTransaction: true,
-        // ✅ REMOVED: NamingStrategy as it's not available in this GORM version
     }
     
     if cfg.Environment == "development" {
@@ -69,9 +68,9 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
         return nil, fmt.Errorf("failed to get database instance: %w", err)
     }
     
-    // Configure connection pool for PostgreSQL
-    sqlDB.SetMaxIdleConns(5)  // ✅ Increased for PostgreSQL
-    sqlDB.SetMaxOpenConns(20) // ✅ Increased for PostgreSQL
+    // ✅ OPTIMIZED: Connection pool settings for PostgreSQL
+    sqlDB.SetMaxIdleConns(10)   // Increased for PostgreSQL
+    sqlDB.SetMaxOpenConns(25)   // Increased for PostgreSQL
     sqlDB.SetConnMaxLifetime(30 * time.Minute)
     
     // Test with a simple query

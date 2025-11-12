@@ -224,65 +224,61 @@ func GetConversations(c *gin.Context) {
 		return
 	}
 
-	// ✅ FIXED: PostgreSQL compatible approach using GORM instead of complex raw SQL
-	type ConversationData struct {
+	// ✅ FIXED: PostgreSQL-optimized query using window functions
+	type ConversationResult struct {
 		OtherUserID   uint      `json:"other_user_id"`
 		LastMessage   string    `json:"last_message"`
 		LastMessageAt time.Time `json:"last_message_at"`
 		UnreadCount   int       `json:"unread_count"`
 	}
 
-	var conversations []ConversationData
-
-	// Get all messages involving the current user, ordered by creation date
-	var messages []models.Message
-	if err := database.DB.
-		Where("sender_id = ? OR receiver_id = ?", currentUserID, currentUserID).
-		Order("created_at DESC").
-		Find(&messages).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get messages"})
-		return
-	}
-
-	// Process in memory to avoid complex PostgreSQL-specific SQL
-	conversationMap := make(map[uint]*ConversationData)
+	var conversations []ConversationResult
 	
-	for _, msg := range messages {
-		// Determine the other user in the conversation
-		var otherUserID uint
-		if msg.SenderID == currentUserID {
-			otherUserID = msg.ReceiverID
-		} else {
-			otherUserID = msg.SenderID
-		}
-
-		// Initialize conversation if it doesn't exist
-		if _, exists := conversationMap[otherUserID]; !exists {
-			conversationMap[otherUserID] = &ConversationData{
-				OtherUserID:   otherUserID,
-				LastMessage:   msg.Content,
-				LastMessageAt: msg.CreatedAt,
-				UnreadCount:   0,
-			}
-		}
-
-		conv := conversationMap[otherUserID]
-		
-		// Update last message if this one is newer
-		if msg.CreatedAt.After(conv.LastMessageAt) {
-			conv.LastMessage = msg.Content
-			conv.LastMessageAt = msg.CreatedAt
-		}
-
-		// Count unread messages (messages from others to current user that are unread)
-		if msg.ReceiverID == currentUserID && msg.SenderID == otherUserID && !msg.Read {
-			conv.UnreadCount++
-		}
-	}
-
-	// Convert map to slice
-	for _, conv := range conversationMap {
-		conversations = append(conversations, *conv)
+	// Use PostgreSQL window functions for better performance
+	query := `
+		WITH ranked_messages AS (
+			SELECT 
+				CASE 
+					WHEN sender_id = ? THEN receiver_id 
+					ELSE sender_id 
+				END as other_user_id,
+				content,
+				created_at,
+				read,
+				ROW_NUMBER() OVER (
+					PARTITION BY 
+						CASE 
+							WHEN sender_id = ? THEN receiver_id 
+							ELSE sender_id 
+						END 
+					ORDER BY created_at DESC
+				) as rn
+			FROM messages 
+			WHERE sender_id = ? OR receiver_id = ?
+		),
+		unread_counts AS (
+			SELECT 
+				sender_id as other_user_id,
+				COUNT(*) as unread_count
+			FROM messages 
+			WHERE receiver_id = ? AND read = false
+			GROUP BY sender_id
+		)
+		SELECT 
+			rm.other_user_id,
+			rm.content as last_message,
+			rm.created_at as last_message_at,
+			COALESCE(uc.unread_count, 0) as unread_count
+		FROM ranked_messages rm
+		LEFT JOIN unread_counts uc ON rm.other_user_id = uc.other_user_id
+		WHERE rm.rn = 1
+		ORDER BY rm.created_at DESC
+	`
+	
+	if err := database.DB.Raw(query, 
+		currentUserID, currentUserID, currentUserID, currentUserID, currentUserID).Scan(&conversations).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get conversations"})
+		return
 	}
 
 	// Get online users
