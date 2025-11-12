@@ -6,6 +6,7 @@ import (
 	"matchme/backend/config"
 	"matchme/backend/models"
 	"os"
+	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -22,7 +23,7 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
 
     // Configure GORM for development/production
     gormConfig := &gorm.Config{
-        // ✅ DISABLE prepared statements to fix the error
+        // ✅ COMPLETELY DISABLE prepared statements to fix the error
         PrepareStmt: false,
         // ✅ Skip default transaction for better performance
         SkipDefaultTransaction: true,
@@ -45,6 +46,12 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
         }
     }
     
+    // Add parameters to disable prepared statements at the driver level
+    if databaseURL[len(databaseURL)-1] != '?' {
+        databaseURL += "?"
+    }
+    databaseURL += "prefer_simple_protocol=true"
+    
     db, err = gorm.Open(postgres.Open(databaseURL), gormConfig)
     if err != nil {
         return nil, fmt.Errorf("failed to connect to database: %w", err)
@@ -58,14 +65,15 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
         return nil, fmt.Errorf("failed to get database instance: %w", err)
     }
     
+    // Configure connection pool
+    sqlDB.SetMaxIdleConns(2)
+    sqlDB.SetMaxOpenConns(10)
+    sqlDB.SetConnMaxLifetime(30 * time.Minute)
+    
+    // Test with a simple query
     if err := sqlDB.Ping(); err != nil {
         return nil, fmt.Errorf("failed to ping database: %w", err)
     }
-    
-    // ✅ Set connection pool settings to avoid issues
-    sqlDB.SetMaxIdleConns(10)
-    sqlDB.SetMaxOpenConns(100)
-    sqlDB.SetConnMaxLifetime(0) // Keep connections alive
     
     log.Printf("Successfully connected to PostgreSQL database")
 
@@ -75,8 +83,22 @@ func InitDB(databaseURL string) (*gorm.DB, error) {
 func RunMigrations(db *gorm.DB) error {
     log.Println("Running database migrations...")
     
-    // Use AutoMigrate with TableOptions to handle existing tables gracefully
-    err := db.Set("gorm:table_options", "IF NOT EXISTS").AutoMigrate(
+    // Check if tables exist using a simple query
+    var tableExists bool
+    err := db.Raw("SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'users')").Scan(&tableExists).Error
+    if err != nil {
+        log.Printf("Warning: Could not check if users table exists: %v", err)
+        // Assume tables don't exist and try to create them
+        tableExists = false
+    }
+    
+    if tableExists {
+        log.Println("Tables already exist, skipping migration")
+        return nil
+    }
+    
+    // Run migrations only if tables don't exist
+    err = db.AutoMigrate(
         &models.User{},
         &models.Profile{},
         &models.Connection{},
@@ -85,9 +107,8 @@ func RunMigrations(db *gorm.DB) error {
     )
     
     if err != nil {
-        // If tables already exist, that's fine - just log it
-        log.Printf("Migration completed with warnings (tables may already exist): %v", err)
-        return nil
+        log.Printf("Migration completed with warnings: %v", err)
+        return nil // Don't fail on migration errors
     }
     
     log.Println("Migrations completed successfully")

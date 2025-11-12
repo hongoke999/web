@@ -215,22 +215,22 @@ func SeedIfEmpty(db *gorm.DB, minUsers int) error {
 
 func clearExistingData(db *gorm.DB) error {
 	log.Println("Clearing existing data...")
-	// Delete in reverse order of dependencies using raw SQL to avoid prepared statement issues
-	if err := db.Exec("DELETE FROM chats").Error; err != nil {
-		log.Printf("Warning: Could not delete from chats: %v", err)
+	
+	// Use raw SQL queries to avoid prepared statement caching
+	queries := []string{
+		"DELETE FROM chats",
+		"DELETE FROM messages", 
+		"DELETE FROM connections",
+		"DELETE FROM profiles",
+		"DELETE FROM users",
 	}
-	if err := db.Exec("DELETE FROM messages").Error; err != nil {
-		log.Printf("Warning: Could not delete from messages: %v", err)
+	
+	for _, query := range queries {
+		if err := db.Exec(query).Error; err != nil {
+			log.Printf("Warning: Could not execute %s: %v", query, err)
+		}
 	}
-	if err := db.Exec("DELETE FROM connections").Error; err != nil {
-		log.Printf("Warning: Could not delete from connections: %v", err)
-	}
-	if err := db.Exec("DELETE FROM profiles").Error; err != nil {
-		log.Printf("Warning: Could not delete from profiles: %v", err)
-	}
-	if err := db.Exec("DELETE FROM users").Error; err != nil {
-		log.Printf("Warning: Could not delete from users: %v", err)
-	}
+	
 	log.Println("Existing data cleared successfully")
 	return nil
 }

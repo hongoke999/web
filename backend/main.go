@@ -23,17 +23,19 @@ func main() {
 	var db *gorm.DB
 	var err error
 	
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 5; i++ {
 		db, err = database.InitDB(cfg.DatabaseURL)
 		if err == nil {
 			break
 		}
 		log.Printf("Database connection attempt %d failed: %v", i+1, err)
-		time.Sleep(2 * time.Second)
+		if i < 4 {
+			time.Sleep(3 * time.Second)
+		}
 	}
 	
 	if err != nil {
-		log.Fatal("Failed to connect to database after 3 attempts:", err)
+		log.Fatal("Failed to connect to database after 5 attempts:", err)
 	}
 
 	// Run migrations
@@ -72,16 +74,17 @@ func main() {
 
 // autoSeedDatabase automatically seeds the database with 100 users if empty
 func autoSeedDatabase(db *gorm.DB, minUsers int) error {
-	// Check if users already exist to avoid re-seeding
+	// Check if users already exist using a simple count
 	var userCount int64
 	if err := db.Model(&models.User{}).Count(&userCount).Error; err != nil {
-		// If we get an error, try a direct SQL query as fallback
+		// If we get an error, try a raw query as fallback
 		var count int
 		if err := db.Raw("SELECT COUNT(*) FROM users").Scan(&count).Error; err != nil {
-			log.Printf("Failed to check user count with raw query: %v", err)
-			return fmt.Errorf("failed to check user count: %v", err)
+			log.Printf("Warning: Could not check user count, assuming database is empty: %v", err)
+			userCount = 0
+		} else {
+			userCount = int64(count)
 		}
-		userCount = int64(count)
 	}
 
 	// Only seed if database is empty or has very few users

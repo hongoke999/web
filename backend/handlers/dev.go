@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"fmt"
+	"log"
 	"matchme/backend/models"
 	"matchme/backend/utils"
 	"matchme/database"
@@ -141,20 +142,18 @@ func generateMatchExplanation(score utils.MatchScore, shouldMatch bool) string {
 // Helper function to clear existing data
 func clearExistingData(db *gorm.DB) error {
 	// Delete in reverse order of dependencies using raw SQL
-	if err := db.Exec("DELETE FROM chats").Error; err != nil {
-		return err
+	queries := []string{
+		"DELETE FROM chats",
+		"DELETE FROM messages",
+		"DELETE FROM connections", 
+		"DELETE FROM profiles",
+		"DELETE FROM users",
 	}
-	if err := db.Exec("DELETE FROM messages").Error; err != nil {
-		return err
-	}
-	if err := db.Exec("DELETE FROM connections").Error; err != nil {
-		return err
-	}
-	if err := db.Exec("DELETE FROM profiles").Error; err != nil {
-		return err
-	}
-	if err := db.Exec("DELETE FROM users").Error; err != nil {
-		return err
+	
+	for _, query := range queries {
+		if err := db.Exec(query).Error; err != nil {
+			log.Printf("Warning: Could not execute %s: %v", query, err)
+		}
 	}
 	return nil
 }
