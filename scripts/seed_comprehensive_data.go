@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
+	"strings"
 	"time"
 
 	"matchme/backend/models"
@@ -51,7 +52,39 @@ var testUsers = []struct {
 	{"consultant.lisa@strategy.com", "password123", "Lisa", "Anderson", "Management consultant and strategy expert", "Kokkola", []string{"strategy", "consulting", "travel"}, []string{"pop", "electronic", "jazz"}, []string{"business lunches", "international", "wine"}, []string{"business events", "travel", "networking"}, []string{"consultants", "executives", "professionals"}},
 }
 
-// Finnish locations from the prototype
+// Finnish cities with coordinates matching the frontend cityCoordinates
+var cityCoordinates = map[string]struct {
+	Lat  float64
+	Lng  float64
+	Name string
+}{
+	"helsinki":       {Lat: 60.1699, Lng: 24.9384, Name: "Helsinki"},
+	"espoo":          {Lat: 60.2055, Lng: 24.6559, Name: "Espoo"},
+	"tampere":        {Lat: 61.4978, Lng: 23.7610, Name: "Tampere"},
+	"vantaa":         {Lat: 60.2934, Lng: 25.0378, Name: "Vantaa"},
+	"oulu":           {Lat: 65.0121, Lng: 25.4651, Name: "Oulu"},
+	"turku":          {Lat: 60.4518, Lng: 22.2666, Name: "Turku"},
+	"jyvaskyla":      {Lat: 62.2415, Lng: 25.7209, Name: "Jyväskylä"},
+	"lahti":          {Lat: 60.9827, Lng: 25.6615, Name: "Lahti"},
+	"kuopio":         {Lat: 62.8924, Lng: 27.6770, Name: "Kuopio"},
+	"pori":           {Lat: 61.4851, Lng: 21.7974, Name: "Pori"},
+	"lappeenranta":   {Lat: 61.0586, Lng: 28.1865, Name: "Lappeenranta"},
+	"vaasa":          {Lat: 63.0960, Lng: 21.6158, Name: "Vaasa"},
+	"kotka":          {Lat: 60.4664, Lng: 26.9459, Name: "Kotka"},
+	"joensuu":        {Lat: 62.6010, Lng: 29.7636, Name: "Joensuu"},
+	"hameenlinna":    {Lat: 61.0000, Lng: 24.4667, Name: "Hämeenlinna"},
+	"mikkeli":        {Lat: 61.6886, Lng: 27.2723, Name: "Mikkeli"},
+	"seinajoki":      {Lat: 62.7945, Lng: 22.8282, Name: "Seinäjoki"},
+	"rovaniemi":      {Lat: 66.5039, Lng: 25.7294, Name: "Rovaniemi"},
+	"kokkola":        {Lat: 63.8385, Lng: 23.1307, Name: "Kokkola"},
+	"salo":           {Lat: 60.3833, Lng: 23.1333, Name: "Salo"},
+	"porvoo":         {Lat: 60.3932, Lng: 25.6639, Name: "Porvoo"},
+	"rauma":          {Lat: 61.1272, Lng: 21.5113, Name: "Rauma"},
+	"naantali":       {Lat: 60.4675, Lng: 22.0250, Name: "Naantali"},
+	"savonlinna":     {Lat: 61.8699, Lng: 28.8800, Name: "Savonlinna"},
+}
+
+// Finnish locations array (for backward compatibility)
 var locations = []string{
 	"Helsinki", "Espoo", "Tampere", "Vantaa", "Oulu", 
 	"Turku", "Jyväskylä", "Lahti", "Kuopio", "Pori",
@@ -107,7 +140,7 @@ func init() {
 
 // SeedComprehensiveData seeds the database with 100 diverse users using Finnish locations
 func SeedComprehensiveData(db *gorm.DB) error {
-	log.Println("Starting comprehensive data seeding with Finnish locations...")
+	log.Println("Starting comprehensive data seeding with Finnish locations and coordinates...")
 
 	// Clear existing data
 	if err := clearExistingData(db); err != nil {
@@ -179,7 +212,7 @@ func SeedComprehensiveData(db *gorm.DB) error {
 		return fmt.Errorf("failed to commit transaction: %v", err)
 	}
 
-	log.Printf("Successfully seeded %d users with Finnish locations", createdCount)
+	log.Printf("Successfully seeded %d users with Finnish locations and coordinates", createdCount)
 	
 	// Verify the count
 	var userCount int64
@@ -271,19 +304,41 @@ func createUserWithProfile(db *gorm.DB, userData struct {
 	activitiesJSON, _ := json.Marshal(userData.Activities)
 	lookingForJSON, _ := json.Marshal(userData.LookingFor)
 
-	// Create profile
+	// Get coordinates for the location
+	var latitude, longitude float64
+	if coords, exists := cityCoordinates[normalizeCityName(userData.Location)]; exists {
+		latitude = coords.Lat
+		longitude = coords.Lng
+	} else {
+		// Fallback: assign random coordinates within Finland if city not found
+		latitude = 60.0 + rand.Float64()*10.0 // Between 60-70°N
+		longitude = 20.0 + rand.Float64()*15.0 // Between 20-35°E
+	}
+
+	// Random distance preferences for variety
+	maxDistanceOptions := []int{10, 25, 50, 100}
+	preferredDistanceOptions := []string{"5", "10", "25", "50", "any"}
+	
+	maxDistance := maxDistanceOptions[rand.Intn(len(maxDistanceOptions))]
+	preferredDistance := preferredDistanceOptions[rand.Intn(len(preferredDistanceOptions))]
+
+	// Create profile with coordinates and distance preferences
 	profile := models.Profile{
-		UserID:     user.ID,
-		FirstName:  userData.FirstName,
-		LastName:   userData.LastName,
-		Bio:        userData.Bio,
-		Location:   userData.Location,
-		Interests:  string(interestsJSON),
-		Music:      string(musicJSON),
-		Food:       string(foodJSON),
-		Activities: string(activitiesJSON),
-		LookingFor: string(lookingForJSON),
-		AvatarURL:  "", // Will be set to placeholder later
+		UserID:           user.ID,
+		FirstName:        userData.FirstName,
+		LastName:         userData.LastName,
+		Bio:              userData.Bio,
+		Location:         userData.Location,
+		Latitude:         latitude,
+		Longitude:        longitude,
+		MaxDistance:      maxDistance,
+		PreferredDistance: preferredDistance,
+		Interests:        string(interestsJSON),
+		Music:            string(musicJSON),
+		Food:             string(foodJSON),
+		Activities:       string(activitiesJSON),
+		LookingFor:       string(lookingForJSON),
+		AvatarURL:        "", // Will be set to placeholder later
 	}
 
 	if err := db.Create(&profile).Error; err != nil {
@@ -292,7 +347,22 @@ func createUserWithProfile(db *gorm.DB, userData struct {
 		return fmt.Errorf("failed to create profile: %v", err)
 	}
 
+	log.Printf("Created profile for %s %s in %s (Lat: %.4f, Lng: %.4f, MaxDistance: %dkm, Preferred: %s)", 
+		userData.FirstName, userData.LastName, userData.Location, latitude, longitude, maxDistance, preferredDistance)
+
 	return nil
+}
+
+// Helper function to normalize city names for coordinate lookup
+func normalizeCityName(city string) string {
+	// Convert to lowercase and handle special characters
+	normalized := strings.ToLower(city)
+	normalized = strings.ReplaceAll(normalized, "ä", "a")
+	normalized = strings.ReplaceAll(normalized, "å", "a")
+	normalized = strings.ReplaceAll(normalized, "ö", "o")
+	normalized = strings.ReplaceAll(normalized, " ", "")
+	normalized = strings.ReplaceAll(normalized, "-", "")
+	return normalized
 }
 
 func generateRandomUser(userNum int) struct {
@@ -311,7 +381,14 @@ func generateRandomUser(userNum int) struct {
 	// Generate random Finnish name and location
 	firstName := safeRandomChoice(finnishFirstNames)
 	lastName := safeRandomChoice(finnishLastNames)
-	location := safeRandomChoice(locations)
+	
+	// Select a random city from the coordinates map
+	cityKeys := make([]string, 0, len(cityCoordinates))
+	for key := range cityCoordinates {
+		cityKeys = append(cityKeys, key)
+	}
+	randomCityKey := safeRandomChoice(cityKeys)
+	location := cityCoordinates[randomCityKey].Name
 
 	// Generate interests from different categories
 	interests := generateRandomInterests()
@@ -364,11 +441,11 @@ func safeRandomChoice(slice []string) string {
 func generateUniqueEmail(firstName, lastName string, userNum int) string {
 	// Try different email formats until we find a unique one
 	formats := []string{
-		fmt.Sprintf("%s.%s%d@matchme.com", firstName, lastName, userNum),
-		fmt.Sprintf("%s%s%d@matchme.com", firstName, lastName, userNum),
-		fmt.Sprintf("%s_%s%d@matchme.com", firstName, lastName, userNum),
-		fmt.Sprintf("%s%d@matchme.com", firstName, userNum),
-		fmt.Sprintf("%s.%s.%d@matchme.com", firstName, lastName, userNum),
+		fmt.Sprintf("%s.%s%d@matchme.com", strings.ToLower(firstName), strings.ToLower(lastName), userNum),
+		fmt.Sprintf("%s%s%d@matchme.com", strings.ToLower(firstName), strings.ToLower(lastName), userNum),
+		fmt.Sprintf("%s_%s%d@matchme.com", strings.ToLower(firstName), strings.ToLower(lastName), userNum),
+		fmt.Sprintf("%s%d@matchme.com", strings.ToLower(firstName), userNum),
+		fmt.Sprintf("%s.%s.%d@matchme.com", strings.ToLower(firstName), strings.ToLower(lastName), userNum),
 		fmt.Sprintf("user%d@matchme.com", userNum),
 	}
 

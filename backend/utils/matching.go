@@ -63,7 +63,7 @@ func calculateEnhancedLocationScore(profile1, profile2 models.Profile) int {
 	}
 
 	// Calculate distance between coordinates
-	distance := CalculateDistance( // ✅ FIXED: Changed to exported function
+	distance := CalculateDistance(
 		profile1.Latitude, profile1.Longitude,
 		profile2.Latitude, profile2.Longitude,
 	)

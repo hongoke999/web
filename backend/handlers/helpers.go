@@ -118,7 +118,7 @@ func isWithinPreferredDistance(currentProfile, targetProfile models.Profile) boo
 
 	// If both have coordinates, use precise distance calculation
 	if currentProfile.HasLocationData() && targetProfile.HasLocationData() {
-		distance := utils.CalculateDistance( // ✅ FIXED: Now using exported function
+		distance := utils.CalculateDistance(
 			currentProfile.Latitude, currentProfile.Longitude,
 			targetProfile.Latitude, targetProfile.Longitude,
 		)

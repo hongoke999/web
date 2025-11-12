@@ -144,6 +144,11 @@ func (p *Profile) HasLocationData() bool {
 	return p.Latitude != 0 && p.Longitude != 0 && p.MaxDistance > 0
 }
 
+// Check if profile has complete location data including coordinates
+func (p *Profile) HasCompleteLocationData() bool {
+	return p.Latitude != 0 && p.Longitude != 0 && p.Location != "" && p.MaxDistance > 0
+}
+
 // ValidatePreferredDistance checks if preferred distance is valid
 func (p *Profile) ValidatePreferredDistance() bool {
 	validDistances := map[string]bool{
