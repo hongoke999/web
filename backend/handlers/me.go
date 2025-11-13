@@ -28,7 +28,13 @@ func GetMe(c *gin.Context) {
 	// Get profile for name and avatar
 	var profile models.Profile
 	if err := database.DB.Where("user_id = ?", currentUserID).First(&profile).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Profile not found"})
+		// ✅ FIXED: Return basic user info even if profile doesn't exist
+		response := gin.H{
+			"id":         user.ID,
+			"name":       "Unknown User", // Default name
+			"avatar_url": "",
+		}
+		c.JSON(http.StatusOK, response)
 		return
 	}
 
@@ -54,7 +60,18 @@ func GetMeProfile(c *gin.Context) {
 	// Get profile
 	var profile models.Profile
 	if err := database.DB.Where("user_id = ?", currentUserID).First(&profile).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Profile not found"})
+		// ✅ FIXED: Return empty profile structure instead of 404
+		response := gin.H{
+			"id":         currentUserID,
+			"first_name": "",
+			"last_name":  "",
+			"bio":        "",
+			"location":   "",
+			"avatar_url": "",
+			"created_at": "",
+			"updated_at": "",
+		}
+		c.JSON(http.StatusOK, response)
 		return
 	}
 
@@ -65,8 +82,8 @@ func GetMeProfile(c *gin.Context) {
 		"bio":        profile.Bio,
 		"location":   profile.Location,
 		"avatar_url": profile.AvatarURL,
-		"created_at": profile.CreatedAt,
-		"updated_at": profile.UpdatedAt,
+		"created_at": profile.CreatedAt.String(),
+		"updated_at": profile.UpdatedAt.String(),
 	}
 
 	c.JSON(http.StatusOK, response)
@@ -85,7 +102,16 @@ func GetMeBio(c *gin.Context) {
 	// Get profile
 	var profile models.Profile
 	if err := database.DB.Where("user_id = ?", currentUserID).First(&profile).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Profile not found"})
+		// ✅ FIXED: Return empty bio structure instead of 404
+		response := gin.H{
+			"id":          currentUserID,
+			"interests":   "",
+			"music":       "",
+			"food":        "",
+			"activities":  "",
+			"looking_for": "",
+		}
+		c.JSON(http.StatusOK, response)
 		return
 	}
 

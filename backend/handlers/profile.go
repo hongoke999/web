@@ -61,7 +61,7 @@ func GetCurrentUserProfile(c *gin.Context) {
 	var profile models.Profile
 	switch err := database.DB.Where("user_id = ?", userID).First(&profile).Error; err {
 	case nil:
-		// Success case
+		// Success case - profile exists
 		response := ProfileResponse{
 			UserID:           profile.UserID,
 			FirstName:        profile.FirstName,
@@ -83,9 +83,28 @@ func GetCurrentUserProfile(c *gin.Context) {
 		}
 		c.JSON(http.StatusOK, response)
 	case gorm.ErrRecordNotFound:
-		c.JSON(http.StatusNotFound, gin.H{"error": "Profile not found"})
+		// ✅ FIXED: Return proper empty profile structure
+		c.JSON(http.StatusOK, ProfileResponse{
+			UserID:           userID.(uint),
+			FirstName:        "",
+			LastName:         "",
+			Bio:              "",
+			Location:         "",
+			Latitude:         0,
+			Longitude:        0,
+			MaxDistance:      50, // Default value
+			PreferredDistance: "any", // Default value
+			Interests:        "",
+			Music:            "",
+			Food:             "",
+			Activities:       "",
+			LookingFor:       "",
+			AvatarURL:        "",
+			CreatedAt:        time.Now().Format(time.RFC3339),
+			UpdatedAt:        time.Now().Format(time.RFC3339),
+		})
 	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error: " + err.Error()})
 	}
 }
 
@@ -99,7 +118,7 @@ func CreateOrUpdateProfile(c *gin.Context) {
 
 	var req ProfileRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input data"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input data: " + err.Error()})
 		return
 	}
 
@@ -158,19 +177,20 @@ func CreateOrUpdateProfile(c *gin.Context) {
 	case err == gorm.ErrRecordNotFound:
 		// Create new profile
 		if err := database.DB.Create(&profile).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create profile"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create profile: " + err.Error()})
 			return
 		}
 		c.JSON(http.StatusCreated, gin.H{"message": "Profile created successfully", "profile": profile})
 	case err == nil:
-		// Update existing profile
-		if err := database.DB.Model(&existingProfile).Updates(profile).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update profile"})
+		// Update existing profile - use Save instead of Updates to ensure all fields are updated
+		profile.UserID = existingProfile.UserID // Ensure UserID doesn't change
+		if err := database.DB.Save(&profile).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update profile: " + err.Error()})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"message": "Profile updated successfully", "profile": existingProfile})
+		c.JSON(http.StatusOK, gin.H{"message": "Profile updated successfully", "profile": profile})
 	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error: " + err.Error()})
 	}
 }
 

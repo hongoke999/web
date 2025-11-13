@@ -349,7 +349,7 @@ func createUserWithProfile(db *gorm.DB, userData struct {
 	// Generate placeholder avatar URL
 	avatarURL := generatePlaceholderAvatar(user.ID, userData.FirstName, userData.LastName)
 
-	// Create profile with coordinates and distance preferences
+	// ✅ FIXED: Ensure all required profile fields are filled
 	profile := models.Profile{
 		UserID:           user.ID,
 		FirstName:        userData.FirstName,
@@ -365,17 +365,18 @@ func createUserWithProfile(db *gorm.DB, userData struct {
 		Food:             string(foodJSON),
 		Activities:       string(activitiesJSON),
 		LookingFor:       string(lookingForJSON),
-		AvatarURL:        avatarURL, // Set placeholder avatar
+		AvatarURL:        avatarURL,
 	}
 
+	// ✅ FIXED: Use Create with error handling
 	if err := db.Create(&profile).Error; err != nil {
 		// If profile creation fails, delete the user to maintain consistency
 		db.Delete(&user)
-		return fmt.Errorf("failed to create profile: %v", err)
+		return fmt.Errorf("failed to create profile for user %s: %v", userData.Email, err)
 	}
 
-	log.Printf("Created profile for %s %s in %s (Lat: %.4f, Lng: %.4f, MaxDistance: %dkm, Preferred: %s, Avatar: %s)", 
-		userData.FirstName, userData.LastName, userData.Location, latitude, longitude, maxDistance, preferredDistance, avatarURL)
+	log.Printf("✅ Created profile for %s %s in %s (UserID: %d)", 
+		userData.FirstName, userData.LastName, userData.Location, user.ID)
 
 	return nil
 }

@@ -23,6 +23,28 @@ func hasCompletedProfile(userID uint) bool {
 	       profile.Location != ""
 }
 
+// ✅ NEW: Less strict profile check for basic access
+func hasBasicProfile(userID uint) bool {
+	var profile models.Profile
+	if err := database.DB.Where("user_id = ?", userID).First(&profile).Error; err != nil {
+		return false
+	}
+	
+	// Basic check - just require name and location
+	return profile.FirstName != "" && 
+	       profile.LastName != "" && 
+	       profile.Location != ""
+}
+
+// ✅ NEW: Check if profile exists at all
+func profileExists(userID uint) bool {
+	var profile models.Profile
+	if err := database.DB.Where("user_id = ?", userID).First(&profile).Error; err != nil {
+		return false
+	}
+	return true
+}
+
 // Helper function to check if users are connected
 func areUsersConnected(userID1, userID2 uint) bool {
 	var count int64
