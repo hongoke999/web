@@ -14,11 +14,32 @@ import (
 )
 
 var (
-        locations = []string{
-                "New York", "Los Angeles", "Chicago", "Houston", "Phoenix",
-                "Philadelphia", "San Antonio", "San Diego", "Dallas", "San Jose",
-                "Austin", "Jacksonville", "Fort Worth", "Columbus", "Charlotte",
-                "San Francisco", "Indianapolis", "Seattle", "Denver", "Washington DC",
+        // Major city coordinates for realistic location data
+        cityCoordinates = []struct {
+                name      string
+                latitude  float64
+                longitude float64
+        }{
+                {"New York", 40.7128, -74.0060},
+                {"Los Angeles", 34.0522, -118.2437},
+                {"Chicago", 41.8781, -87.6298},
+                {"Houston", 29.7604, -95.3698},
+                {"Phoenix", 33.4484, -112.0740},
+                {"Philadelphia", 39.9526, -75.1652},
+                {"San Antonio", 29.4241, -98.4936},
+                {"San Diego", 32.7157, -117.1611},
+                {"Dallas", 32.7767, -96.7970},
+                {"San Jose", 37.3382, -121.8863},
+                {"Austin", 30.2672, -97.7431},
+                {"Jacksonville", 30.3322, -81.6557},
+                {"Fort Worth", 32.7555, -97.3308},
+                {"Columbus", 39.9612, -82.9988},
+                {"Charlotte", 35.2271, -80.8431},
+                {"San Francisco", 37.7749, -122.4194},
+                {"Indianapolis", 39.7684, -86.1581},
+                {"Seattle", 47.6062, -122.3321},
+                {"Denver", 39.7392, -104.9903},
+                {"Washington DC", 38.9072, -77.0369},
         }
 
         interests = []string{
@@ -111,11 +132,18 @@ func generateUser(db *sql.DB, index int) error {
                 return err
         }
 
+        // Select a random city and add some random offset for variety
+        city := cityCoordinates[rand.Intn(len(cityCoordinates))]
+        latitude := city.latitude + (rand.Float64()-0.5)*0.2  // ±0.1 degree variation (~11km)
+        longitude := city.longitude + (rand.Float64()-0.5)*0.2 // ±0.1 degree variation
+
         firstName := firstNames[rand.Intn(len(firstNames))]
         lastName := lastNames[rand.Intn(len(lastNames))]
         username := fmt.Sprintf("%s%s%d", strings.ToLower(firstName), strings.ToLower(lastName), rand.Intn(100))
         aboutMe := aboutMeTemplates[rand.Intn(len(aboutMeTemplates))]
-        location := locations[rand.Intn(len(locations))]
+        
+        // Random radius between 10-100km
+        maxRadiusKm := rand.Intn(91) + 10
 
         userInterests := randomSelect(interests, 3, 7)
         userHobbies := randomSelect(hobbies, 2, 5)
@@ -124,9 +152,9 @@ func generateUser(db *sql.DB, index int) error {
         userLookingFor := randomSelect(lookingFor, 1, 3)
 
         _, err = db.Exec(`
-                INSERT INTO profiles (user_id, username, first_name, last_name, about_me, interests, hobbies, music_genres, food_types, location, looking_for, is_complete)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true)
-        `, userID, username, firstName, lastName, aboutMe, pq.Array(userInterests), pq.Array(userHobbies), pq.Array(userMusic), pq.Array(userFood), location, pq.Array(userLookingFor))
+                INSERT INTO profiles (user_id, username, first_name, last_name, about_me, interests, hobbies, music_genres, food_types, latitude, longitude, max_radius_km, looking_for, is_complete)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, true)
+        `, userID, username, firstName, lastName, aboutMe, pq.Array(userInterests), pq.Array(userHobbies), pq.Array(userMusic), pq.Array(userFood), latitude, longitude, maxRadiusKm, pq.Array(userLookingFor))
 
         return err
 }
@@ -154,7 +182,7 @@ func main() {
                 fmt.Sscanf(os.Args[1], "%d", &numUsers)
         }
 
-        log.Printf("Generating %d users...", numUsers)
+        log.Printf("Generating %d users with GPS coordinates...", numUsers)
 
         for i := 1; i <= numUsers; i++ {
                 if err := generateUser(db, i); err != nil {
@@ -167,6 +195,6 @@ func main() {
                 }
         }
 
-        log.Printf("Successfully generated %d users!", numUsers)
+        log.Printf("Successfully generated %d users with proximity-based locations!", numUsers)
         log.Println("All users have password: password123")
 }

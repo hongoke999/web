@@ -9,6 +9,7 @@ import (
 	"matchme/backend/internal/middleware"
 	"matchme/backend/internal/models"
 	"matchme/backend/internal/websocket"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -29,6 +30,23 @@ type Handler struct {
 
 func New(db *sql.DB, hub *websocket.Hub) *Handler {
 	return &Handler{db: db, hub: hub}
+}
+
+// haversineDistance calculates the distance between two coordinates in kilometers
+func haversineDistance(lat1, lon1, lat2, lon2 float64) float64 {
+	const R = 6371 // Earth radius in kilometers
+
+	dLat := (lat2 - lat1) * math.Pi / 180
+	dLon := (lon2 - lon1) * math.Pi / 180
+
+	lat1 = lat1 * math.Pi / 180
+	lat2 = lat2 * math.Pi / 180
+
+	a := math.Sin(dLat/2)*math.Sin(dLat/2) +
+		math.Sin(dLon/2)*math.Sin(dLon/2)*math.Cos(lat1)*math.Cos(lat2)
+	c := 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
+
+	return R * c
 }
 
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
@@ -189,10 +207,10 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 
 	var profile models.ProfileResponse
 	err := h.db.QueryRow(`
-		SELECT p.user_id, p.username, p.first_name, p.last_name, p.about_me, p.location
+		SELECT p.user_id, p.username, p.first_name, p.last_name, p.about_me, p.latitude, p.longitude
 		FROM profiles p
 		WHERE p.user_id = $1
-	`, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, &profile.LastName, &profile.AboutMe, &profile.Location)
+	`, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, &profile.LastName, &profile.AboutMe, &profile.Latitude, &profile.Longitude)
 
 	if err != nil {
 		http.NotFound(w, r)
@@ -211,11 +229,11 @@ func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserI
 
 	var bio models.BioResponse
 	err := h.db.QueryRow(`
-		SELECT user_id, interests, hobbies, music_genres, food_types, looking_for
+		SELECT user_id, interests, hobbies, music_genres, food_types, latitude, longitude, max_radius_km, looking_for
 		FROM profiles
 		WHERE user_id = $1 AND is_complete = true
 	`, targetUserID).Scan(&bio.ID, pq.Array(&bio.Interests), pq.Array(&bio.Hobbies), 
-		pq.Array(&bio.MusicGenres), pq.Array(&bio.FoodTypes), pq.Array(&bio.LookingFor))
+		pq.Array(&bio.MusicGenres), pq.Array(&bio.FoodTypes), &bio.Latitude, &bio.Longitude, &bio.MaxRadiusKm, pq.Array(&bio.LookingFor))
 
 	if err != nil {
 		http.NotFound(w, r)
@@ -264,10 +282,10 @@ func (h *Handler) canViewProfile(viewerID, targetID string) bool {
 func (h *Handler) isRecommendedUser(viewerID, targetID string) bool {
 	var myProfile models.Profile
 	err := h.db.QueryRow(`
-		SELECT user_id, interests, hobbies, music_genres, food_types, location, looking_for
+		SELECT user_id, interests, hobbies, music_genres, food_types, latitude, longitude, max_radius_km, looking_for
 		FROM profiles WHERE user_id = $1 AND is_complete = true
 	`, viewerID).Scan(&myProfile.UserID, pq.Array(&myProfile.Interests), pq.Array(&myProfile.Hobbies),
-		pq.Array(&myProfile.MusicGenres), pq.Array(&myProfile.FoodTypes), &myProfile.Location, pq.Array(&myProfile.LookingFor))
+		pq.Array(&myProfile.MusicGenres), pq.Array(&myProfile.FoodTypes), &myProfile.Latitude, &myProfile.Longitude, &myProfile.MaxRadiusKm, pq.Array(&myProfile.LookingFor))
 
 	if err != nil {
 		return false
@@ -275,16 +293,25 @@ func (h *Handler) isRecommendedUser(viewerID, targetID string) bool {
 
 	var targetProfile models.Profile
 	err = h.db.QueryRow(`
-		SELECT user_id, interests, hobbies, music_genres, food_types, location, looking_for
+		SELECT user_id, interests, hobbies, music_genres, food_types, latitude, longitude, max_radius_km, looking_for
 		FROM profiles WHERE user_id = $1 AND is_complete = true
 	`, targetID).Scan(&targetProfile.UserID, pq.Array(&targetProfile.Interests), pq.Array(&targetProfile.Hobbies),
-		pq.Array(&targetProfile.MusicGenres), pq.Array(&targetProfile.FoodTypes), &targetProfile.Location, pq.Array(&targetProfile.LookingFor))
+		pq.Array(&targetProfile.MusicGenres), pq.Array(&targetProfile.FoodTypes), &targetProfile.Latitude, &targetProfile.Longitude, &targetProfile.MaxRadiusKm, pq.Array(&targetProfile.LookingFor))
 
 	if err != nil {
 		return false
 	}
 
-	if myProfile.Location != targetProfile.Location {
+	// Check if both users have location data
+	if myProfile.Latitude == nil || myProfile.Longitude == nil || targetProfile.Latitude == nil || targetProfile.Longitude == nil {
+		return false
+	}
+
+	// Calculate distance between users
+	distance := haversineDistance(*myProfile.Latitude, *myProfile.Longitude, *targetProfile.Latitude, *targetProfile.Longitude)
+	
+	// Check if within both users' radius preferences
+	if distance > float64(myProfile.MaxRadiusKm) || distance > float64(targetProfile.MaxRadiusKm) {
 		return false
 	}
 
@@ -325,12 +352,19 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Username == "" || req.Location == "" {
-		http.Error(w, "Username and location are required", http.StatusBadRequest)
+	if req.Username == "" {
+		http.Error(w, "Username is required", http.StatusBadRequest)
 		return
 	}
 
-	isComplete := req.Username != "" && req.Location != "" &&
+	// Set default radius if not provided
+	maxRadiusKm := 50
+	if req.MaxRadiusKm != nil {
+		maxRadiusKm = *req.MaxRadiusKm
+	}
+
+	isComplete := req.Username != "" &&
+		req.Latitude != nil && req.Longitude != nil &&
 		len(req.Interests) > 0 && len(req.Hobbies) > 0 && len(req.MusicGenres) > 0 &&
 		len(req.FoodTypes) > 0 && len(req.LookingFor) > 0
 
@@ -351,22 +385,26 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 				hobbies = $6,
 				music_genres = $7,
 				food_types = $8,
-				location = $9,
-				looking_for = $10,
-				is_complete = $11,
+				latitude = $9,
+				longitude = $10,
+				max_radius_km = $11,
+				looking_for = $12,
+				is_complete = $13,
 				updated_at = CURRENT_TIMESTAMP
-			WHERE user_id = $12
+			WHERE user_id = $14
 		`, req.Username, req.FirstName, req.LastName, req.AboutMe,
 			pq.Array(req.Interests), pq.Array(req.Hobbies), pq.Array(req.MusicGenres), 
-			pq.Array(req.FoodTypes), req.Location, pq.Array(req.LookingFor), isComplete, userID)
+			pq.Array(req.FoodTypes), req.Latitude, req.Longitude, maxRadiusKm, 
+			pq.Array(req.LookingFor), isComplete, userID)
 	} else {
 		// Insert new profile
 		_, err = h.db.Exec(`
-			INSERT INTO profiles (user_id, username, first_name, last_name, about_me, interests, hobbies, music_genres, food_types, location, looking_for, is_complete)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			INSERT INTO profiles (user_id, username, first_name, last_name, about_me, interests, hobbies, music_genres, food_types, latitude, longitude, max_radius_km, looking_for, is_complete)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		`, userID, req.Username, req.FirstName, req.LastName, req.AboutMe,
 			pq.Array(req.Interests), pq.Array(req.Hobbies), pq.Array(req.MusicGenres), 
-			pq.Array(req.FoodTypes), req.Location, pq.Array(req.LookingFor), isComplete)
+			pq.Array(req.FoodTypes), req.Latitude, req.Longitude, maxRadiusKm, 
+			pq.Array(req.LookingFor), isComplete)
 	}
 
 	if err != nil {
@@ -377,6 +415,37 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"message": "Profile updated successfully"})
+}
+
+func (h *Handler) UpdateLocation(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r)
+
+	var req models.LocationRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	// Validate coordinates
+	if req.Latitude < -90 || req.Latitude > 90 || req.Longitude < -180 || req.Longitude > 180 {
+		http.Error(w, "Invalid coordinates", http.StatusBadRequest)
+		return
+	}
+
+	_, err := h.db.Exec(`
+		UPDATE profiles 
+		SET latitude = $1, longitude = $2, updated_at = CURRENT_TIMESTAMP
+		WHERE user_id = $3
+	`, req.Latitude, req.Longitude, userID)
+
+	if err != nil {
+		log.Printf("Error updating location: %v", err)
+		http.Error(w, "Error updating location", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": "Location updated successfully"})
 }
 
 func (h *Handler) UploadProfilePicture(w http.ResponseWriter, r *http.Request) {
@@ -459,10 +528,10 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 
 	var myProfile models.Profile
 	err = h.db.QueryRow(`
-		SELECT user_id, interests, hobbies, music_genres, food_types, location, looking_for
+		SELECT user_id, interests, hobbies, music_genres, food_types, latitude, longitude, max_radius_km, looking_for
 		FROM profiles WHERE user_id = $1 AND is_complete = true
 	`, userID).Scan(&myProfile.UserID, pq.Array(&myProfile.Interests), pq.Array(&myProfile.Hobbies),
-		pq.Array(&myProfile.MusicGenres), pq.Array(&myProfile.FoodTypes), &myProfile.Location, pq.Array(&myProfile.LookingFor))
+		pq.Array(&myProfile.MusicGenres), pq.Array(&myProfile.FoodTypes), &myProfile.Latitude, &myProfile.Longitude, &myProfile.MaxRadiusKm, pq.Array(&myProfile.LookingFor))
 
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -470,12 +539,15 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Use PostGIS earth_distance for efficient proximity filtering
 	rows, err := h.db.Query(`
-		SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.location, p.looking_for
+		SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for
 		FROM profiles p
 		WHERE p.user_id != $1
 		  AND p.is_complete = true
-		  AND p.location = $2
+		  AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL
+		  AND earth_distance(ll_to_earth($2, $3), ll_to_earth(p.latitude, p.longitude)) <= ($4 * 1000)
+		  AND earth_distance(ll_to_earth($2, $3), ll_to_earth(p.latitude, p.longitude)) <= (p.max_radius_km * 1000)
 		  AND NOT EXISTS (
 				SELECT 1 FROM connections c
 				WHERE (c.requester_id = $1 AND c.receiver_id = p.user_id)
@@ -485,7 +557,7 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 				SELECT 1 FROM dismissals d
 				WHERE d.user_id = $1 AND d.dismissed_id = p.user_id
 		  )
-	`, userID, myProfile.Location)
+	`, userID, myProfile.Latitude, myProfile.Longitude, myProfile.MaxRadiusKm)
 
 	if err != nil {
 		http.Error(w, "Error fetching recommendations", http.StatusInternalServerError)
@@ -496,26 +568,34 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 	type scoredUser struct {
 		userID string
 		score  float64
+		distance float64
 	}
 
 	var candidates []scoredUser
 	for rows.Next() {
 		var profile models.Profile
 		if err := rows.Scan(&profile.UserID, pq.Array(&profile.Interests), pq.Array(&profile.Hobbies),
-			pq.Array(&profile.MusicGenres), pq.Array(&profile.FoodTypes), &profile.Location, pq.Array(&profile.LookingFor)); err != nil {
+			pq.Array(&profile.MusicGenres), pq.Array(&profile.FoodTypes), &profile.Latitude, &profile.Longitude, &profile.MaxRadiusKm, pq.Array(&profile.LookingFor)); err != nil {
 			continue
 		}
 
 		score := h.calculateMatchScore(myProfile, profile)
+		distance := haversineDistance(*myProfile.Latitude, *myProfile.Longitude, *profile.Latitude, *profile.Longitude)
+		
 		if score >= 0.2 {
-			candidates = append(candidates, scoredUser{userID: profile.UserID, score: score})
+			candidates = append(candidates, scoredUser{
+				userID: profile.UserID, 
+				score: score,
+				distance: distance,
+			})
 		}
 	}
 
-	// Sort by score (descending)
+	// Sort by score (descending) and then by distance (ascending)
 	for i := 0; i < len(candidates); i++ {
 		for j := i + 1; j < len(candidates); j++ {
-			if candidates[i].score < candidates[j].score {
+			if candidates[i].score < candidates[j].score || 
+			   (candidates[i].score == candidates[j].score && candidates[i].distance > candidates[j].distance) {
 				candidates[i], candidates[j] = candidates[j], candidates[i]
 			}
 		}

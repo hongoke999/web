@@ -24,6 +24,20 @@ func Connect(dbURL string) (*sql.DB, error) {
 }
 
 func RunMigrations(db *sql.DB) error {
+	// First, enable required extensions
+	extensions := []string{
+		"CREATE EXTENSION IF NOT EXISTS postgis",
+		"CREATE EXTENSION IF NOT EXISTS cube", 
+		"CREATE EXTENSION IF NOT EXISTS earthdistance",
+	}
+
+	for _, extension := range extensions {
+		if _, err := db.Exec(extension); err != nil {
+			// Log but don't fail - extensions might already exist or require superuser privileges
+			fmt.Printf("Note: Could not create extension (%s): %v\n", extension, err)
+		}
+	}
+
 	migrations := []string{
 		`CREATE TABLE IF NOT EXISTS users (
 			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -42,7 +56,9 @@ func RunMigrations(db *sql.DB) error {
 			hobbies TEXT[],
 			music_genres TEXT[],
 			food_types TEXT[],
-			location VARCHAR(100) NOT NULL,
+			latitude DOUBLE PRECISION,
+			longitude DOUBLE PRECISION,
+			max_radius_km INTEGER DEFAULT 50,
 			looking_for TEXT[],
 			is_complete BOOLEAN DEFAULT FALSE,
 			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -77,6 +93,13 @@ func RunMigrations(db *sql.DB) error {
 			PRIMARY KEY(user_id, dismissed_id)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_dismissals_user ON dismissals(user_id)`,
+		// Add spatial index for location queries if PostGIS is available
+		`DO $$ 
+		BEGIN 
+			IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis') THEN
+				CREATE INDEX IF NOT EXISTS idx_profiles_location ON profiles USING gist (ll_to_earth(latitude, longitude));
+			END IF;
+		END $$`,
 	}
 
 	for _, migration := range migrations {

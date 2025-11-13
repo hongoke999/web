@@ -20,7 +20,9 @@ type Profile struct {
 	Hobbies      []string `json:"hobbies"`
 	MusicGenres  []string `json:"music_genres"`
 	FoodTypes    []string `json:"food_types"`
-	Location     string   `json:"location"`
+	Latitude     *float64 `json:"latitude,omitempty"`
+	Longitude    *float64 `json:"longitude,omitempty"`
+	MaxRadiusKm  int      `json:"max_radius_km"`
 	LookingFor   []string `json:"looking_for"`
 	IsComplete   bool     `json:"is_complete"`
 	UpdatedAt    time.Time `json:"updated_at"`
@@ -69,7 +71,9 @@ type ProfileUpdateRequest struct {
 	Hobbies     []string `json:"hobbies"`
 	MusicGenres []string `json:"music_genres"`
 	FoodTypes   []string `json:"food_types"`
-	Location    string   `json:"location"`
+	Latitude    *float64 `json:"latitude"`
+	Longitude   *float64 `json:"longitude"`
+	MaxRadiusKm *int     `json:"max_radius_km"`
 	LookingFor  []string `json:"looking_for"`
 }
 
@@ -85,7 +89,8 @@ type ProfileResponse struct {
 	FirstName *string  `json:"first_name"`
 	LastName  *string  `json:"last_name"`
 	AboutMe   *string  `json:"about_me"`
-	Location  string   `json:"location"`
+	Latitude  *float64 `json:"latitude,omitempty"`
+	Longitude *float64 `json:"longitude,omitempty"`
 }
 
 type BioResponse struct {
@@ -94,6 +99,9 @@ type BioResponse struct {
 	Hobbies     []string `json:"hobbies"`
 	MusicGenres []string `json:"music_genres"`
 	FoodTypes   []string `json:"food_types"`
+	Latitude    *float64 `json:"latitude,omitempty"`
+	Longitude   *float64 `json:"longitude,omitempty"`
+	MaxRadiusKm int      `json:"max_radius_km"`
 	LookingFor  []string `json:"looking_for"`
 }
 
@@ -117,4 +125,9 @@ type ChatPreview struct {
 type WebSocketMessage struct {
 	Type      string                 `json:"type"`
 	Payload   map[string]interface{} `json:"payload,omitempty"`
+}
+
+type LocationRequest struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
 }

@@ -55,6 +55,7 @@ func main() {
 	auth.HandleFunc("/me/profile", h.GetMyProfile).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/me/bio", h.GetMyBio).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/profile", h.UpdateProfile).Methods("PUT", "OPTIONS")
+	auth.HandleFunc("/profile/location", h.UpdateLocation).Methods("PUT", "OPTIONS")
 	auth.HandleFunc("/profile/picture", h.UploadProfilePicture).Methods("POST", "OPTIONS")
 	auth.HandleFunc("/profile/picture", h.DeleteProfilePicture).Methods("DELETE", "OPTIONS")
 
