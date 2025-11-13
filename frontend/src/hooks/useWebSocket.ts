@@ -48,7 +48,7 @@ export const useWebSocket = (token: string | null, options: UseWebSocketOptions 
 
     // Determine WebSocket URL
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsHost = import.meta.env.MODE === 'development' 
+    const wsHost = (import.meta as any).env?.MODE === 'development' 
       ? 'localhost:8080' 
       : window.location.host;
     const wsUrl = `${wsProtocol}//${wsHost}/ws?token=${token}`;

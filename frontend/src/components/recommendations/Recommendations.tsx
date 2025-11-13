@@ -175,20 +175,23 @@ const Recommendations: React.FC = () => {
                 }
               }
               
-              return {
+              const result: RecommendationUser = {
                 id: userId,
                 name: fullName,
                 avatar_url: avatarUrl,
-                profile: userProfile || undefined,
               };
+              if (userProfile) {
+                result.profile = userProfile;
+              }
+              return result;
             } catch (err) {
               console.error(`Error loading user ${userId}:`, err);
               return null;
             }
           });
 
-          const loadedUsers: RecommendationUser[] = (await Promise.all(userPromises))
-            .filter((u): u is RecommendationUser => u !== null && u !== undefined);
+          const loadedUsers = (await Promise.all(userPromises))
+            .filter((u): u is RecommendationUser => u !== null);
           
           setPeopleInCity(loadedUsers);
         } else {
@@ -366,21 +369,6 @@ const Recommendations: React.FC = () => {
 
         {/* Recommendations Section */}
         <div className="card mb-8">
-<<<<<<< HEAD
-          <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <h2 className="card-title">Discover People</h2>
-              <div className="badge badge-primary">{recommendations.length} matches</div>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={loadRecommendations}
-              disabled={loading}
-            >
-              🔄 Refresh
-            </Button>
-=======
           <div className="card-header">
             <h2 className="card-title">Top Recommendations</h2>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -397,7 +385,6 @@ const Recommendations: React.FC = () => {
                 🔄 Refresh
               </Button>
             </div>
->>>>>>> 5e9a977 (Fix message visibility issues and remove debug displays)
           </div>
           <div className="card-body">
             {recommendations.length === 0 ? (

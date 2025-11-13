@@ -100,11 +100,6 @@ const Dashboard: React.FC = () => {
       
       // Load real stats from APIs
       const [connections, chats, recommendations] = await Promise.all([
-<<<<<<< HEAD
-        connectionsAPI.getConnections().catch(() => []),
-        messagesAPI.getChats().catch(() => []),
-        recommendationsAPI.getRecommendations().catch(() => ({ users: [] }))
-=======
         connectionsAPI.getConnections().catch((err) => {
           console.error('[DASHBOARD] Error loading connections:', err);
           return [];
@@ -117,7 +112,6 @@ const Dashboard: React.FC = () => {
           console.error('[DASHBOARD] Error loading recommendations:', err);
           return { users: [] };
         })
->>>>>>> 5e9a977 (Fix message visibility issues and remove debug displays)
       ]);
 
       const matchesCount = chats?.length || 0;
@@ -131,15 +125,9 @@ const Dashboard: React.FC = () => {
       });
 
       setStats({
-<<<<<<< HEAD
-        matches: chats.length || 0,
-        connections: connections.length || 0,
-        recommendations: recommendations?.users?.length || 0
-=======
         matches: matchesCount,
         connections: connectionsCount,
         recommendations: recommendationsCount
->>>>>>> 5e9a977 (Fix message visibility issues and remove debug displays)
       });
     } catch (err) {
       console.error('[DASHBOARD] Error loading stats:', err);

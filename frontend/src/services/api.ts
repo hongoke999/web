@@ -261,6 +261,7 @@ export interface ChatListResponse {
   last_message_id?: number;
   last_message_at?: string;
   unread_count: number;
+  is_online?: boolean; // Online status from WebSocket
 }
 
 export interface SendMessageRequest {
@@ -286,16 +287,6 @@ export const messagesAPI = {
     page: number;
     limit: number;
   }> => {
-<<<<<<< HEAD
-    // Try /api/chat/messages/:userID first, fallback to /api/messages/:userId
-    try {
-      const response = await api.get(`/api/chat/messages/${otherUserId}?page=${page}&limit=${limit}`);
-      return response.data;
-    } catch {
-      const response = await api.get(`/api/messages/${otherUserId}?page=${page}&limit=${limit}`);
-      return response.data;
-    }
-=======
     const response = await api.get(`/api/messages/${otherUserId}?page=${page}&limit=${limit}`);
     console.log('[API] getMessages response:', {
       dataType: Array.isArray(response.data) ? 'array' : typeof response.data,
@@ -314,7 +305,6 @@ export const messagesAPI = {
     }
     // If it's already an object, return as-is
     return response.data;
->>>>>>> 5e9a977 (Fix message visibility issues and remove debug displays)
   },
 
   sendMessage: async (data: SendMessageRequest): Promise<MessageResponse> => {

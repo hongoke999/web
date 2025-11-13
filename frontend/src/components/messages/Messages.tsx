@@ -361,9 +361,20 @@ const Messages: React.FC = () => {
         }
       });
       
+      // Map backend response to frontend format, preserving is_online status
+      // The backend returns ConversationResponse with is_online, but we need to merge it with our chat list
+      const chatsWithOnlineStatus = allChats.map(chat => {
+        // Find matching chat from backend response (if available) to get is_online
+        const backendChat = chatsData.find((bc: any) => bc.other_user_id === chat.other_user_id);
+        return {
+          ...chat,
+          is_online: backendChat?.is_online ?? false, // Preserve online status from backend
+        };
+      });
+      
       // Sort chats by most recently active (last_message_at DESC)
       // Chats with messages come first, then chats without messages
-      const sortedChats = [...allChats].sort((a, b) => {
+      const sortedChats = chatsWithOnlineStatus.sort((a, b) => {
         // Chats with messages should come first
         if (a.last_message_at && !b.last_message_at) return -1;
         if (!a.last_message_at && b.last_message_at) return 1;
@@ -576,25 +587,6 @@ const Messages: React.FC = () => {
           setChats(prev => prev.map(chat => 
             chat.other_user_id === otherUserId ? { ...chat, unread_count: 0 } : chat
           ));
-          
-<<<<<<< HEAD
-          if (append) {
-            setMessages(prev => {
-              const combined = [...updatedMessages, ...prev];
-              // Remove duplicates by ID, keeping the most recent version
-              const unique = combined.filter((msg, index, self) => 
-                index === self.findIndex(m => m.id === msg.id)
-              );
-              return unique;
-            });
-          } else {
-            setMessages(updatedMessages);
-          }
-          
-          // Mark all messages from this user as read on backend (single API call)
-          messagesAPI.markAsRead(otherUserId).catch(err => {
-            console.error('Error marking messages as read:', err);
-          });
           
           Promise.all(
             receivedMessages.map(msg => 
@@ -944,7 +936,7 @@ const Messages: React.FC = () => {
                           width: '12px',
                           height: '12px',
                           borderRadius: '50%',
-                          backgroundColor: onlineUsers[chatUser.id] !== false ? 'var(--secondary-mint)' : 'var(--gray-400)',
+                          backgroundColor: (chatUser as any).is_online ? 'var(--secondary-mint)' : 'var(--gray-400)',
                           border: '2px solid white',
                           display: 'inline-block'
                         }}></span>
@@ -1041,17 +1033,23 @@ const Messages: React.FC = () => {
                     )}
                   </div>
                   {/* Online indicator */}
-                  <span style={{
-                    position: 'absolute',
-                    bottom: '0px',
-                    right: '0px',
-                    width: '10px',
-                    height: '10px',
-                    borderRadius: '50%',
-                    backgroundColor: 'var(--secondary-mint)',
-                    border: '2px solid white',
-                    display: 'inline-block'
-                  }}></span>
+                  {(() => {
+                    const selectedChatData = chats.find(c => c.other_user_id === selectedChat);
+                    const isOnline = selectedChatData?.is_online ?? false;
+                    return (
+                      <span style={{
+                        position: 'absolute',
+                        bottom: '0px',
+                        right: '0px',
+                        width: '10px',
+                        height: '10px',
+                        borderRadius: '50%',
+                        backgroundColor: isOnline ? 'var(--secondary-mint)' : 'var(--gray-400)',
+                        border: '2px solid white',
+                        display: 'inline-block'
+                      }}></span>
+                    );
+                  })()}
                 </div>
                 <div 
                   style={{ 
@@ -1064,14 +1062,22 @@ const Messages: React.FC = () => {
                     {chatUsers[selectedChat]?.name || `User ${selectedChat}`}
                   </div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-gray)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <span style={{
-                      width: '8px',
-                      height: '8px',
-                      borderRadius: '50%',
-                      backgroundColor: 'var(--secondary-mint)',
-                      display: 'inline-block'
-                    }}></span>
-                    Online
+                    {(() => {
+                      const selectedChatData = chats.find(c => c.other_user_id === selectedChat);
+                      const isOnline = selectedChatData?.is_online ?? false;
+                      return (
+                        <>
+                          <span style={{
+                            width: '8px',
+                            height: '8px',
+                            borderRadius: '50%',
+                            backgroundColor: isOnline ? 'var(--secondary-mint)' : 'var(--gray-400)',
+                            display: 'inline-block'
+                          }}></span>
+                          {isOnline ? 'Online' : 'Offline'}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>

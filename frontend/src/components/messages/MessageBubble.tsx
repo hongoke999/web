@@ -1,6 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { MessageResponse, UserResponse, ProfileResponse } from '../../services/api';
+import { MessageResponse } from '../../services/api';
 import { BACKEND_URL } from '../../services/api';
 
 interface MessageBubbleProps {
@@ -26,7 +25,6 @@ const MessageBubble: React.FC<MessageBubbleProps> = ({
   formatMessageTime,
   onUserClick,
 }) => {
-  const navigate = useNavigate();
   const avatarSize = showSenderName ? '24px' : '32px';
   const avatarStyle = {
     width: avatarSize,
