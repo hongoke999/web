@@ -133,9 +133,13 @@ func GetMessages(c *gin.Context) {
 		return
 	}
 
-	otherUserIDStr := c.Param("userID")
+	// Try both parameter names for compatibility (route uses :userId, but handler might expect :userID)
+	otherUserIDStr := c.Param("userId")
+	if otherUserIDStr == "" {
+		otherUserIDStr = c.Param("userID") // Fallback for backward compatibility
+	}
 	otherUserID, err := strconv.ParseUint(otherUserIDStr, 10, 32)
-	if err != nil {
+	if err != nil || otherUserID == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
 		return
 	}
@@ -350,7 +354,11 @@ func MarkMessagesAsRead(c *gin.Context) {
 		return
 	}
 
-	otherUserIDStr := c.Param("userID")
+	// Try both parameter names for compatibility
+	otherUserIDStr := c.Param("userId")
+	if otherUserIDStr == "" {
+		otherUserIDStr = c.Param("userID") // Fallback for backward compatibility
+	}
 	otherUserID, err := strconv.ParseUint(otherUserIDStr, 10, 32)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})

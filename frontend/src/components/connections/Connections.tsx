@@ -335,13 +335,27 @@ const Connections: React.FC = () => {
         )}
 
         {/* Incoming Connection Requests */}
-        {incomingRequests.length > 0 && (
-          <div className="card mb-8">
-            <div className="card-header">
-              <h2 className="card-title">Connection Requests</h2>
-              <div className="badge badge-warning">{incomingRequests.length} pending</div>
+        <div className="card mb-8">
+          <div className="card-header">
+            <h2 className="card-title">Connection Requests</h2>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              {incomingRequests.length > 0 ? (
+                <div className="badge badge-warning">{incomingRequests.length} pending</div>
+              ) : (
+                <div className="badge badge-secondary">No pending requests</div>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={loadConnections}
+                disabled={loading}
+              >
+                🔄 Refresh
+              </Button>
             </div>
-            <div className="card-body">
+          </div>
+          <div className="card-body">
+            {incomingRequests.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {incomingRequests.map((req) => (
                   <div key={req.id} className="card hover:shadow-lg transition-all">
@@ -392,15 +406,31 @@ const Connections: React.FC = () => {
                   </div>
                 ))}
               </div>
-            </div>
+            ) : (
+              <div className="text-center py-8">
+                <div className="text-4xl mb-4">📩</div>
+                <p className="text-gray-600 mb-2">No pending connection requests</p>
+                <p className="text-sm text-gray-500">When someone sends you a connection request, it will appear here</p>
+              </div>
+            )}
           </div>
-        )}
+        </div>
 
         {/* Connected Users */}
         <div className="card mb-8">
           <div className="card-header">
             <h2 className="card-title">Your Connections</h2>
-            <div className="badge badge-success">{connections.length} connected</div>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <div className="badge badge-success">{connections.length} connected</div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={loadConnections}
+                disabled={loading}
+              >
+                🔄 Refresh
+              </Button>
+            </div>
           </div>
           <div className="card-body">
             {connections.length === 0 ? (
@@ -468,13 +498,27 @@ const Connections: React.FC = () => {
         </div>
 
         {/* Outgoing Requests */}
-        {outgoingRequests.length > 0 && (
-          <div className="card">
-            <div className="card-header">
-              <h2 className="card-title">Pending Requests</h2>
-              <div className="badge badge-secondary">{outgoingRequests.length} sent</div>
+        <div className="card">
+          <div className="card-header">
+            <h2 className="card-title">Sent Requests</h2>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              {outgoingRequests.length > 0 ? (
+                <div className="badge badge-secondary">{outgoingRequests.length} sent</div>
+              ) : (
+                <div className="badge badge-secondary">No sent requests</div>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={loadConnections}
+                disabled={loading}
+              >
+                🔄 Refresh
+              </Button>
             </div>
-            <div className="card-body">
+          </div>
+          <div className="card-body">
+            {outgoingRequests.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {outgoingRequests.map((req) => (
                   <div key={req.id} className="card">
@@ -492,9 +536,15 @@ const Connections: React.FC = () => {
                   </div>
                 ))}
               </div>
-            </div>
+            ) : (
+              <div className="text-center py-8">
+                <div className="text-4xl mb-4">📤</div>
+                <p className="text-gray-600 mb-2">No sent requests</p>
+                <p className="text-sm text-gray-500">Requests you send will appear here</p>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </main>
     </div>
   );

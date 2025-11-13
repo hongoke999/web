@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { messagesAPI, usersAPI, connectionsAPI, profileAPI, BACKEND_URL } from '../../services/api';
+import { messagesAPI, usersAPI, connectionsAPI, BACKEND_URL } from '../../services/api';
 import Button from '../ui/Button';
 import Header from '../ui/Header';
-import { MessageResponse, ChatListResponse, UserResponse, ProfileResponse } from '../../services/api';
+import { MessageResponse, ChatListResponse, UserResponse } from '../../services/api';
+import { useWebSocket } from '../../hooks/useWebSocket';
 
 const Messages: React.FC = () => {
   const { user } = useAuth();
@@ -21,18 +22,14 @@ const Messages: React.FC = () => {
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [loadingMessages, setLoadingMessages] = useState(false);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [typing, setTyping] = useState<number | null>(null); // User ID of who is typing (only shows for receiver)
   const [connectedUsers, setConnectedUsers] = useState<number[]>([]);
   const [lastMessages, setLastMessages] = useState<Record<number, string>>({});
-  const [currentUserProfile, setCurrentUserProfile] = useState<ProfileResponse | null>(null);
-  const [onlineUsers, setOnlineUsers] = useState<Record<number, boolean>>({});
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reconnectAttemptsRef = useRef(0);
-  const maxReconnectAttempts = 5;
-  const reconnectDelay = 3000;
+  // Removed unused currentUserProfile state
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -40,20 +37,136 @@ const Messages: React.FC = () => {
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shouldAutoScrollRef = useRef<boolean>(true); // Track if we should auto-scroll
 
+  // Helper function for scrolling - defined early so it can be used in WebSocket handlers
+  const scrollToBottom = () => {
+    if (messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTo({
+        top: messagesContainerRef.current.scrollHeight,
+        behavior: 'smooth'
+      });
+    } else {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
+  // WebSocket connection for real-time updates
+  const token = localStorage.getItem('token');
+  const { sendTyping: wsSendTyping, connected: wsConnected } = useWebSocket(token, {
+    enabled: !!user?.id,
+    onMessage: (event) => {
+      console.log('[WebSocket] Message event received:', event);
+      
+      if (event.type === 'new_message' && event.data) {
+        const { message, sender_id, receiver_id } = event.data;
+        
+        console.log('[WebSocket] Processing new_message:', { message, sender_id, receiver_id, currentUserId: user?.id, selectedChat });
+        
+        // Only process if this message is for the current user
+        if (message && user?.id && (sender_id === user.id || receiver_id === user.id)) {
+          // Validate message structure
+          if (!message.id || !message.created_at) {
+            console.error('[WebSocket] Invalid message structure:', message);
+            return;
+          }
+          
+          // Check if message already exists
+          setMessages(prev => {
+            const exists = prev.some(m => m.id === message.id);
+            if (exists) {
+              console.log('[WebSocket] Message already exists, skipping:', message.id);
+              return prev;
+            }
+            
+            console.log('[WebSocket] Adding new message to list:', message.id, message);
+            
+            // Add new message and sort by created_at
+            const updated = [...prev, message].sort((a, b) => {
+              const timeA = new Date(a.created_at).getTime();
+              const timeB = new Date(b.created_at).getTime();
+              return timeA - timeB;
+            });
+            
+            console.log('[WebSocket] Updated messages count:', updated.length);
+            
+            // Auto-scroll if user is near bottom
+            if (shouldAutoScrollRef.current) {
+              setTimeout(() => scrollToBottom(), 100);
+            }
+            
+            return updated;
+          });
+          
+          // Update chat list to reflect new message
+          loadChats();
+          
+          // Mark as read if it's the selected chat and we're the receiver
+          if (selectedChat === sender_id && receiver_id === user.id) {
+            markMessagesAsRead(sender_id);
+          }
+        } else {
+          console.log('[WebSocket] Message filtered out:', { 
+            hasMessage: !!message, 
+            hasUserId: !!user?.id,
+            senderMatches: sender_id === user?.id,
+            receiverMatches: receiver_id === user?.id,
+            selectedChat,
+            sender_id,
+            receiver_id
+          });
+        }
+      } else if (event.type === 'message_read' && event.data) {
+        // Handle read receipts - update message read status
+        const { message_ids } = event.data;
+        if (message_ids && Array.isArray(message_ids)) {
+          setMessages(prev => prev.map(msg => {
+            if (message_ids.includes(msg.id) && msg.sender_id === user?.id) {
+              return { ...msg, read: true, read_at: new Date().toISOString() };
+            }
+            return msg;
+          }));
+        }
+      }
+    },
+    onTyping: (senderId, receiverId, isTyping) => {
+      // Only show typing indicator if it's for the current chat and we're the receiver
+      if (selectedChat === senderId && receiverId === user?.id) {
+        setTyping(isTyping ? senderId : null);
+      }
+    },
+    onUserOnline: (userId) => {
+      // Update online status in chat list
+      setChats(prev => prev.map(chat => {
+        if (chat.other_user_id === userId) {
+          return { ...chat, is_online: true };
+        }
+        return chat;
+      }));
+    },
+    onUserOffline: (userId) => {
+      // Update offline status in chat list
+      setChats(prev => prev.map(chat => {
+        if (chat.other_user_id === userId) {
+          return { ...chat, is_online: false };
+        }
+        return chat;
+      }));
+    },
+    onError: (error) => {
+      console.error('[WebSocket] Connection error:', error);
+    },
+    onOpen: () => {
+      console.log('[WebSocket] Connected - real-time updates enabled');
+    },
+    onClose: () => {
+      console.log('[WebSocket] Disconnected - falling back to manual refresh');
+    },
+  });
+
   useEffect(() => {
     loadChats();
     loadConnections();
-    loadCurrentUserProfile();
   }, []);
 
-  const loadCurrentUserProfile = async () => {
-    try {
-      const profile = await profileAPI.getProfile();
-      setCurrentUserProfile(profile);
-    } catch (err) {
-      console.error('Error loading current user profile:', err);
-    }
-  };
 
   const loadConnections = async () => {
     try {
@@ -66,14 +179,24 @@ const Messages: React.FC = () => {
   };
 
   useEffect(() => {
-    if (selectedChat) {
-      shouldAutoScrollRef.current = true; // Reset auto-scroll when chat changes
-      loadMessages(selectedChat, 1);
-      loadChatUser(selectedChat);
-      // Mark messages as read when viewing the chat
-      markMessagesAsRead(selectedChat);
+    if (selectedChat && selectedChat > 0 && user?.id) {
+      shouldAutoScrollRef.current = true;
+      setLoadingMessages(true);
+      setMessages([]);
+      
+      loadMessages(selectedChat, 1).then(() => {
+        loadChatUser(selectedChat);
+        markMessagesAsRead(selectedChat);
+      }).catch(err => {
+        console.error('Failed to load messages:', err);
+        setLoadingMessages(false);
+        setMessages([]);
+      });
+    } else {
+      setMessages([]);
+      setLoadingMessages(false);
     }
-  }, [selectedChat]);
+  }, [selectedChat, user?.id]);
 
   const markMessagesAsRead = async (otherUserId: number) => {
     try {
@@ -83,7 +206,17 @@ const Messages: React.FC = () => {
         (msg: MessageResponse) => msg.receiver_id === (user?.id || 0) && !msg.read
       ) || [];
 
-      // Immediately update local state to show blue ticks (optimistic update)
+      // Immediately clear unread count in chat list (optimistic update)
+      if (unreadMessages.length > 0) {
+        setChats(prev => prev.map(chat => {
+          if (chat.other_user_id === otherUserId) {
+            return { ...chat, unread_count: 0 };
+          }
+          return chat;
+        }));
+      }
+
+      // Immediately update local messages state to show blue ticks (optimistic update)
       if (unreadMessages.length > 0) {
         setMessages(prev => prev.map(msg => {
           // Mark messages from the other user as read immediately
@@ -94,20 +227,18 @@ const Messages: React.FC = () => {
         }));
       }
 
-      // Mark all messages from this user as read on backend (single API call)
-      try {
-        await messagesAPI.markAsRead(otherUserId);
-      } catch (err) {
-        console.error('Error marking messages as read:', err);
-      }
-
-      // Refresh chat list to update unread counts
+      // Mark each unread message as read on backend (async, don't wait)
       if (unreadMessages.length > 0) {
-        loadChats();
-        // Refresh messages to get the latest read status from backend
-        setTimeout(() => {
-          loadMessages(otherUserId, 1, false);
-        }, 500);
+        Promise.all(
+          unreadMessages.map(msg => 
+            messagesAPI.markAsRead(msg.id).catch(err => {
+              console.error('Error marking message as read:', err);
+            })
+          )
+        ).then(() => {
+          // Refresh chat list to sync with backend (after marking as read)
+          loadChats();
+        });
       }
     } catch (err) {
       console.error('Error marking messages as read:', err);
@@ -135,19 +266,32 @@ const Messages: React.FC = () => {
     return distanceFromBottom < threshold;
   };
 
-  // Track scroll position to determine if user has scrolled up
+  // Track scroll position to determine if user has scrolled up and auto-load older messages
   useEffect(() => {
     const container = messagesContainerRef.current;
-    if (!container) return;
+    if (!container || !selectedChat || loadingOlder) return;
+
+    let isLoading = false; // Prevent multiple simultaneous loads
 
     const handleScroll = () => {
       // Update shouldAutoScroll based on scroll position
       shouldAutoScrollRef.current = isNearBottom();
+      
+      // Auto-load older messages when user scrolls near the top
+      if (hasMore && container.scrollTop < 200 && !loadingOlder && !isLoading) {
+        isLoading = true;
+        setLoadingOlder(true);
+        loadMessages(selectedChat, page + 1, true).finally(() => {
+          setLoadingOlder(false);
+          isLoading = false;
+        });
+      }
     };
 
     container.addEventListener('scroll', handleScroll);
     return () => container.removeEventListener('scroll', handleScroll);
-  }, [selectedChat]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedChat, hasMore, page, loadingOlder]);
 
   // Auto-scroll only if user is near bottom or when chat changes
   useEffect(() => {
@@ -162,153 +306,24 @@ const Messages: React.FC = () => {
     }
   }, [messages.length, selectedChat]); // Only trigger on message count change or chat change
 
-  // Real-time WebSocket connection for real-time chat
+  // WebSocket handles real-time updates - no polling needed
+  // Fallback: Refresh messages periodically if WebSocket is disconnected
   useEffect(() => {
-    if (!user) return;
-
-    const token = localStorage.getItem('token');
-    if (!token) return;
-
-    const BACKEND_WS_URL = BACKEND_URL.replace('http://', 'ws://').replace('https://', 'wss://');
-    const wsUrl = `${BACKEND_WS_URL}/ws?token=${token}`;
-    
-    let isMounted = true;
-    let ws: WebSocket | null = null;
-
-    const connectWebSocket = () => {
-      try {
-        ws = new WebSocket(wsUrl);
-        wsRef.current = ws;
-
-        ws.onopen = () => {
-          console.log('[WebSocket] Connected');
-          reconnectAttemptsRef.current = 0;
-          if (reconnectTimeoutRef.current) {
-            clearTimeout(reconnectTimeoutRef.current);
-            reconnectTimeoutRef.current = null;
-          }
-        };
-
-        ws.onmessage = (event) => {
-          if (!isMounted) return;
-          
-          try {
-            const data = JSON.parse(event.data);
-            
-            if (data.type === 'new_message') {
-              // Backend sends: { type: "new_message", data: { sender_id, receiver_id, message } }
-              const messageData = data.data || data;
-              const message = messageData.message || messageData;
-              const senderId = message.sender_id || messageData.sender_id;
-              const receiverId = message.receiver_id || messageData.receiver_id;
-              
-              if (receiverId === user.id || senderId === user.id) {
-                // Refresh chat list to update order and unread counts
-                loadChats();
-                
-                // If viewing this chat, add message immediately
-                if (selectedChat === senderId || selectedChat === receiverId) {
-                  setMessages(prev => {
-                    // Check if message already exists
-                    const exists = prev.some(m => m.id === message.id);
-                    if (exists) return prev;
-                    return [...prev, message];
-                  });
-                  // Scroll to bottom
-                  setTimeout(() => scrollToBottom(), 100);
-                }
-              }
-            } else if (data.type === 'typing') {
-              // Handle typing indicators
-              // Backend sends: { type: "typing", data: { sender_id, receiver_id, is_typing } }
-              const typingData = data.data || data;
-              const senderId = typingData.sender_id || typingData.user_id;
-              const receiverId = typingData.receiver_id;
-              const isTyping = typingData.is_typing;
-              
-              console.log('[WebSocket] Typing event received:', {
-                senderId,
-                receiverId,
-                isTyping,
-                currentUserId: user.id,
-                selectedChat,
-                fullData: data
-              });
-              
-              // Only show typing if we're the receiver and viewing this chat
-              if (receiverId === user.id && selectedChat === senderId && isTyping) {
-                console.log('[WebSocket] Showing typing indicator for user', senderId);
-                setTyping(senderId);
-              } else if (!isTyping && selectedChat === senderId) {
-                console.log('[WebSocket] Clearing typing indicator for user', senderId);
-                setTyping(null);
-              }
-            } else if (data.type === 'user_online' || data.type === 'user_offline') {
-              // Handle online status updates
-              // Backend sends: { type: "user_online"/"user_offline", data: { user_id } }
-              const statusData = data.data || data;
-              const userId = statusData.user_id || data.user_id;
-              const isOnline = data.type === 'user_online';
-              setOnlineUsers(prev => ({ ...prev, [userId]: isOnline }));
-            } else if (data.type === 'message_read') {
-              // Handle read receipts
-              // Backend sends: { type: "message_read", data: { reader_id, sender_id } }
-              const readData = data.data || data;
-              const readerId = readData.reader_id || readData.user_id;
-              if (readerId === selectedChat && user.id) {
-                // Mark messages as read if the other user read them
-                setMessages(prev => prev.map(msg => {
-                  if (msg.sender_id === user.id && msg.receiver_id === readerId && !msg.read) {
-                    return { ...msg, read: true, read_at: readData.read_at || data.read_at || new Date().toISOString() };
-                  }
-                  return msg;
-                }));
-              }
-            }
-          } catch (err) {
-            console.error('[WebSocket] Error parsing message:', err);
-          }
-        };
-
-        ws.onerror = (error) => {
-          console.error('[WebSocket] Error:', error);
-        };
-
-        ws.onclose = () => {
-          console.log('[WebSocket] Disconnected');
-          wsRef.current = null;
-          
-          // Attempt to reconnect if component is still mounted
-          if (isMounted && reconnectAttemptsRef.current < maxReconnectAttempts) {
-            reconnectAttemptsRef.current++;
-            console.log(`[WebSocket] Reconnecting (attempt ${reconnectAttemptsRef.current}/${maxReconnectAttempts})...`);
-            reconnectTimeoutRef.current = setTimeout(() => {
-              if (isMounted) {
-                connectWebSocket();
-              }
-            }, reconnectDelay);
-          } else if (reconnectAttemptsRef.current >= maxReconnectAttempts) {
-            console.error('[WebSocket] Max reconnection attempts reached');
-          }
-        };
-      } catch (err) {
-        console.error('[WebSocket] Connection error:', err);
-      }
-    };
-
-    connectWebSocket();
-
-    return () => {
-      isMounted = false;
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-      }
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.close();
-      }
-      wsRef.current = null;
-    };
-  }, [user, selectedChat]);
+    if (!wsConnected && selectedChat) {
+      // Fallback: Refresh messages every 5 seconds if WebSocket is not connected
+      const interval = setInterval(() => {
+        if (!loadingOlder && !loadingMessages && selectedChat) {
+          console.log('[MESSAGES] WebSocket disconnected - refreshing messages and chat list');
+          loadChats();
+          loadMessages(selectedChat, 1, false).catch(err => {
+            console.error('[MESSAGES] Error refreshing messages:', err);
+          });
+        }
+      }, 5000); // 5 seconds fallback refresh
+      
+      return () => clearInterval(interval);
+    }
+  }, [wsConnected, selectedChat, loadingOlder, loadingMessages]);
 
   const loadChats = async () => {
     try {
@@ -479,25 +494,90 @@ const Messages: React.FC = () => {
   };
 
   const loadMessages = async (otherUserId: number, pageNum: number = 1, append: boolean = false) => {
+    if (!otherUserId || otherUserId <= 0 || !user?.id) {
+      console.log('[MESSAGES] Cannot load messages: invalid userId or user not logged in', { otherUserId, userId: user?.id });
+      setLoadingMessages(false);
+      setLoadingOlder(false);
+      setMessages([]);
+      return;
+    }
+    
+    if (append) {
+      setLoadingOlder(true);
+    } else {
+      setLoadingMessages(true);
+    }
+    
     try {
-      const response = await messagesAPI.getMessages(otherUserId, pageNum);
-      const messages = response?.messages || [];
+      console.log('[MESSAGES] Loading messages for user:', otherUserId, 'page:', pageNum);
+      const container = messagesContainerRef.current;
+      const previousScrollHeight = container?.scrollHeight || 0;
+      const previousScrollTop = container?.scrollTop || 0;
       
-      // If we're the receiver and viewing this chat, mark received messages as read immediately
-      if (otherUserId === selectedChat && user?.id) {
+      const response = await messagesAPI.getMessages(otherUserId, pageNum);
+      console.log('[MESSAGES] API response:', response);
+      const messages = response?.messages || [];
+      console.log('[MESSAGES] Messages received:', messages.length, messages);
+      
+      if (!Array.isArray(messages)) {
+        console.error('[MESSAGES] Invalid response format - messages is not an array:', messages);
+        setMessages([]);
+        setLoadingMessages(false);
+        setLoadingOlder(false);
+        return;
+      }
+      
+      const currentUserId = user.id;
+      const validMessages = messages.filter(m => {
+        if (!m || !m.id) {
+          console.warn('[MESSAGES] Invalid message object:', m);
+          return false;
+        }
+        return (m.sender_id === currentUserId && m.receiver_id === otherUserId) ||
+               (m.sender_id === otherUserId && m.receiver_id === currentUserId);
+      });
+      
+      console.log('[MESSAGES] Valid messages after filtering:', validMessages.length, validMessages);
+      
+      const sortedMessages = [...validMessages].sort((a, b) => {
+        return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+      });
+      
+      console.log('[MESSAGES] Sorted messages:', sortedMessages.length, sortedMessages);
+      
+      if (!append) {
+        console.log('[MESSAGES] Setting messages in state:', sortedMessages.length, 'messages');
+        if (sortedMessages.length > 0) {
+          console.log('[MESSAGES] First message:', sortedMessages[0]);
+          console.log('[MESSAGES] Last message:', sortedMessages[sortedMessages.length - 1]);
+        }
+        
+        setMessages(sortedMessages);
+        setHasMore(messages.length === 50);
+        setPage(pageNum);
+        setLoadingMessages(false);
+        
+        // Force a re-render check
+        setTimeout(() => {
+          console.log('[MESSAGES] State after setMessages - checking if messages are visible');
+          shouldAutoScrollRef.current = true;
+          scrollToBottom();
+        }, 100);
+        return;
+      }
+      
+      // Mark received messages as read
+      if (otherUserId === selectedChat && user.id) {
         const receivedMessages = messages.filter(
-          (msg: MessageResponse) => msg.receiver_id === (user.id || 0) && !msg.read
+          (msg: MessageResponse) => msg.receiver_id === user.id && !msg.read
         );
         
-        // Optimistically mark as read in local state immediately
         if (receivedMessages.length > 0) {
-          const updatedMessages = messages.map((msg: MessageResponse) => {
-            if (msg.receiver_id === (user.id || 0) && !msg.read) {
-              return { ...msg, read: true, read_at: new Date().toISOString() };
-            }
-            return msg;
-          });
+          setChats(prev => prev.map(chat => 
+            chat.other_user_id === otherUserId ? { ...chat, unread_count: 0 } : chat
+          ));
           
+<<<<<<< HEAD
           if (append) {
             setMessages(prev => {
               const combined = [...updatedMessages, ...prev];
@@ -516,37 +596,66 @@ const Messages: React.FC = () => {
             console.error('Error marking messages as read:', err);
           });
           
-          // Refresh chat list to update unread counts
-          setTimeout(() => {
-            loadChats();
-          }, 300);
-          
-          setHasMore(updatedMessages.length === 50);
-          setPage(pageNum);
-          return;
+          Promise.all(
+            receivedMessages.map(msg => 
+              messagesAPI.markAsRead(msg.id).catch(() => {})
+            )
+          ).then(() => loadChats());
         }
       }
       
       if (append) {
+        const reversedOlderMessages = [...messages].reverse();
         setMessages(prev => {
-          const combined = [...messages, ...prev];
-          // Remove duplicates by ID
+          const combined = [...reversedOlderMessages, ...prev];
           const unique = combined.filter((msg, index, self) => 
             index === self.findIndex(m => m.id === msg.id)
           );
-          return unique;
+          const sorted = unique.sort((a, b) => 
+            new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+          );
+          
+          setTimeout(() => {
+            if (container) {
+              const newScrollHeight = container.scrollHeight;
+              const scrollDifference = newScrollHeight - previousScrollHeight;
+              container.scrollTop = previousScrollTop + scrollDifference;
+            }
+          }, 0);
+          
+          return sorted;
         });
-      } else {
-        setMessages(messages);
       }
+      
       setHasMore(messages.length === 50);
       setPage(pageNum);
+      setLoadingOlder(false);
+      setLoadingMessages(false);
     } catch (err: any) {
-      console.error('Error loading messages:', err);
+      setLoadingOlder(false);
+      setLoadingMessages(false);
+      console.error('[MESSAGES] Error loading messages:', err);
+      console.error('[MESSAGES] Error details:', {
+        status: err.response?.status,
+        statusText: err.response?.statusText,
+        data: err.response?.data,
+        message: err.message,
+        url: err.config?.url,
+        method: err.config?.method
+      });
       
-      // If endpoint doesn't exist, show empty messages but don't crash
-      if (err.response?.status === 404 && err.config?.url?.includes('/api/messages')) {
-        console.warn('Messages endpoint not implemented in backend');
+      // Show user-friendly error message
+      if (err.response?.status === 403) {
+        console.error('[MESSAGES] 403 Forbidden - Users may not be connected or profile incomplete');
+      } else if (err.response?.status === 404) {
+        console.error('[MESSAGES] 404 Not Found - User not found or no connection');
+      } else if (err.response?.status === 401) {
+        console.error('[MESSAGES] 401 Unauthorized - Authentication required');
+      }
+      
+      // Don't clear messages on error - keep existing messages if any
+      // Only clear if this was the initial load (not append)
+      if (!append) {
         setMessages([]);
       }
     }
@@ -579,27 +688,17 @@ const Messages: React.FC = () => {
         content: newMessage.trim(),
       });
       
-      // Debug: Log the sent message
-      console.log('Message sent:', {
-        message: sentMessage,
-        sender_id: sentMessage.sender_id,
-        receiver_id: sentMessage.receiver_id,
-        content: sentMessage.content,
-        contentLength: sentMessage.content?.length || 0,
-        currentUserId: user?.id,
-        matches: sentMessage.sender_id === (user?.id || 0)
-      });
-      
-      // Add the sent message to the list immediately
+      // Add sent message to the list immediately (optimistic update)
       setMessages(prev => {
-        // Check if message already exists (avoid duplicates)
         const exists = prev.some(m => m.id === sentMessage.id);
-        if (exists) {
-          console.log('Message already in list, not adding duplicate');
-          return prev;
-        }
-        console.log('Adding sent message to list');
-        return [...prev, sentMessage];
+        if (exists) return prev;
+        // Sort by created_at to maintain order
+        const updated = [...prev, sentMessage].sort((a, b) => {
+          const timeA = new Date(a.created_at).getTime();
+          const timeB = new Date(b.created_at).getTime();
+          return timeA - timeB;
+        });
+        return updated;
       });
       setNewMessage('');
       
@@ -617,7 +716,7 @@ const Messages: React.FC = () => {
       // Refresh messages to get the latest state from backend (ensures consistency)
       setTimeout(() => {
         loadMessages(selectedChat, 1, false);
-      }, 300);
+      }, 500);
       
       if (inputRef.current) {
         inputRef.current.focus();
@@ -667,14 +766,10 @@ const Messages: React.FC = () => {
   };
 
   const handleTyping = () => {
-    // Send typing status via WebSocket API
-    if (selectedChat && user?.id && connectedUsers.includes(selectedChat)) {
-      console.log('[Typing] Sending typing status to user', selectedChat);
-      
-      // Send typing status to backend (which broadcasts via WebSocket)
-      messagesAPI.sendTyping(selectedChat, true).catch(err => {
-        console.error('[Typing] Error sending typing status:', err);
-      });
+    // Send typing indicator via WebSocket
+    if (selectedChat && user?.id && wsConnected) {
+      // Send typing indicator via WebSocket
+      wsSendTyping(selectedChat, true);
       
       // Clear existing timeout
       if (typingTimeoutRef.current) {
@@ -683,26 +778,21 @@ const Messages: React.FC = () => {
       
       // Stop showing "typing" after 2 seconds of inactivity
       typingTimeoutRef.current = setTimeout(() => {
-        console.log('[Typing] Auto-clearing typing status after 2s');
-        messagesAPI.sendTyping(selectedChat, false).catch(err => {
-          console.error('[Typing] Error clearing typing status:', err);
-        });
+        wsSendTyping(selectedChat, false);
       }, 2000);
     } else {
       console.log('[Typing] Not sending - missing requirements:', {
         selectedChat,
         userId: user?.id,
-        isConnected: selectedChat ? connectedUsers.includes(selectedChat) : false
+        wsConnected
       });
     }
   };
 
   // Clear typing indicator when message is sent
   const clearTypingIndicator = () => {
-    if (selectedChat && user?.id) {
-      messagesAPI.sendTyping(selectedChat, false).catch(err => {
-        console.error('Error clearing typing status:', err);
-      });
+    if (selectedChat && user?.id && wsConnected) {
+      wsSendTyping(selectedChat, false);
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
         typingTimeoutRef.current = null;
@@ -710,21 +800,11 @@ const Messages: React.FC = () => {
     }
   };
 
+  // Typing indicator is now handled via WebSocket in useWebSocket hook
   // Clear typing indicator when chat changes
   useEffect(() => {
     setTyping(null);
   }, [selectedChat]);
-
-  const scrollToBottom = () => {
-    if (messagesContainerRef.current) {
-      messagesContainerRef.current.scrollTo({
-        top: messagesContainerRef.current.scrollHeight,
-        behavior: 'smooth'
-      });
-    } else {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
 
   const formatTime = (dateString: string) => {
     const date = new Date(dateString);
@@ -746,23 +826,6 @@ const Messages: React.FC = () => {
       // Older - show date and time
       return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined }) + 
              ' ' + date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    }
-  };
-
-  const formatMessageTime = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diff = now.getTime() - date.getTime();
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-    
-    if (days === 0) {
-      return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    } else if (days === 1) {
-      return 'Yesterday';
-    } else if (days < 7) {
-      return date.toLocaleDateString('en-US', { weekday: 'short' });
-    } else {
-      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
     }
   };
 
@@ -789,17 +852,25 @@ const Messages: React.FC = () => {
       <Header />
 
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
-        {/* Chat List Sidebar */}
+        {/* Chat List Sidebar - Conversations */}
         <div style={{ 
           width: '350px', 
           borderRight: '1px solid rgba(26, 26, 26, 0.1)',
           backgroundColor: 'rgba(255, 255, 255, 0.5)',
-          overflowY: 'auto'
+          overflowY: 'auto',
+          display: 'flex',
+          flexDirection: 'column'
         }}>
-          <div style={{ padding: '20px', borderBottom: '1px solid rgba(26, 26, 26, 0.1)' }}>
-            <h2 className="card-title">Messages</h2>
+          <div style={{ padding: '20px', borderBottom: '1px solid rgba(26, 26, 26, 0.1)', flexShrink: 0 }}>
+            <h2 className="card-title" style={{ margin: 0 }}>Conversations</h2>
+            {chats.length > 0 && (
+              <p style={{ fontSize: '0.875rem', color: 'var(--text-gray)', marginTop: '4px', marginBottom: 0 }}>
+                {chats.length} {chats.length === 1 ? 'conversation' : 'conversations'}
+              </p>
+            )}
           </div>
           
+          <div style={{ flex: 1, overflowY: 'auto' }}>
           {chats.length === 0 ? (
             <div style={{ padding: '40px 20px', textAlign: 'center' }}>
               <div className="text-4xl mb-4">💬</div>
@@ -830,8 +901,11 @@ const Messages: React.FC = () => {
                   <div
                     key={chat.other_user_id}
                     onClick={() => {
-                      setSelectedChat(chat.other_user_id);
-                      navigate(`/messages?user=${chat.other_user_id}`);
+                      const userId = chat.other_user_id;
+                      if (userId && userId > 0) {
+                        setSelectedChat(userId);
+                        navigate(`/messages?user=${userId}`, { replace: true });
+                      }
                     }}
                     style={{
                       padding: '16px 20px',
@@ -929,6 +1003,7 @@ const Messages: React.FC = () => {
               })}
             </div>
           )}
+          </div>
         </div>
 
         {/* Chat View */}
@@ -1007,25 +1082,33 @@ const Messages: React.FC = () => {
                 style={{
                   flex: 1,
                   overflowY: 'auto',
-                  padding: '20px',
+                  overflowX: 'hidden',
+                  padding: '0',
                   backgroundColor: 'var(--warm-white)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '12px'
+                  minHeight: 0  // Important for flex scrolling
                 }}
               >
                 {hasMore && messages.length > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => loadMessages(selectedChat, page + 1, true)}
-                    className="mx-auto"
-                  >
-                    Load Older Messages
-                  </Button>
+                  <div style={{ display: 'flex', justifyContent: 'center' }}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        if (!loadingOlder) {
+                          loadMessages(selectedChat, page + 1, true);
+                        }
+                      }}
+                      disabled={loadingOlder}
+                      className="mx-auto"
+                    >
+                      {loadingOlder ? 'Loading...' : 'Load Older Messages'}
+                    </Button>
+                  </div>
                 )}
                 
-                {messages.length === 0 ? (
+                {loadingMessages ? (
                   <div style={{
                     flex: 1,
                     display: 'flex',
@@ -1035,249 +1118,105 @@ const Messages: React.FC = () => {
                     gap: '12px',
                     color: 'var(--text-gray)'
                   }}>
-                    <div className="text-4xl mb-2">💬</div>
-                    <div style={{ fontSize: '1rem', fontWeight: 500 }}>No messages yet</div>
-                    <div style={{ fontSize: '0.85rem' }}>Start the conversation by sending a message</div>
+                    <div className="text-2xl mb-2">⏳</div>
+                    <div style={{ fontSize: '1rem', fontWeight: 500 }}>Loading messages...</div>
                   </div>
                 ) : (
-                  messages.map((msg, index) => {
-                    // Check if this message was sent by the current user
-                    // Convert both to numbers for comparison
-                    const currentUserId = Number(user?.id || 0);
-                    const msgSenderId = Number(msg.sender_id);
-                    const isOwn = msgSenderId === currentUserId;
-                    
-                    // Debug first few messages to see what's happening
-                    if (index < 3) {
-                      console.log(`Message ${index}:`, {
-                        msgId: msg.id,
-                        sender_id: msgSenderId,
-                        receiver_id: msg.receiver_id,
-                        currentUserId: currentUserId,
-                        isOwn: isOwn,
-                        content: msg.content.substring(0, 20)
-                      });
-                    }
-                    
-                    // Check if we should show the name (first message or sender changed from previous)
-                    const prevMsg = index > 0 ? messages[index - 1] : null;
-                    const showSenderName = !prevMsg || prevMsg.sender_id !== msg.sender_id;
-                    
-                    // Get sender name and avatar
-                    let senderName = 'You';
-                    let senderAvatar = '';
-                    
-                    if (isOwn) {
-                      // Get current user's name from profile
-                      if (currentUserProfile) {
-                        senderName = `${currentUserProfile.first_name || ''} ${currentUserProfile.last_name || ''}`.trim() || 
-                                     user?.email?.split('@')[0] || 'You';
-                        senderAvatar = currentUserProfile.avatar_url || '';
-                      } else {
-                        senderName = user?.email?.split('@')[0] || 'You';
-                      }
-                    } else {
-                      // Get other user's name
-                      const otherUser = chatUsers[msg.sender_id] || chatUsers[selectedChat];
-                      senderName = otherUser?.name || `User ${msg.sender_id}`;
-                      senderAvatar = otherUser?.avatar_url || '';
-                    }
-                    
-                    return (
-                      <div
-                        key={msg.id}
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: isOwn ? 'flex-end' : 'flex-start',
-                          marginBottom: showSenderName ? '16px' : '8px'
-                        }}
-                      >
-                        {/* Sender name and avatar */}
-                        {showSenderName && (
-                          <div style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            marginBottom: '4px',
-                            paddingLeft: isOwn ? '0' : '8px',
-                            paddingRight: isOwn ? '8px' : '0',
-                            justifyContent: isOwn ? 'flex-end' : 'flex-start'
-                          }}>
-                            {!isOwn && (
-                              <div 
-                                className="avatar" 
-                                style={{ 
-                                  width: '24px', 
-                                  height: '24px', 
-                                  fontSize: '0.75rem',
-                                  flexShrink: 0,
-                                  border: '2px solid rgba(26, 26, 26, 0.1)',
-                                  cursor: 'pointer',
-                                  transition: 'transform 0.2s'
-                                }}
-                                onClick={() => navigate(`/users/${msg.sender_id}`)}
-                                onMouseEnter={(e) => {
-                                  e.currentTarget.style.transform = 'scale(1.1)';
-                                }}
-                                onMouseLeave={(e) => {
-                                  e.currentTarget.style.transform = 'scale(1)';
-                                }}
-                              >
-                                {senderAvatar ? (
-                                  <img src={senderAvatar} alt={senderName} />
-                                ) : (
-                                  senderName.charAt(0).toUpperCase()
-                                )}
-                              </div>
-                            )}
-                            <span 
-                              style={{
-                                fontSize: '0.75rem',
-                                fontWeight: 600,
-                                color: 'var(--text-gray)',
-                                cursor: 'pointer',
-                                textDecoration: 'underline',
-                                textDecorationColor: 'transparent',
-                                transition: 'text-decoration-color 0.2s'
-                              }}
-                              onClick={() => navigate(`/users/${isOwn ? user?.id : msg.sender_id}`)}
-                              onMouseEnter={(e) => {
-                                e.currentTarget.style.textDecorationColor = 'var(--primary-coral)';
-                              }}
-                              onMouseLeave={(e) => {
-                                e.currentTarget.style.textDecorationColor = 'transparent';
-                              }}
-                            >
-                              {senderName}
-                            </span>
-                            {isOwn && (
-                              <div className="avatar" style={{ 
-                                width: '24px', 
-                                height: '24px', 
-                                fontSize: '0.75rem',
-                                flexShrink: 0,
-                                border: '2px solid var(--primary-coral)'
-                              }}>
-                                {senderAvatar ? (
-                                  <img src={senderAvatar.startsWith('http') ? senderAvatar : `${BACKEND_URL}${senderAvatar}`} alt={senderName} />
-                                ) : (
-                                  senderName.charAt(0).toUpperCase()
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        )}
-                        
-                        {/* Message bubble */}
-                        <div style={{
-                          display: 'flex',
-                          justifyContent: isOwn ? 'flex-end' : 'flex-start',
-                          alignItems: 'flex-end',
-                          gap: '8px',
-                          width: '100%'
-                        }}>
-                          {/* Avatar for received messages (only if name not shown) */}
-                          {!isOwn && !showSenderName && (
-                            <div 
-                              className="avatar" 
-                              style={{ 
-                                width: '32px', 
-                                height: '32px', 
-                                fontSize: '0.9rem',
-                                flexShrink: 0,
-                                border: '2px solid rgba(26, 26, 26, 0.1)',
-                                cursor: 'pointer',
-                                transition: 'transform 0.2s'
-                              }}
-                              onClick={() => navigate(`/users/${msg.sender_id}`)}
-                              onMouseEnter={(e) => {
-                                e.currentTarget.style.transform = 'scale(1.1)';
-                              }}
-                              onMouseLeave={(e) => {
-                                e.currentTarget.style.transform = 'scale(1)';
-                              }}
-                            >
-                              {senderAvatar ? (
-                                <img src={senderAvatar} alt={senderName} />
-                              ) : (
-                                senderName.charAt(0).toUpperCase()
-                              )}
-                            </div>
-                          )}
-                          
-                          <div style={{
-                            maxWidth: '70%',
-                            padding: '12px 16px',
-                            borderRadius: isOwn 
-                              ? 'var(--radius-lg) var(--radius-lg) var(--radius-lg) 4px' 
-                              : 'var(--radius-lg) var(--radius-lg) 4px var(--radius-lg)',
-                            backgroundColor: isOwn 
-                              ? 'rgba(255, 107, 74, 0.1)' 
-                              : 'rgba(255, 255, 255, 0.9)',
-                            color: 'var(--text-black)',
-                            boxShadow: isOwn 
-                              ? '0 2px 8px rgba(255, 107, 74, 0.2)' 
-                              : 'var(--shadow-sm)',
-                            wordWrap: 'break-word',
-                            border: isOwn ? '1px solid rgba(255, 107, 74, 0.3)' : '1px solid rgba(26, 26, 26, 0.05)',
-                            position: 'relative',
-                            minHeight: '20px'
-                          }}>
-                            <div style={{ 
-                              marginBottom: '4px', 
-                              lineHeight: '1.5',
-                              whiteSpace: 'pre-wrap',
-                              wordBreak: 'break-word',
-                              fontSize: '0.95rem',
-                              color: 'var(--text-black)'
-                            }}>
-                              {msg.content || '(empty message)'}
-                            </div>
-                            <div style={{
-                              fontSize: '0.7rem',
-                              opacity: 0.7,
-                              textAlign: isOwn ? 'right' : 'left',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              justifyContent: isOwn ? 'flex-end' : 'flex-start',
-                              marginTop: '4px'
-                            }}>
-                              <span>{formatMessageTime(msg.created_at)}</span>
-                              {isOwn && (
-                                <span style={{ 
-                                  marginLeft: '4px',
-                                  color: msg.read ? '#2563eb' : 'var(--text-gray)',
-                                  fontWeight: msg.read ? 600 : 400,
-                                  fontSize: '0.85rem'
-                                }}>
-                                  {msg.read ? '✓✓' : '✓✓'}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          
-                          {/* Avatar for sent messages (only if name not shown) */}
-                          {isOwn && !showSenderName && (
-                            <div className="avatar" style={{ 
-                              width: '32px', 
-                              height: '32px', 
-                              fontSize: '0.9rem',
-                              flexShrink: 0,
-                              border: '2px solid var(--primary-coral)'
-                            }}>
-                              {senderAvatar ? (
-                                <img src={senderAvatar.startsWith('http') ? senderAvatar : `${BACKEND_URL}${senderAvatar}`} alt={senderName} />
-                              ) : (
-                                senderName.charAt(0).toUpperCase()
-                              )}
-                            </div>
-                          )}
+                  <>
+                    {messages.length === 0 ? (
+                      <div style={{
+                        flex: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexDirection: 'column',
+                        gap: '12px',
+                        color: 'var(--text-gray)',
+                        padding: '20px'
+                      }}>
+                        <div style={{ fontSize: '0.9rem' }}>No messages in this conversation yet.</div>
+                        <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
+                          Start the conversation by sending a message below
                         </div>
                       </div>
-                    );
-                  })
+                    ) : (
+                      <>
+                        <div 
+                          style={{ 
+                            width: '100%', 
+                            padding: '16px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '12px'
+                          }}
+                        >
+                          {messages.map((msg) => {
+                            const isOwn = msg.sender_id === user?.id;
+                            const messageContent = msg.content || '';
+                            
+                            // Skip empty messages without IDs (shouldn't happen, but safety check)
+                            if (!msg.id) {
+                              console.warn('[MESSAGES] Skipping message without ID:', msg);
+                              return null;
+                            }
+                            
+                            return (
+                              <div 
+                                key={msg.id} 
+                                style={{ 
+                                  padding: '12px 16px', 
+                                  border: '1px solid #ccc', 
+                                  marginBottom: '10px',
+                                  borderRadius: '8px',
+                                  backgroundColor: isOwn ? 'rgba(255, 107, 74, 0.15)' : 'rgba(255, 255, 255, 0.95)',
+                                  marginLeft: isOwn ? '20%' : '0',
+                                  marginRight: isOwn ? '0' : '20%',
+                                  boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+                                  wordWrap: 'break-word',
+                                  wordBreak: 'break-word'
+                                }}
+                              >
+                                <div style={{ fontSize: '0.75rem', color: 'var(--text-gray)', marginBottom: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                  <strong style={{ color: 'var(--text-black)' }}>
+                                    {isOwn ? 'You' : chatUsers[msg.sender_id]?.name || `User ${msg.sender_id}`}
+                                  </strong>
+                                  <span style={{ fontSize: '0.7rem', opacity: 0.8 }}>
+                                    {new Date(msg.created_at).toLocaleTimeString('en-US', { 
+                                      hour: 'numeric', 
+                                      minute: '2-digit',
+                                      hour12: true 
+                                    })}
+                                  </span>
+                                </div>
+                                <div style={{ 
+                                  fontSize: '0.95rem', 
+                                  lineHeight: '1.5',
+                                  color: 'var(--text-black)',
+                                  whiteSpace: 'pre-wrap',
+                                  wordWrap: 'break-word',
+                                  minHeight: '20px'
+                                }}>
+                                  {messageContent.trim() || <span style={{ fontStyle: 'italic', opacity: 0.6 }}>(empty message)</span>}
+                                </div>
+                                {isOwn && (
+                                  <div style={{ 
+                                    fontSize: '0.7rem', 
+                                    color: msg.read ? '#2563eb' : 'var(--text-gray)', 
+                                    marginTop: '6px',
+                                    textAlign: 'right'
+                                  }}>
+                                    {msg.read ? '✓✓ Read' : '✓ Sent'}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {/* Scroll anchor for auto-scroll */}
+                        <div ref={messagesEndRef} />
+                      </>
+                    )}
+                  </>
                 )}
                 
                 <div ref={messagesEndRef} />

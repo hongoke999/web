@@ -35,6 +35,7 @@ const Dashboard: React.FC = () => {
     connections: 0,
     recommendations: 0
   });
+  const [loadingStats, setLoadingStats] = useState(true);
   const [recentActivities, setRecentActivities] = useState<RecentActivity[]>([]);
   const [loadingActivities, setLoadingActivities] = useState(true);
 
@@ -94,26 +95,62 @@ const Dashboard: React.FC = () => {
 
   const loadStats = async () => {
     try {
+      setLoadingStats(true);
+      console.log('[DASHBOARD] Loading stats...');
+      
       // Load real stats from APIs
       const [connections, chats, recommendations] = await Promise.all([
+<<<<<<< HEAD
         connectionsAPI.getConnections().catch(() => []),
         messagesAPI.getChats().catch(() => []),
         recommendationsAPI.getRecommendations().catch(() => ({ users: [] }))
+=======
+        connectionsAPI.getConnections().catch((err) => {
+          console.error('[DASHBOARD] Error loading connections:', err);
+          return [];
+        }),
+        messagesAPI.getChats().catch((err) => {
+          console.error('[DASHBOARD] Error loading chats:', err);
+          return [];
+        }),
+        recommendationsAPI.getRecommendations().catch((err) => {
+          console.error('[DASHBOARD] Error loading recommendations:', err);
+          return { users: [] };
+        })
+>>>>>>> 5e9a977 (Fix message visibility issues and remove debug displays)
       ]);
 
+      const matchesCount = chats?.length || 0;
+      const connectionsCount = connections?.length || 0;
+      const recommendationsCount = recommendations?.users?.length || 0;
+
+      console.log('[DASHBOARD] Stats loaded:', {
+        matches: matchesCount,
+        connections: connectionsCount,
+        recommendations: recommendationsCount
+      });
+
       setStats({
+<<<<<<< HEAD
         matches: chats.length || 0,
         connections: connections.length || 0,
         recommendations: recommendations?.users?.length || 0
+=======
+        matches: matchesCount,
+        connections: connectionsCount,
+        recommendations: recommendationsCount
+>>>>>>> 5e9a977 (Fix message visibility issues and remove debug displays)
       });
     } catch (err) {
-      console.error('Error loading stats:', err);
+      console.error('[DASHBOARD] Error loading stats:', err);
       // Use default values on error
       setStats({
         matches: 0,
         connections: 0,
         recommendations: 0
       });
+    } finally {
+      setLoadingStats(false);
     }
   };
 
@@ -279,23 +316,39 @@ const Dashboard: React.FC = () => {
               <h1 className="card-title">Welcome back, {user?.name || user?.email}! 👋</h1>
               <p className="card-subtitle">Ready to find your perfect match?</p>
             </div>
-            <div className="badge badge-primary">Active</div>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <div className="badge badge-primary">Active</div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={loadStats}
+                disabled={loadingStats}
+              >
+                🔄 Refresh
+              </Button>
+            </div>
           </div>
           <div className="card-body">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="text-center">
-                <div className="text-3xl font-bold text-primary-500">{stats.matches}</div>
-                <div className="text-gray-600">Matches</div>
+            {loadingStats ? (
+              <div className="text-center py-8">
+                <div className="text-gray-600">Loading stats...</div>
               </div>
-              <div className="text-center">
-                <div className="text-3xl font-bold text-secondary-500">{stats.connections}</div>
-                <div className="text-gray-600">Connections</div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="text-center">
+                  <div className="text-3xl font-bold text-primary-500">{stats.matches}</div>
+                  <div className="text-gray-600">Matches</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-3xl font-bold text-secondary-500">{stats.connections}</div>
+                  <div className="text-gray-600">Connections</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-3xl font-bold text-accent-500">{stats.recommendations}</div>
+                  <div className="text-gray-600">New Recommendations</div>
+                </div>
               </div>
-              <div className="text-center">
-                <div className="text-3xl font-bold text-accent-500">{stats.recommendations}</div>
-                <div className="text-gray-600">New Recommendations</div>
-              </div>
-            </div>
+            )}
           </div>
         </div>
 
@@ -344,6 +397,73 @@ const Dashboard: React.FC = () => {
             >
               {profileComplete === 100 ? 'Edit Profile' : 'Complete Profile'}
             </Button>
+          </div>
+        </div>
+
+        {/* Connections & Recommendations Preview */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+          {/* Connections Preview */}
+          <div className="card">
+            <div className="card-header">
+              <h2 className="card-title">Connections</h2>
+              <Button 
+                variant="ghost" 
+                size="sm"
+                onClick={() => navigate('/connections')}
+              >
+                View All
+              </Button>
+            </div>
+            <div className="card-body">
+              {stats.connections > 0 ? (
+                <div>
+                  <p className="text-gray-600 mb-4">You have {stats.connections} connection{stats.connections !== 1 ? 's' : ''}</p>
+                  <Button variant="primary" className="w-full" onClick={() => navigate('/connections')}>
+                    Manage Connections
+                  </Button>
+                </div>
+              ) : (
+                <div className="text-center py-4">
+                  <div className="text-4xl mb-2">🤝</div>
+                  <p className="text-gray-600 mb-4">No connections yet</p>
+                  <Button variant="outline" className="w-full" onClick={() => navigate('/discover')}>
+                    Find People to Connect
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Recommendations Preview */}
+          <div className="card">
+            <div className="card-header">
+              <h2 className="card-title">New Recommendations</h2>
+              <Button 
+                variant="ghost" 
+                size="sm"
+                onClick={() => navigate('/discover')}
+              >
+                View All
+              </Button>
+            </div>
+            <div className="card-body">
+              {stats.recommendations > 0 ? (
+                <div>
+                  <p className="text-gray-600 mb-4">You have {stats.recommendations} new recommendation{stats.recommendations !== 1 ? 's' : ''}</p>
+                  <Button variant="primary" className="w-full" onClick={() => navigate('/discover')}>
+                    View Recommendations
+                  </Button>
+                </div>
+              ) : (
+                <div className="text-center py-4">
+                  <div className="text-4xl mb-2">✨</div>
+                  <p className="text-gray-600 mb-4">Complete your profile to get recommendations</p>
+                  <Button variant="outline" className="w-full" onClick={() => navigate('/profile-setup')}>
+                    Complete Profile
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { recommendationsAPI, usersAPI, connectionsAPI, BACKEND_URL } from '../../services/api';
+import { recommendationsAPI, usersAPI, connectionsAPI, profileAPI, BACKEND_URL } from '../../services/api';
 import Button from '../ui/Button';
 import Header from '../ui/Header';
 import { UserBioResponse, ProfileResponse } from '../../services/api';
@@ -16,13 +16,17 @@ interface RecommendationUser {
 const Recommendations: React.FC = () => {
   const navigate = useNavigate();
   const [recommendations, setRecommendations] = useState<RecommendationUser[]>([]);
+  const [peopleInCity, setPeopleInCity] = useState<RecommendationUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingCity, setLoadingCity] = useState(true);
   const [error, setError] = useState('');
   const [connecting, setConnecting] = useState<number | null>(null);
   const [dismissing, setDismissing] = useState<number | null>(null);
+  const [currentUserLocation, setCurrentUserLocation] = useState<string>('');
 
   useEffect(() => {
     loadRecommendations();
+    loadPeopleInCity();
   }, []);
 
   const loadRecommendations = async () => {
@@ -128,13 +132,87 @@ const Recommendations: React.FC = () => {
     }
   };
 
+  const loadPeopleInCity = async () => {
+    try {
+      setLoadingCity(true);
+      
+      // Get current user's profile to find their location
+      const currentProfile = await profileAPI.getProfile().catch(() => null);
+      
+      if (currentProfile?.location) {
+        setCurrentUserLocation(currentProfile.location);
+        
+        // Get recommendations (these are already filtered by location/city)
+        const response = await recommendationsAPI.getRecommendations();
+        const userIds = response?.users || [];
+        
+        if (userIds.length > 0) {
+          // Fetch user data for each recommendation
+          const userPromises = userIds.map(async (userId) => {
+            try {
+              const [userData, userProfile] = await Promise.all([
+                usersAPI.getUser(userId),
+                usersAPI.getUserProfile(userId).catch(() => null),
+              ]);
+
+              let avatarUrl = userData.avatar_url || '';
+              if (avatarUrl && !avatarUrl.startsWith('http')) {
+                avatarUrl = `${BACKEND_URL}${avatarUrl}`;
+              }
+              
+              if (!avatarUrl && userProfile?.avatar_url) {
+                avatarUrl = userProfile.avatar_url;
+                if (!avatarUrl.startsWith('http')) {
+                  avatarUrl = `${BACKEND_URL}${avatarUrl}`;
+                }
+              }
+
+              let fullName = userData.name || `User ${userId}`;
+              if (userProfile) {
+                const profileName = `${userProfile.first_name || ''} ${userProfile.last_name || ''}`.trim();
+                if (profileName) {
+                  fullName = profileName;
+                }
+              }
+              
+              return {
+                id: userId,
+                name: fullName,
+                avatar_url: avatarUrl,
+                profile: userProfile || undefined,
+              };
+            } catch (err) {
+              console.error(`Error loading user ${userId}:`, err);
+              return null;
+            }
+          });
+
+          const loadedUsers: RecommendationUser[] = (await Promise.all(userPromises))
+            .filter((u): u is RecommendationUser => u !== null && u !== undefined);
+          
+          setPeopleInCity(loadedUsers);
+        } else {
+          setPeopleInCity([]);
+        }
+      } else {
+        setPeopleInCity([]);
+      }
+    } catch (err: any) {
+      console.error('[RECOMMENDATIONS] Error loading people in city:', err);
+      setPeopleInCity([]);
+    } finally {
+      setLoadingCity(false);
+    }
+  };
+
   const handleConnect = async (userId: number) => {
     try {
       setConnecting(userId);
       await connectionsAPI.sendConnectionRequest(userId);
       
-      // Remove from recommendations list
+      // Remove from both lists
       setRecommendations(prev => prev.filter(u => u.id !== userId));
+      setPeopleInCity(prev => prev.filter(u => u.id !== userId));
       
       // Refresh recommendations to potentially show new ones
       setTimeout(() => {
@@ -203,7 +281,92 @@ const Recommendations: React.FC = () => {
       <Header />
 
       <main className="container" style={{ paddingTop: '40px', paddingBottom: '40px' }}>
+        {/* People in Your City Section */}
+        {currentUserLocation && (
+          <div className="card mb-8">
+            <div className="card-header">
+              <h2 className="card-title">People in {currentUserLocation.split(',')[0]}</h2>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {loadingCity ? (
+                  <div className="badge badge-secondary">Loading...</div>
+                ) : (
+                  <div className="badge badge-primary">{peopleInCity.length} people</div>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    loadPeopleInCity();
+                    loadRecommendations();
+                  }}
+                  disabled={loadingCity || loading}
+                >
+                  🔄 Refresh
+                </Button>
+              </div>
+            </div>
+            <div className="card-body">
+              {loadingCity ? (
+                <div className="text-center py-8">
+                  <div className="text-gray-600">Loading people in your city...</div>
+                </div>
+              ) : peopleInCity.length === 0 ? (
+                <div className="text-center py-8">
+                  <div className="text-4xl mb-4">🏙️</div>
+                  <p className="text-gray-600 mb-2">No people found in {currentUserLocation.split(',')[0]}</p>
+                  <p className="text-sm text-gray-500">These are filtered by compatibility - complete your profile to see more matches!</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {peopleInCity.map((person) => (
+                    <div key={person.id} className="card hover:shadow-lg transition-all">
+                      <div className="card-body text-center">
+                        <div style={{ position: 'relative', display: 'inline-block', marginBottom: '16px' }}>
+                          <div className="avatar mx-auto" style={{ width: '80px', height: '80px', fontSize: '2rem' }}>
+                            {person.avatar_url ? (
+                              <img src={person.avatar_url} alt={person.name} />
+                            ) : (
+                              person.name.charAt(0).toUpperCase()
+                            )}
+                          </div>
+                        </div>
+                        <h3 className="card-title mb-2">{person.name}</h3>
+                        {person.profile?.location && (
+                          <p className="text-sm text-gray-600 mb-3">📍 {person.profile.location}</p>
+                        )}
+                        {person.profile?.bio && (
+                          <p className="text-sm text-gray-700 mb-4 line-clamp-3">{person.profile.bio}</p>
+                        )}
+                        <div className="flex gap-2 justify-center">
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            onClick={() => handleConnect(person.id)}
+                            loading={connecting === person.id}
+                            disabled={connecting === person.id || dismissing === person.id}
+                          >
+                            Connect
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleViewProfile(person.id)}
+                          >
+                            View
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Recommendations Section */}
         <div className="card mb-8">
+<<<<<<< HEAD
           <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <h2 className="card-title">Discover People</h2>
@@ -217,6 +380,24 @@ const Recommendations: React.FC = () => {
             >
               🔄 Refresh
             </Button>
+=======
+          <div className="card-header">
+            <h2 className="card-title">Top Recommendations</h2>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+              <div className="badge badge-primary">{recommendations.length} matches</div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  loadRecommendations();
+                  loadPeopleInCity();
+                }}
+                disabled={loading || loadingCity}
+              >
+                🔄 Refresh
+              </Button>
+            </div>
+>>>>>>> 5e9a977 (Fix message visibility issues and remove debug displays)
           </div>
           <div className="card-body">
             {recommendations.length === 0 ? (

@@ -250,8 +250,9 @@ export interface MessageResponse {
   receiver_id: number;
   content: string;
   read: boolean;
-  read_at?: string;
+  read_at?: string | null;  // Backend uses *string (nullable)
   created_at: string;
+  updated_at: string;  // Backend includes updated_at
 }
 
 export interface ChatListResponse {
@@ -285,6 +286,7 @@ export const messagesAPI = {
     page: number;
     limit: number;
   }> => {
+<<<<<<< HEAD
     // Try /api/chat/messages/:userID first, fallback to /api/messages/:userId
     try {
       const response = await api.get(`/api/chat/messages/${otherUserId}?page=${page}&limit=${limit}`);
@@ -293,6 +295,26 @@ export const messagesAPI = {
       const response = await api.get(`/api/messages/${otherUserId}?page=${page}&limit=${limit}`);
       return response.data;
     }
+=======
+    const response = await api.get(`/api/messages/${otherUserId}?page=${page}&limit=${limit}`);
+    console.log('[API] getMessages response:', {
+      dataType: Array.isArray(response.data) ? 'array' : typeof response.data,
+      dataLength: Array.isArray(response.data) ? response.data.length : 'not array',
+      data: response.data
+    });
+    
+    // Backend returns array directly, but we expect an object with messages property
+    if (Array.isArray(response.data)) {
+      return {
+        messages: response.data,
+        total: response.data.length,
+        page: page,
+        limit: limit
+      };
+    }
+    // If it's already an object, return as-is
+    return response.data;
+>>>>>>> 5e9a977 (Fix message visibility issues and remove debug displays)
   },
 
   sendMessage: async (data: SendMessageRequest): Promise<MessageResponse> => {
