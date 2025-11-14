@@ -47,22 +47,29 @@ const ProfileSetup: React.FC = () => {
   useEffect(() => {
     const loadProfile = async () => {
       try {
-        const profileData = await profileAPI.getProfile();
+        // Fetch both profile and bio data
+        const [profileData, bioData] = await Promise.all([
+          profileAPI.getProfile().catch(() => null),
+          profileAPI.getBio().catch(() => null)
+        ]);
+        
         // Load existing profile data into form
         setFormData({
-          first_name: profileData.first_name || '',
-          last_name: profileData.last_name || '',
-          bio: profileData.bio || '',
-          location: profileData.location || '',
-          preferred_distance: profileData.preferred_distance || 'any',
-          interests: profileData.interests || JSON.stringify([]),
-          music: profileData.music || JSON.stringify([]),
-          food: profileData.food || JSON.stringify([]),
-          activities: profileData.activities || JSON.stringify([]),
-          looking_for: profileData.looking_for || JSON.stringify([]),
+          first_name: profileData?.first_name || '',
+          last_name: profileData?.last_name || '',
+          bio: profileData?.bio || profileData?.about_me || '',
+          location: profileData?.location || '',
+          preferred_distance: profileData?.preferred_distance || 'any',
+          // Bio data comes from /api/me/bio endpoint
+          interests: bioData?.interests ? JSON.stringify(bioData.interests) : JSON.stringify([]),
+          music: bioData?.music_genres ? JSON.stringify(bioData.music_genres) : JSON.stringify([]),
+          food: bioData?.food_types ? JSON.stringify(bioData.food_types) : JSON.stringify([]),
+          activities: bioData?.hobbies ? JSON.stringify(bioData.hobbies) : JSON.stringify([]),
+          looking_for: bioData?.looking_for ? JSON.stringify(bioData.looking_for) : JSON.stringify([]),
         });
+        
         // Load avatar if exists
-        if (profileData.avatar_url) {
+        if (profileData?.avatar_url) {
           setAvatarUrl(profileData.avatar_url);
           // Convert relative URL to full URL for display
           const fullAvatarUrl = profileData.avatar_url.startsWith('http') 
@@ -70,12 +77,18 @@ const ProfileSetup: React.FC = () => {
             : `${BACKEND_URL}${profileData.avatar_url}`;
           setAvatarPreview(fullAvatarUrl);
         }
+        
         // Load existing coordinates if available
-        if (profileData.latitude !== null && profileData.latitude !== undefined) {
+        if (profileData?.latitude !== null && profileData?.latitude !== undefined) {
           setLatitude(profileData.latitude);
+        } else if (bioData?.latitude !== null && bioData?.latitude !== undefined) {
+          setLatitude(bioData.latitude);
         }
-        if (profileData.longitude !== null && profileData.longitude !== undefined) {
+        
+        if (profileData?.longitude !== null && profileData?.longitude !== undefined) {
           setLongitude(profileData.longitude);
+        } else if (bioData?.longitude !== null && bioData?.longitude !== undefined) {
+          setLongitude(bioData.longitude);
         }
       } catch (err: any) {
         // Profile doesn't exist (404) - that's fine, stay on page with empty form

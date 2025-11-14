@@ -43,21 +43,54 @@ const Dashboard: React.FC = () => {
   // Reload when navigating to dashboard (e.g., from profile-setup)
   useEffect(() => {
     const loadProfile = async () => {
+      // Fetch both profile and bio data - handle errors gracefully
+      let profileData = null;
+      let bioData = null;
+      
       try {
-        const profileData = await profileAPI.getProfile();
-        
-        // Calculate profile completion (including avatar)
+        profileData = await profileAPI.getProfile();
+        console.log('[DASHBOARD] Profile data loaded:', profileData);
+      } catch (err: any) {
+        console.error('[DASHBOARD] Error loading profile:', err);
+        // Don't throw - continue with null profileData
+        profileData = null;
+      }
+      
+      try {
+        bioData = await profileAPI.getBio();
+        console.log('[DASHBOARD] Bio data loaded successfully:', bioData);
+      } catch (err: any) {
+        // Only log non-404 errors (404 means bio doesn't exist, which is okay)
+        if (err.response?.status !== 404) {
+          console.error('[DASHBOARD] Error loading bio:', err);
+          console.error('[DASHBOARD] Bio error details:', {
+            status: err.response?.status,
+            statusText: err.response?.statusText,
+            data: err.response?.data,
+            message: err.message,
+            url: err.config?.url,
+            headers: err.config?.headers
+          });
+        } else {
+          console.log('[DASHBOARD] Bio not found (404) - user may not have bio data yet');
+        }
+        // Set bioData to null so completion checks work correctly
+        bioData = null;
+      }
+      
+      // Calculate profile completion (including avatar) - always set fields even if data is null
+      try {
         const fields: ProfileField[] = [
-          { name: 'avatar', label: 'Profile Picture', completed: !!profileData.avatar_url, required: false },
-          { name: 'first_name', label: 'First Name', completed: !!profileData.first_name, required: true },
-          { name: 'last_name', label: 'Last Name', completed: !!profileData.last_name, required: true },
-          { name: 'location', label: 'Location', completed: !!profileData.location, required: true },
-          { name: 'bio', label: 'Bio', completed: !!profileData.bio, required: false },
-          { name: 'interests', label: 'Interests', completed: !!profileData.interests && profileData.interests !== '[]', required: false },
-          { name: 'music', label: 'Music Preferences', completed: !!profileData.music && profileData.music !== '[]', required: false },
-          { name: 'food', label: 'Food Preferences', completed: !!profileData.food && profileData.food !== '[]', required: false },
-          { name: 'activities', label: 'Activities', completed: !!profileData.activities && profileData.activities !== '[]', required: false },
-          { name: 'looking_for', label: 'Looking For', completed: !!profileData.looking_for && profileData.looking_for !== '[]', required: false },
+          { name: 'avatar', label: 'Profile Picture', completed: !!profileData?.avatar_url, required: false },
+          { name: 'first_name', label: 'First Name', completed: !!profileData?.first_name, required: true },
+          { name: 'last_name', label: 'Last Name', completed: !!profileData?.last_name, required: true },
+          { name: 'location', label: 'Location', completed: !!profileData?.location, required: true },
+          { name: 'bio', label: 'Bio', completed: !!profileData?.bio, required: false },
+          { name: 'interests', label: 'Interests', completed: !!(bioData && bioData.interests && Array.isArray(bioData.interests) && bioData.interests.length > 0), required: false },
+          { name: 'music', label: 'Music Preferences', completed: !!(bioData?.music_genres && Array.isArray(bioData.music_genres) && bioData.music_genres.length > 0), required: false },
+          { name: 'food', label: 'Food Preferences', completed: !!(bioData?.food_types && Array.isArray(bioData.food_types) && bioData.food_types.length > 0), required: false },
+          { name: 'activities', label: 'Activities', completed: !!(bioData?.hobbies && Array.isArray(bioData.hobbies) && bioData.hobbies.length > 0), required: false },
+          { name: 'looking_for', label: 'Looking For', completed: !!(bioData?.looking_for && Array.isArray(bioData.looking_for) && bioData.looking_for.length > 0), required: false },
         ];
         
         setProfileFields(fields);
@@ -67,30 +100,35 @@ const Dashboard: React.FC = () => {
         const percentage = Math.round((completed / fields.length) * 100);
         setProfileComplete(percentage);
       } catch (err: any) {
-        // Profile doesn't exist or error loading
-        if (err.response?.status === 404) {
-          // No profile yet, show all fields as incomplete
-          const fields: ProfileField[] = [
-            { name: 'avatar', label: 'Profile Picture', completed: false, required: false },
-            { name: 'first_name', label: 'First Name', completed: false, required: true },
-            { name: 'last_name', label: 'Last Name', completed: false, required: true },
-            { name: 'location', label: 'Location', completed: false, required: true },
-            { name: 'bio', label: 'Bio', completed: false, required: false },
-            { name: 'interests', label: 'Interests', completed: false, required: false },
-            { name: 'music', label: 'Music Preferences', completed: false, required: false },
-            { name: 'food', label: 'Food Preferences', completed: false, required: false },
-            { name: 'activities', label: 'Activities', completed: false, required: false },
-            { name: 'looking_for', label: 'Looking For', completed: false, required: false },
-          ];
-          setProfileFields(fields);
-          setProfileComplete(0);
-        }
+        console.error('[DASHBOARD] Error calculating profile completion:', err);
+        // Set default fields on error
+        const fields: ProfileField[] = [
+          { name: 'avatar', label: 'Profile Picture', completed: false, required: false },
+          { name: 'first_name', label: 'First Name', completed: false, required: true },
+          { name: 'last_name', label: 'Last Name', completed: false, required: true },
+          { name: 'location', label: 'Location', completed: false, required: true },
+          { name: 'bio', label: 'Bio', completed: false, required: false },
+          { name: 'interests', label: 'Interests', completed: false, required: false },
+          { name: 'music', label: 'Music Preferences', completed: false, required: false },
+          { name: 'food', label: 'Food Preferences', completed: false, required: false },
+          { name: 'activities', label: 'Activities', completed: false, required: false },
+          { name: 'looking_for', label: 'Looking For', completed: false, required: false },
+        ];
+        setProfileFields(fields);
+        setProfileComplete(0);
       }
     };
     
-    loadProfile();
-    loadRecentActivities();
-    loadStats();
+    // Wrap all async calls to prevent unhandled promise rejections
+    loadProfile().catch(err => {
+      console.error('[DASHBOARD] Unhandled error in loadProfile:', err);
+    });
+    loadRecentActivities().catch(err => {
+      console.error('[DASHBOARD] Unhandled error in loadRecentActivities:', err);
+    });
+    loadStats().catch(err => {
+      console.error('[DASHBOARD] Unhandled error in loadStats:', err);
+    });
   }, [location.pathname]); // Reload when pathname changes (including navigation to /dashboard)
 
   const loadStats = async () => {

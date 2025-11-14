@@ -212,18 +212,45 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 		return
 	}
 
+	// For own profile, use LEFT JOIN to allow viewing even if profile doesn't exist yet
+	// For other users, require profile to exist (INNER JOIN)
+	isOwnProfile := currentUserID == targetUserID
+
 	var profile models.ProfileResponse
 	var profilePicture *string
-	err := h.db.QueryRow(`
-		SELECT p.user_id, p.username, p.first_name, p.last_name, p.about_me, p.latitude, p.longitude, u.profile_picture
-		FROM profiles p
-		JOIN users u ON p.user_id = u.id
-		WHERE p.user_id = $1
-	`, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, &profile.LastName, &profile.AboutMe, &profile.Latitude, &profile.Longitude, &profilePicture)
+	var query string
+
+	if isOwnProfile {
+		// Use LEFT JOIN for own profile - allows viewing even if profile row doesn't exist
+		query = `
+			SELECT COALESCE(p.user_id, u.id::text), COALESCE(p.username, u.id::text), p.first_name, p.last_name, p.about_me, p.latitude, p.longitude, u.profile_picture
+			FROM users u
+			LEFT JOIN profiles p ON u.id = p.user_id
+			WHERE u.id = $1
+		`
+	} else {
+		// Use INNER JOIN for other users - profile must exist
+		query = `
+			SELECT p.user_id, p.username, p.first_name, p.last_name, p.about_me, p.latitude, p.longitude, u.profile_picture
+			FROM profiles p
+			JOIN users u ON p.user_id = u.id
+			WHERE p.user_id = $1
+		`
+	}
+
+	err := h.db.QueryRow(query, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, &profile.LastName, &profile.AboutMe, &profile.Latitude, &profile.Longitude, &profilePicture)
 
 	if err != nil {
-		http.NotFound(w, r)
-		return
+		// For own profile, if no row found, return default profile
+		if isOwnProfile && err == sql.ErrNoRows {
+			// This shouldn't happen with LEFT JOIN, but handle it anyway
+			profile.ID = targetUserID
+			profile.Username = targetUserID
+			profilePicture = nil
+		} else {
+			http.NotFound(w, r)
+			return
+		}
 	}
 
 	// Use placeholder avatar if no profile picture is set
@@ -246,19 +273,37 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 }
 
 func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserID, currentUserID string) {
-	if !h.canViewProfile(currentUserID, targetUserID) {
+	// Users can always view their own bio, even if profile is not complete
+	// Other users can only view bio if profile is complete (enforced by canViewProfile)
+	isOwnBio := currentUserID == targetUserID
+
+	if !isOwnBio && !h.canViewProfile(currentUserID, targetUserID) {
 		http.NotFound(w, r)
 		return
 	}
 
 	var bio models.BioResponse
 	var profilePicture *string
-	err := h.db.QueryRow(`
-		SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for, u.profile_picture
-		FROM profiles p
-		JOIN users u ON p.user_id = u.id
-		WHERE p.user_id = $1 AND p.is_complete = true
-	`, targetUserID).Scan(&bio.ID, pq.Array(&bio.Interests), pq.Array(&bio.Hobbies), 
+	var query string
+	if isOwnBio {
+		// For own bio, don't require is_complete
+		query = `
+			SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for, u.profile_picture
+			FROM profiles p
+			JOIN users u ON p.user_id = u.id
+			WHERE p.user_id = $1
+		`
+	} else {
+		// For other users' bios, require is_complete = true
+		query = `
+			SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for, u.profile_picture
+			FROM profiles p
+			JOIN users u ON p.user_id = u.id
+			WHERE p.user_id = $1 AND p.is_complete = true
+		`
+	}
+
+	err := h.db.QueryRow(query, targetUserID).Scan(&bio.ID, pq.Array(&bio.Interests), pq.Array(&bio.Hobbies),
 		pq.Array(&bio.MusicGenres), pq.Array(&bio.FoodTypes), &bio.Latitude, &bio.Longitude, &bio.MaxRadiusKm, pq.Array(&bio.LookingFor), &profilePicture)
 
 	if err != nil {
@@ -350,7 +395,7 @@ func (h *Handler) isRecommendedUser(viewerID, targetID string) bool {
 
 	// Calculate distance between users
 	distance := haversineDistance(*myProfile.Latitude, *myProfile.Longitude, *targetProfile.Latitude, *targetProfile.Longitude)
-	
+
 	// Check if within both users' radius preferences
 	if distance > float64(myProfile.MaxRadiusKm) || distance > float64(targetProfile.MaxRadiusKm) {
 		return false
@@ -404,10 +449,44 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		maxRadiusKm = *req.MaxRadiusKm
 	}
 
-	isComplete := req.Username != "" &&
-		req.Latitude != nil && req.Longitude != nil &&
-		len(req.Interests) > 0 && len(req.Hobbies) > 0 && len(req.MusicGenres) > 0 &&
-		len(req.FoodTypes) > 0 && len(req.LookingFor) > 0
+	// Count biographical data points (minimum 5 required)
+	// Match frontend validation: first_name, last_name, location, bio, and any of interests/hobbies/music/food/looking_for
+	points := 0
+	if req.FirstName != nil && *req.FirstName != "" {
+		points++
+	}
+	if req.LastName != nil && *req.LastName != "" {
+		points++
+	}
+	// Location counts as 1 point if both latitude and longitude are provided
+	if req.Latitude != nil && req.Longitude != nil {
+		points++
+	}
+	if req.AboutMe != nil && *req.AboutMe != "" {
+		points++
+	}
+	if len(req.Interests) > 0 {
+		points++
+	}
+	if len(req.Hobbies) > 0 {
+		points++
+	}
+	if len(req.MusicGenres) > 0 {
+		points++
+	}
+	if len(req.FoodTypes) > 0 {
+		points++
+	}
+	if len(req.LookingFor) > 0 {
+		points++
+	}
+
+	// Profile is complete if user has at least 5 biographical points
+	isComplete := points >= 5
+
+	// Log bio data being saved for debugging
+	log.Printf("[UpdateProfile] User %s: Saving bio data - interests: %d, hobbies: %d, music: %d, food: %d, looking_for: %d, points: %d, is_complete: %v",
+		userID, len(req.Interests), len(req.Hobbies), len(req.MusicGenres), len(req.FoodTypes), len(req.LookingFor), points, isComplete)
 
 	// First check if profile exists
 	var profileExists bool
@@ -416,6 +495,7 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if profileExists {
 		// Update existing profile
+		log.Printf("[UpdateProfile] Updating existing profile for user %s", userID)
 		_, err = h.db.Exec(`
 			UPDATE profiles SET
 				username = $1,
@@ -434,25 +514,28 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 				updated_at = CURRENT_TIMESTAMP
 			WHERE user_id = $14
 		`, req.Username, req.FirstName, req.LastName, req.AboutMe,
-			pq.Array(req.Interests), pq.Array(req.Hobbies), pq.Array(req.MusicGenres), 
-			pq.Array(req.FoodTypes), req.Latitude, req.Longitude, maxRadiusKm, 
+			pq.Array(req.Interests), pq.Array(req.Hobbies), pq.Array(req.MusicGenres),
+			pq.Array(req.FoodTypes), req.Latitude, req.Longitude, maxRadiusKm,
 			pq.Array(req.LookingFor), isComplete, userID)
 	} else {
 		// Insert new profile
+		log.Printf("[UpdateProfile] Inserting new profile for user %s", userID)
 		_, err = h.db.Exec(`
 			INSERT INTO profiles (user_id, username, first_name, last_name, about_me, interests, hobbies, music_genres, food_types, latitude, longitude, max_radius_km, looking_for, is_complete)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		`, userID, req.Username, req.FirstName, req.LastName, req.AboutMe,
-			pq.Array(req.Interests), pq.Array(req.Hobbies), pq.Array(req.MusicGenres), 
-			pq.Array(req.FoodTypes), req.Latitude, req.Longitude, maxRadiusKm, 
+			pq.Array(req.Interests), pq.Array(req.Hobbies), pq.Array(req.MusicGenres),
+			pq.Array(req.FoodTypes), req.Latitude, req.Longitude, maxRadiusKm,
 			pq.Array(req.LookingFor), isComplete)
 	}
 
 	if err != nil {
-		log.Printf("Error updating profile: %v", err)
+		log.Printf("[UpdateProfile] Error updating profile for user %s: %v", userID, err)
 		http.Error(w, "Error updating profile", http.StatusInternalServerError)
 		return
 	}
+
+	log.Printf("[UpdateProfile] Successfully saved profile for user %s", userID)
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"message": "Profile updated successfully"})
@@ -607,8 +690,8 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	type scoredUser struct {
-		userID string
-		score  float64
+		userID   string
+		score    float64
 		distance float64
 	}
 
@@ -622,11 +705,11 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 
 		score := h.calculateMatchScore(myProfile, profile)
 		distance := haversineDistance(*myProfile.Latitude, *myProfile.Longitude, *profile.Latitude, *profile.Longitude)
-		
+
 		if score >= 0.2 {
 			candidates = append(candidates, scoredUser{
-				userID: profile.UserID, 
-				score: score,
+				userID:   profile.UserID,
+				score:    score,
 				distance: distance,
 			})
 		}
@@ -635,8 +718,8 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 	// Sort by score (descending) and then by distance (ascending)
 	for i := 0; i < len(candidates); i++ {
 		for j := i + 1; j < len(candidates); j++ {
-			if candidates[i].score < candidates[j].score || 
-			   (candidates[i].score == candidates[j].score && candidates[i].distance > candidates[j].distance) {
+			if candidates[i].score < candidates[j].score ||
+				(candidates[i].score == candidates[j].score && candidates[i].distance > candidates[j].distance) {
 				candidates[i], candidates[j] = candidates[j], candidates[i]
 			}
 		}
@@ -961,10 +1044,10 @@ func (h *Handler) GetChats(w http.ResponseWriter, r *http.Request) {
 			profilePicture = "👤"
 		}
 		chat.ProfilePicture = &profilePicture
-		
+
 		// Add online status from WebSocket hub
 		chat.IsOnline = h.hub.IsUserOnline(chat.UserID)
-		
+
 		chats = append(chats, chat)
 	}
 

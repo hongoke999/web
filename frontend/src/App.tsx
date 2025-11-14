@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Login from './components/auth/Login';
 import Register from './components/auth/Register';
@@ -85,10 +85,17 @@ const ProfileGuard: React.FC<{ children: React.ReactElement }> = ({ children }) 
   const { user } = useAuth();
   const navigate = useNavigate();
   const [isChecking, setIsChecking] = useState(true);
+  const location = useLocation();
 
   useEffect(() => {
     const checkProfile = async () => {
       if (!user) {
+        setIsChecking(false);
+        return;
+      }
+
+      // Don't redirect if we're already on profile-setup
+      if (location.pathname === '/profile-setup') {
         setIsChecking(false);
         return;
       }
@@ -99,15 +106,18 @@ const ProfileGuard: React.FC<{ children: React.ReactElement }> = ({ children }) 
         setIsChecking(false);
       } catch (err: any) {
         // Profile doesn't exist (404), redirect to profile setup
-        if (err.response?.status === 404) {
+        // But only if we're not already there
+        if (err.response?.status === 404 && location.pathname !== '/profile-setup') {
           navigate('/profile-setup', { replace: true });
+        } else {
+          // Other errors or already on profile-setup, allow access
+          setIsChecking(false);
         }
-        setIsChecking(false);
       }
     };
 
     checkProfile();
-  }, [user, navigate]);
+  }, [user, navigate, location.pathname]);
 
   if (isChecking) {
     return <div className="min-h-screen flex items-center justify-center">Loading...</div>;

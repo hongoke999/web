@@ -32,15 +32,27 @@ api.interceptors.request.use(
 
 // Response interceptor to handle token expiration
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // Log successful bio requests for debugging
+    if (response.config.url?.includes('/api/me/bio')) {
+      console.log('[API Interceptor] Bio request successful:', response.status);
+    }
+    return response;
+  },
   (error) => {
+    // Don't redirect on 401 for bio endpoint - let the component handle it
     if (error.response?.status === 401) {
-      // Only redirect if not already on login/register pages
-      const currentPath = window.location.pathname;
-      if (currentPath !== '/login' && currentPath !== '/register' && currentPath !== '/') {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        window.location.href = '/';
+      const isBioRequest = error.config?.url?.includes('/api/me/bio');
+      if (!isBioRequest) {
+        // Only redirect if not already on login/register pages and not a bio request
+        const currentPath = window.location.pathname;
+        if (currentPath !== '/login' && currentPath !== '/register' && currentPath !== '/') {
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          window.location.href = '/';
+        }
+      } else {
+        console.log('[API Interceptor] Bio request returned 401 - user may not be authenticated or bio may not exist');
       }
     }
     return Promise.reject(error);
@@ -162,6 +174,27 @@ export const profileAPI = {
   getProfile: async (): Promise<ProfileResponse> => {
     const response = await api.get('/api/me/profile');
     return response.data;
+  },
+
+  getBio: async (): Promise<any> => {
+    try {
+      console.log('[API] Fetching bio from /api/me/bio');
+      const token = localStorage.getItem('token');
+      console.log('[API] Token exists:', !!token);
+      
+      const response = await api.get('/api/me/bio');
+      console.log('[API] Bio response received:', response.data);
+      return response.data;
+    } catch (error: any) {
+      console.error('[API] Error fetching bio:', {
+        status: error.response?.status,
+        statusText: error.response?.statusText,
+        data: error.response?.data,
+        message: error.message,
+        url: error.config?.url
+      });
+      throw error;
+    }
   },
 
   createOrUpdateProfile: async (data: ProfileRequest): Promise<ProfileResponse> => {
@@ -386,4 +419,5 @@ export const messagesAPI = {
   },
 };
 
+export { api };
 export default api;
