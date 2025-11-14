@@ -114,12 +114,13 @@ type ConnectionsResponse struct {
 }
 
 type ChatPreview struct {
-	UserID         string    `json:"user_id"`
-	Username       string    `json:"username"`
-	ProfilePicture *string   `json:"profile_picture"`
-	LastMessage    *string   `json:"last_message"`
+	UserID         string     `json:"user_id"`
+	Username       string     `json:"username"`
+	ProfilePicture *string    `json:"profile_picture"`
+	LastMessage    *string    `json:"last_message"`
 	LastMessageAt  *time.Time `json:"last_message_at"`
-	UnreadCount    int       `json:"unread_count"`
+	UnreadCount    int        `json:"unread_count"`
+	IsOnline       bool       `json:"is_online"` // Added online status
 }
 
 type WebSocketMessage struct {

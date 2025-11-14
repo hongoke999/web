@@ -34,7 +34,8 @@ func main() {
 		log.Fatalf("Failed to run migrations: %v", err)
 	}
 
-	hub := websocket.NewHub()
+	// Pass the database to the hub for connection checking
+	hub := websocket.NewHub(db)
 	go hub.Run()
 
 	h := handlers.New(db, hub)
@@ -62,6 +63,7 @@ func main() {
 	auth.HandleFunc("/users/{id}", h.GetUser).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/users/{id}/profile", h.GetUserProfile).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/users/{id}/bio", h.GetUserBio).Methods("GET", "OPTIONS")
+	auth.HandleFunc("/users/{id}/online", h.GetUserOnlineStatus).Methods("GET", "OPTIONS") // New endpoint
 
 	auth.HandleFunc("/recommendations", h.GetRecommendations).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/recommendations/{id}/dismiss", h.DismissRecommendation).Methods("POST", "OPTIONS")
@@ -85,7 +87,7 @@ func main() {
 
 	port := os.Getenv("PORT")
 	if port == "" {
-		port = "5000"
+		port = "8080"
 	}
 
 	log.Printf("Server starting on 0.0.0.0:%s", port)

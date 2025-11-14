@@ -1,4 +1,3 @@
 backend/uploads
-backend/bin/
 .env
 node_modules 

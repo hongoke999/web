@@ -78,8 +78,36 @@ func ServeWs(hub *Hub, db *sql.DB, w http.ResponseWriter, r *http.Request) {
 
 	client.hub.register <- client
 
+	// Send initial online status of connected users
+	client.sendInitialOnlineStatus()
+
 	go client.writePump()
 	go client.readPump()
+}
+
+func (c *Client) sendInitialOnlineStatus() {
+	// Get user's connected users
+	connectedUsers, err := c.hub.GetConnectedUsers(c.userID)
+	if err != nil {
+		return
+	}
+
+	for _, connectedUserID := range connectedUsers {
+		// Check if this connected user is online
+		if c.hub.IsUserOnline(connectedUserID) {
+			statusMsg := map[string]interface{}{
+				"type": "user_status",
+				"payload": map[string]interface{}{
+					"user_id":   connectedUserID,
+					"is_online": true,
+					"timestamp": time.Now().Unix(),
+				},
+			}
+
+			msgBytes, _ := json.Marshal(statusMsg)
+			c.send <- msgBytes
+		}
+	}
 }
 
 func (c *Client) readPump() {
@@ -88,6 +116,7 @@ func (c *Client) readPump() {
 		c.conn.Close()
 	}()
 
+	c.conn.SetReadLimit(maxMessageSize)
 	c.conn.SetReadDeadline(time.Now().Add(pongWait))
 	c.conn.SetPongHandler(func(string) error {
 		c.conn.SetReadDeadline(time.Now().Add(pongWait))
@@ -113,6 +142,8 @@ func (c *Client) readPump() {
 			c.handleChatMessage(wsMsg.Payload)
 		case "typing":
 			c.handleTyping(wsMsg.Payload)
+		case "ping":
+			c.handlePing()
 		}
 	}
 }
@@ -141,7 +172,6 @@ func (c *Client) writePump() {
 
 			n := len(c.send)
 			for i := 0; i < n; i++ {
-				w.Write([]byte{'\n'})
 				w.Write(<-c.send)
 			}
 
@@ -169,27 +199,20 @@ func (c *Client) handleChatMessage(payload map[string]interface{}) {
 		return
 	}
 
-	var connected bool
-	err := c.db.QueryRow(`
-		SELECT EXISTS(
-			SELECT 1 FROM connections
-			WHERE ((requester_id = $1 AND receiver_id = $2) OR (requester_id = $2 AND receiver_id = $1))
-			  AND status = 'accepted'
-		)
-	`, c.userID, receiverID).Scan(&connected)
-
-	if err != nil || !connected {
+	// Check if users are connected using the hub's method
+	if !c.hub.AreUsersConnected(c.userID, receiverID) {
 		return
 	}
 
 	var messageID string
-	err = c.db.QueryRow(`
+	err := c.db.QueryRow(`
 		INSERT INTO messages (sender_id, receiver_id, content, read, created_at)
 		VALUES ($1, $2, $3, false, CURRENT_TIMESTAMP)
 		RETURNING id
 	`, c.userID, receiverID, content).Scan(&messageID)
 
 	if err != nil {
+		log.Printf("Error saving message: %v", err)
 		return
 	}
 
@@ -207,8 +230,10 @@ func (c *Client) handleChatMessage(payload map[string]interface{}) {
 
 	msgBytes, _ := json.Marshal(msg)
 
+	// Send to sender
 	c.send <- msgBytes
 
+	// Send to receiver if online
 	c.hub.SendToUser(receiverID, msgBytes)
 }
 
@@ -223,14 +248,32 @@ func (c *Client) handleTyping(payload map[string]interface{}) {
 		return
 	}
 
+	// Check if users are connected
+	if !c.hub.AreUsersConnected(c.userID, receiverID) {
+		return
+	}
+
 	msg := models.WebSocketMessage{
 		Type: "typing",
 		Payload: map[string]interface{}{
-			"user_id":   c.userID,
-			"is_typing": isTyping,
+			"user_id":    c.userID,
+			"is_typing":  isTyping,
+			"timestamp":  time.Now().Unix(),
 		},
 	}
 
 	msgBytes, _ := json.Marshal(msg)
 	c.hub.SendToUser(receiverID, msgBytes)
+}
+
+func (c *Client) handlePing() {
+	// Respond to ping with pong
+	pongMsg := map[string]interface{}{
+		"type": "pong",
+		"payload": map[string]interface{}{
+			"timestamp": time.Now().Unix(),
+		},
+	}
+	msgBytes, _ := json.Marshal(pongMsg)
+	c.send <- msgBytes
 }

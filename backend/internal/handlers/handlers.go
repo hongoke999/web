@@ -961,6 +961,10 @@ func (h *Handler) GetChats(w http.ResponseWriter, r *http.Request) {
 			profilePicture = "👤"
 		}
 		chat.ProfilePicture = &profilePicture
+		
+		// Add online status from WebSocket hub
+		chat.IsOnline = h.hub.IsUserOnline(chat.UserID)
+		
 		chats = append(chats, chat)
 	}
 
@@ -1064,4 +1068,25 @@ func (h *Handler) MarkMessagesAsRead(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"message": "Messages marked as read"})
+}
+
+// GetUserOnlineStatus returns the online status of a connected user
+func (h *Handler) GetUserOnlineStatus(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r)
+	vars := mux.Vars(r)
+	targetUserID := vars["id"]
+
+	// Check if users are connected using the hub's exported method
+	if !h.hub.AreUsersConnected(userID, targetUserID) {
+		http.Error(w, "Not connected with this user", http.StatusForbidden)
+		return
+	}
+
+	isOnline := h.hub.IsUserOnline(targetUserID)
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"user_id":   targetUserID,
+		"is_online": isOnline,
+	})
 }
