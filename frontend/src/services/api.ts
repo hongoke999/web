@@ -49,17 +49,17 @@ api.interceptors.response.use(
 
 export const authAPI = {
   register: async (data: RegisterRequest): Promise<AuthResponse> => {
-    const response = await api.post('/auth/register', data);
+    const response = await api.post('/api/register', data);
     return response.data;
   },
 
   login: async (data: LoginRequest): Promise<AuthResponse> => {
-    const response = await api.post('/auth/login', data);
+    const response = await api.post('/api/login', data);
     return response.data;
   },
 
   logout: async (): Promise<void> => {
-    await api.post('/auth/logout');
+    await api.post('/api/logout');
   },
 };
 
@@ -71,17 +71,18 @@ export const userAPI = {
 };
 
 export interface ProfileRequest {
-  first_name: string;
-  last_name: string;
-  bio?: string;
-  location: string;
-  preferred_distance?: string;
-  interests?: string;
-  music?: string;
-  food?: string;
-  activities?: string;
-  looking_for?: string;
-  avatar_url?: string;
+  username: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  about_me?: string | null;
+  interests?: string[];
+  hobbies?: string[];
+  music_genres?: string[];
+  food_types?: string[];
+  looking_for?: string[];
+  latitude?: number | null;
+  longitude?: number | null;
+  max_radius_km?: number;
 }
 
 export interface ProfileResponse {
@@ -97,6 +98,8 @@ export interface ProfileResponse {
   activities: string;
   looking_for: string;
   avatar_url: string;
+  latitude?: number | null;
+  longitude?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -108,14 +111,14 @@ export const profileAPI = {
   },
 
   createOrUpdateProfile: async (data: ProfileRequest): Promise<ProfileResponse> => {
-    const response = await api.put('/api/me/profile', data);
+    const response = await api.put('/api/profile', data);
     return response.data;
   },
 
   uploadAvatar: async (file: File): Promise<{ url: string }> => {
     const formData = new FormData();
-    formData.append('avatar', file);
-    const response = await api.post('/api/me/avatar', formData, {
+    formData.append('picture', file);
+    const response = await api.post('/api/profile/picture', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
@@ -142,17 +145,17 @@ export interface UserBioResponse {
 }
 
 export const usersAPI = {
-  getUser: async (id: number): Promise<UserResponse> => {
+  getUser: async (id: string | number): Promise<UserResponse> => {
     const response = await api.get(`/api/users/${id}`);
     return response.data;
   },
 
-  getUserProfile: async (id: number): Promise<ProfileResponse> => {
+  getUserProfile: async (id: string | number): Promise<ProfileResponse> => {
     const response = await api.get(`/api/users/${id}/profile`);
     return response.data;
   },
 
-  getUserBio: async (id: number): Promise<UserBioResponse> => {
+  getUserBio: async (id: string | number): Promise<UserBioResponse> => {
     const response = await api.get(`/api/users/${id}/bio`);
     return response.data;
   },
@@ -160,7 +163,7 @@ export const usersAPI = {
 
 // Recommendations API
 export interface RecommendationResponse {
-  users: number[];
+  ids: string[]; // Backend returns {ids: []string}
 }
 
 export const recommendationsAPI = {
@@ -169,7 +172,7 @@ export const recommendationsAPI = {
     return response.data;
   },
 
-  dismissRecommendation: async (userId: number): Promise<void> => {
+  dismissRecommendation: async (userId: string | number): Promise<void> => {
     await api.post(`/api/recommendations/${userId}/dismiss`);
   },
 };
@@ -188,28 +191,29 @@ export interface ConnectionRequestPayload {
 }
 
 export const connectionsAPI = {
-  getConnections: async (): Promise<number[]> => {
-    // Backend returns {connections: [user_id1, user_id2, ...]}
+  getConnections: async (): Promise<string[]> => {
+    // Backend returns {ids: [user_id1, user_id2, ...]}
     const response = await api.get('/api/connections');
-    return response.data.connections || [];
+    return response.data.ids || [];
   },
 
   getConnectionRequests: async (): Promise<{
-    incoming: number[];
-    outgoing: number[];
-    incomingMap?: Map<number, number>; // Map of user_id -> connection_id
+    incoming: string[];
+    outgoing: string[];
+    incomingMap?: Map<string, string>; // Map of user_id -> connection_id
   }> => {
-    // Backend now returns {connection_requests: [{user_id, connection_id}, ...]}
+    // Backend returns array of {requester_id, created_at}
     const response = await api.get('/api/connections/requests');
-    const connectionRequests = response.data.connection_requests || [];
+    const connectionRequests = response.data || [];
     
-    // Extract user IDs and create mapping
-    const incomingUserIds: number[] = [];
-    const incomingMap = new Map<number, number>();
+    // Extract user IDs (backend returns requester_id as string UUID)
+    const incomingUserIds: string[] = [];
+    const incomingMap = new Map<string, string>();
     
-    connectionRequests.forEach((req: { user_id: number; connection_id: number }) => {
-      incomingUserIds.push(req.user_id);
-      incomingMap.set(req.user_id, req.connection_id);
+    connectionRequests.forEach((req: { requester_id: string; created_at: string }) => {
+      incomingUserIds.push(req.requester_id);
+      // No connection_id in response, so we'll use requester_id as key
+      incomingMap.set(req.requester_id, req.requester_id);
     });
     
     return {
@@ -219,27 +223,26 @@ export const connectionsAPI = {
     };
   },
 
-  sendConnectionRequest: async (targetUserId: number): Promise<{ connection_id?: number }> => {
-    // Backend returns connection object with ID when sending request
-    // This is useful for tracking outgoing requests
-    const response = await api.post('/api/connections/request', { target_user_id: targetUserId });
+  sendConnectionRequest: async (targetUserId: string | number): Promise<{ connection_id?: number }> => {
+    // Backend uses /api/connections/request/{id} with target user ID in URL
+    const response = await api.post(`/api/connections/request/${targetUserId}`);
     return {
       connection_id: response.data.connection?.id || undefined
     };
   },
 
-  // Note: Backend expects connection ID for accept/decline
-  acceptConnection: async (connectionId: number): Promise<void> => {
-    await api.post(`/api/connections/${connectionId}/accept`);
+  // Note: Backend expects requester ID (user ID) for accept/decline, not connection ID
+  acceptConnection: async (requesterId: string | number): Promise<void> => {
+    await api.post(`/api/connections/accept/${requesterId}`);
   },
 
-  declineConnection: async (connectionId: number): Promise<void> => {
-    await api.post(`/api/connections/${connectionId}/decline`);
+  declineConnection: async (requesterId: string | number): Promise<void> => {
+    await api.post(`/api/connections/reject/${requesterId}`);
   },
 
-  disconnectUser: async (userId: number): Promise<void> => {
+  disconnectUser: async (userId: string | number): Promise<void> => {
     // Backend disconnect endpoint accepts user ID (not connection ID)
-    await api.delete(`/api/connections/${userId}`);
+    await api.delete(`/api/connections/disconnect/${userId}`);
   },
 };
 
@@ -256,8 +259,8 @@ export interface MessageResponse {
 }
 
 export interface ChatListResponse {
-  user_id: number;
-  other_user_id: number;
+  user_id: string | number;
+  other_user_id: string | number;
   last_message_id?: number;
   last_message_at?: string;
   unread_count: number;
@@ -265,36 +268,41 @@ export interface ChatListResponse {
 }
 
 export interface SendMessageRequest {
-  receiver_id: number;
+  receiver_id: string | number;
   content: string;
 }
 
 export const messagesAPI = {
   getChats: async (): Promise<ChatListResponse[]> => {
-    // Try /api/chat/conversations first, fallback to /api/messages/chats
-    try {
-      const response = await api.get('/api/chat/conversations');
-      return response.data || [];
-    } catch {
-      const response = await api.get('/api/messages/chats');
-      return response.data || [];
-    }
+    // Backend uses /api/chats
+    const response = await api.get('/api/chats');
+    return response.data || [];
   },
 
-  getMessages: async (otherUserId: number, page: number = 1, limit: number = 50): Promise<{
+  getMessages: async (otherUserId: string | number, page: number = 1, limit: number = 50): Promise<{
     messages: MessageResponse[];
     total: number;
     page: number;
     limit: number;
   }> => {
-    const response = await api.get(`/api/messages/${otherUserId}?page=${page}&limit=${limit}`);
+    // Backend uses /api/chats/{id}/messages
+    const response = await api.get(`/api/chats/${otherUserId}/messages?page=${page}&limit=${limit}`);
     console.log('[API] getMessages response:', {
       dataType: Array.isArray(response.data) ? 'array' : typeof response.data,
       dataLength: Array.isArray(response.data) ? response.data.length : 'not array',
       data: response.data
     });
     
-    // Backend returns array directly, but we expect an object with messages property
+    // Backend returns {messages: [...]} object
+    if (response.data && response.data.messages) {
+      return {
+        messages: response.data.messages,
+        total: response.data.total || response.data.messages.length,
+        page: response.data.page || page,
+        limit: response.data.limit || limit
+      };
+    }
+    // Fallback if array is returned directly
     if (Array.isArray(response.data)) {
       return {
         messages: response.data,
@@ -307,27 +315,20 @@ export const messagesAPI = {
     return response.data;
   },
 
-  sendMessage: async (data: SendMessageRequest): Promise<MessageResponse> => {
-    // Try /api/chat/messages first, fallback to /api/messages
-    try {
-      const response = await api.post('/api/chat/messages', data);
-      return response.data;
-    } catch {
-      const response = await api.post('/api/messages', data);
-      return response.data;
-    }
+  sendMessage: async (_data: SendMessageRequest): Promise<MessageResponse> => {
+    // Messages are sent via WebSocket, but this endpoint exists for fallback
+    // Backend doesn't have a REST endpoint for sending messages (WebSocket only)
+    throw new Error('Messages should be sent via WebSocket. Use useWebSocket hook.');
   },
 
-  markAsRead: async (otherUserId: number): Promise<void> => {
-    // Backend expects user ID, not message ID
-    await api.put(`/api/chat/read/${otherUserId}`);
+  markAsRead: async (otherUserId: string | number): Promise<void> => {
+    // Backend uses /api/chats/{id}/read
+    await api.post(`/api/chats/${otherUserId}/read`);
   },
 
-  sendTyping: async (otherUserId: number, isTyping: boolean): Promise<void> => {
-    await api.post('/api/chat/typing', {
-      receiver_id: otherUserId,
-      is_typing: isTyping,
-    });
+  sendTyping: async (_otherUserId: string | number, _isTyping: boolean): Promise<void> => {
+    // Typing indicators are sent via WebSocket, not REST
+    throw new Error('Typing indicators should be sent via WebSocket. Use useWebSocket hook.');
   },
 };
 

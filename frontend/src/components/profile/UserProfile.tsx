@@ -10,7 +10,7 @@ const UserProfile: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const userId = id ? parseInt(id) : 0;
+  const userId = id || '';
   
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [bio, setBio] = useState<UserBioResponse | null>(null);
@@ -23,16 +23,18 @@ const UserProfile: React.FC = () => {
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    if (userId && userId !== user?.id) {
+    const currentUserId = String(user?.id || '');
+    if (userId && userId !== currentUserId) {
       loadUserProfile();
-    } else if (userId === user?.id) {
+    } else if (userId === currentUserId) {
       navigate('/dashboard');
     }
   }, [userId, user?.id, navigate]);
 
   // WebSocket connection for real-time online status
   useEffect(() => {
-    if (!user || !userId || userId === user.id) return;
+    const currentUserId = String(user?.id || '');
+    if (!user || !userId || userId === currentUserId) return;
 
     const token = localStorage.getItem('token');
     if (!token) return;

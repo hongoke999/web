@@ -6,7 +6,7 @@ import Header from '../ui/Header';
 import { UserBioResponse, ProfileResponse } from '../../services/api';
 
 interface RecommendationUser {
-  id: number;
+  id: string | number;
   name: string;
   avatar_url: string;
   bio?: UserBioResponse;
@@ -20,8 +20,8 @@ const Recommendations: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [loadingCity, setLoadingCity] = useState(true);
   const [error, setError] = useState('');
-  const [connecting, setConnecting] = useState<number | null>(null);
-  const [dismissing, setDismissing] = useState<number | null>(null);
+  const [connecting, setConnecting] = useState<string | number | null>(null);
+  const [dismissing, setDismissing] = useState<string | number | null>(null);
   const [currentUserLocation, setCurrentUserLocation] = useState<string>('');
 
   useEffect(() => {
@@ -39,7 +39,7 @@ const Recommendations: React.FC = () => {
       const response = await recommendationsAPI.getRecommendations();
       console.log('[RECOMMENDATIONS] API Response:', response);
       
-      const userIds = response?.users || [];
+      const userIds = response?.ids || [];
       console.log('[RECOMMENDATIONS] User IDs received:', userIds);
       
       if (!userIds || userIds.length === 0) {
@@ -144,7 +144,7 @@ const Recommendations: React.FC = () => {
         
         // Get recommendations (these are already filtered by location/city)
         const response = await recommendationsAPI.getRecommendations();
-        const userIds = response?.users || [];
+        const userIds = response?.ids || [];
         
         if (userIds.length > 0) {
           // Fetch user data for each recommendation
@@ -208,7 +208,7 @@ const Recommendations: React.FC = () => {
     }
   };
 
-  const handleConnect = async (userId: number) => {
+  const handleConnect = async (userId: string | number) => {
     try {
       setConnecting(userId);
       await connectionsAPI.sendConnectionRequest(userId);
@@ -234,7 +234,7 @@ const Recommendations: React.FC = () => {
     }
   };
 
-  const handleDismiss = async (userId: number) => {
+  const handleDismiss = async (userId: string | number) => {
     try {
       setDismissing(userId);
       await recommendationsAPI.dismissRecommendation(userId);
@@ -251,7 +251,7 @@ const Recommendations: React.FC = () => {
     }
   };
 
-  const handleViewProfile = (userId: number) => {
+  const handleViewProfile = (userId: string | number) => {
     navigate(`/users/${userId}`);
   };
 

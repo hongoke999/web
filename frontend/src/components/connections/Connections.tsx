@@ -6,8 +6,8 @@ import Button from '../ui/Button';
 import Header from '../ui/Header';
 
 interface ConnectionUser {
-  id: number;
-  connectionId: number | null; // May be null if we don't have connection ID
+  id: string | number;
+  connectionId: string | null; // May be null if we don't have connection ID
   name: string;
   avatar_url: string;
   status: string;
@@ -22,8 +22,8 @@ const Connections: React.FC = () => {
   const [outgoingRequests, setOutgoingRequests] = useState<ConnectionUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [processing, setProcessing] = useState<number | null>(null);
-  const [onlineUsers, setOnlineUsers] = useState<Record<number, boolean>>({});
+  const [processing, setProcessing] = useState<string | number | null>(null);
+  const [onlineUsers, setOnlineUsers] = useState<Record<string | number, boolean>>({});
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -99,7 +99,7 @@ const Connections: React.FC = () => {
       // Backend now returns {connection_requests: [{user_id, connection_id}, ...]}
       const requestsData = await connectionsAPI.getConnectionRequests();
       const incomingUserIds = requestsData.incoming || [];
-      const connectionIdMap = requestsData.incomingMap || new Map<number, number>();
+      const connectionIdMap = requestsData.incomingMap || new Map<string, string>();
 
       // Load connected users (accepted connections)
       const connectedUsers = await Promise.all(
@@ -200,7 +200,7 @@ const Connections: React.FC = () => {
     }
   };
 
-  const handleAccept = async (userId: number) => {
+  const handleAccept = async (userId: string | number) => {
     try {
       setProcessing(userId);
       
@@ -246,7 +246,7 @@ const Connections: React.FC = () => {
     }
   };
 
-  const handleDecline = async (userId: number) => {
+  const handleDecline = async (userId: string | number) => {
     try {
       setProcessing(userId);
       
@@ -292,7 +292,7 @@ const Connections: React.FC = () => {
     }
   };
 
-  const handleDisconnect = async (userId: number) => {
+  const handleDisconnect = async (userId: string | number) => {
     if (!window.confirm('Are you sure you want to disconnect?')) {
       return;
     }
@@ -309,7 +309,7 @@ const Connections: React.FC = () => {
     }
   };
 
-  const handleStartChat = (userId: number) => {
+  const handleStartChat = (userId: string | number) => {
     navigate(`/messages?user=${userId}`);
   };
 

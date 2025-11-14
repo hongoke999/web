@@ -14,11 +14,11 @@ const Messages: React.FC = () => {
   const selectedUserId = searchParams.get('user');
   
   const [chats, setChats] = useState<ChatListResponse[]>([]);
-  const [selectedChat, setSelectedChat] = useState<number | null>(
-    selectedUserId ? parseInt(selectedUserId) : null
+  const [selectedChat, setSelectedChat] = useState<string | number | null>(
+    selectedUserId ? selectedUserId : null
   );
   const [messages, setMessages] = useState<MessageResponse[]>([]);
-  const [chatUsers, setChatUsers] = useState<Record<number, UserResponse>>({});
+  const [chatUsers, setChatUsers] = useState<Record<string | number, UserResponse>>({});
   const [newMessage, setNewMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -26,9 +26,9 @@ const Messages: React.FC = () => {
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
-  const [typing, setTyping] = useState<number | null>(null); // User ID of who is typing (only shows for receiver)
-  const [connectedUsers, setConnectedUsers] = useState<number[]>([]);
-  const [lastMessages, setLastMessages] = useState<Record<number, string>>({});
+  const [typing, setTyping] = useState<string | number | null>(null); // User ID of who is typing (only shows for receiver)
+  const [connectedUsers, setConnectedUsers] = useState<(string | number)[]>([]);
+  const [lastMessages, setLastMessages] = useState<Record<string | number, string>>({});
   // Removed unused currentUserProfile state
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -179,7 +179,7 @@ const Messages: React.FC = () => {
   };
 
   useEffect(() => {
-    if (selectedChat && selectedChat > 0 && user?.id) {
+    if (selectedChat && user?.id) {
       shouldAutoScrollRef.current = true;
       setLoadingMessages(true);
       setMessages([]);
@@ -198,7 +198,7 @@ const Messages: React.FC = () => {
     }
   }, [selectedChat, user?.id]);
 
-  const markMessagesAsRead = async (otherUserId: number) => {
+  const markMessagesAsRead = async (otherUserId: string | number) => {
     try {
       // Get unread messages for this chat
       const response = await messagesAPI.getMessages(otherUserId, 1);
@@ -335,7 +335,7 @@ const Messages: React.FC = () => {
       const connectedUserIds = await connectionsAPI.getConnections();
       
       // Create a map of existing chats by user ID
-      const existingChatsMap = new Map<number, ChatListResponse>();
+      const existingChatsMap = new Map<string | number, ChatListResponse>();
       chatsWithMessages.forEach(chat => {
         existingChatsMap.set(chat.other_user_id, chat);
       });
@@ -383,7 +383,9 @@ const Messages: React.FC = () => {
           return new Date(b.last_message_at).getTime() - new Date(a.last_message_at).getTime();
         }
         // Neither has messages, sort by user_id as fallback
-        return a.other_user_id - b.other_user_id;
+        const aId = String(a.other_user_id);
+        const bId = String(b.other_user_id);
+        return aId.localeCompare(bId);
       });
       
       setChats(sortedChats);
@@ -436,7 +438,7 @@ const Messages: React.FC = () => {
       setChatUsers(usersMap);
 
       // Load last message previews for chats with messages
-      const lastMessagesMap: Record<number, string> = {};
+      const lastMessagesMap: Record<string | number, string> = {};
       await Promise.all(
         sortedChats
           .filter(chat => chat.last_message_at)
@@ -468,7 +470,7 @@ const Messages: React.FC = () => {
     }
   };
 
-  const loadChatUser = async (userId: number) => {
+  const loadChatUser = async (userId: string | number) => {
     if (chatUsers[userId]) return;
     try {
       const [userData, userProfile] = await Promise.all([
@@ -504,8 +506,8 @@ const Messages: React.FC = () => {
     }
   };
 
-  const loadMessages = async (otherUserId: number, pageNum: number = 1, append: boolean = false) => {
-    if (!otherUserId || otherUserId <= 0 || !user?.id) {
+  const loadMessages = async (otherUserId: string | number, pageNum: number = 1, append: boolean = false) => {
+    if (!otherUserId || !user?.id) {
       console.log('[MESSAGES] Cannot load messages: invalid userId or user not logged in', { otherUserId, userId: user?.id });
       setLoadingMessages(false);
       setLoadingOlder(false);
@@ -801,24 +803,20 @@ const Messages: React.FC = () => {
   const formatTime = (dateString: string) => {
     const date = new Date(dateString);
     const now = new Date();
-    const diff = now.getTime() - date.getTime();
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
     
-    // Show date and time
-    if (days === 0) {
-      // Today - show time only
-      return date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    } else if (days === 1) {
-      // Yesterday
-      return `Yesterday ${date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
-    } else if (days < 7) {
-      // This week - show day and time
-      return date.toLocaleDateString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-    } else {
-      // Older - show date and time
-      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined }) + 
-             ' ' + date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    }
+    // Always show both date and time as required
+    const dateStr = date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric', 
+      year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined 
+    });
+    const timeStr = date.toLocaleTimeString('en-US', { 
+      hour: 'numeric', 
+      minute: '2-digit',
+      hour12: true 
+    });
+    
+    return `${dateStr} ${timeStr}`;
   };
 
   const getChatUser = (chat: ChatListResponse) => {
@@ -894,7 +892,7 @@ const Messages: React.FC = () => {
                     key={chat.other_user_id}
                     onClick={() => {
                       const userId = chat.other_user_id;
-                      if (userId && userId > 0) {
+                      if (userId) {
                         setSelectedChat(userId);
                         navigate(`/messages?user=${userId}`, { replace: true });
                       }
@@ -1187,11 +1185,7 @@ const Messages: React.FC = () => {
                                     {isOwn ? 'You' : chatUsers[msg.sender_id]?.name || `User ${msg.sender_id}`}
                                   </strong>
                                   <span style={{ fontSize: '0.7rem', opacity: 0.8 }}>
-                                    {new Date(msg.created_at).toLocaleTimeString('en-US', { 
-                                      hour: 'numeric', 
-                                      minute: '2-digit',
-                                      hour12: true 
-                                    })}
+                                    {formatTime(msg.created_at)}
                                   </span>
                                 </div>
                                 <div style={{ 

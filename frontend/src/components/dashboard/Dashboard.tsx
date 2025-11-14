@@ -18,8 +18,8 @@ interface RecentActivity {
   title: string;
   subtitle: string;
   timestamp: string;
-  userId?: number;
-  chatId?: number;
+  userId?: string | number;
+  chatId?: string | number;
   unread?: boolean;
   icon: string;
 }
@@ -110,13 +110,13 @@ const Dashboard: React.FC = () => {
         }),
         recommendationsAPI.getRecommendations().catch((err) => {
           console.error('[DASHBOARD] Error loading recommendations:', err);
-          return { users: [] };
+          return { ids: [] };
         })
       ]);
 
       const matchesCount = chats?.length || 0;
       const connectionsCount = connections?.length || 0;
-      const recommendationsCount = recommendations?.users?.length || 0;
+      const recommendationsCount = recommendations?.ids?.length || 0;
 
       console.log('[DASHBOARD] Stats loaded:', {
         matches: matchesCount,
@@ -150,7 +150,7 @@ const Dashboard: React.FC = () => {
       // Load chats (messages)
       try {
         const chats = await messagesAPI.getChats();
-        const chatUsers: Record<number, any> = {};
+        const chatUsers: Record<string | number, any> = {};
 
         // Fetch user data and profiles for chats
         await Promise.all(

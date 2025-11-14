@@ -166,7 +166,7 @@ export const useWebSocket = (token: string | null, options: UseWebSocketOptions 
     }
   }, []);
 
-  const sendTyping = useCallback((receiverId: number, isTyping: boolean) => {
+  const sendTyping = useCallback((receiverId: string | number, isTyping: boolean) => {
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
       console.warn('[WebSocket] Cannot send typing indicator: connection not open');
       // Fallback: Use HTTP API if WebSocket is not available

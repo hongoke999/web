@@ -26,6 +26,10 @@ const ProfileSetup: React.FC = () => {
   const [avatarUrl, setAvatarUrl] = useState<string>('');
   const [avatarPreview, setAvatarPreview] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [gettingLocation, setGettingLocation] = useState(false);
+  const [locationError, setLocationError] = useState<string>('');
   const [formData, setFormData] = useState<ProfileFormData>({
     first_name: '',
     last_name: '',
@@ -65,6 +69,13 @@ const ProfileSetup: React.FC = () => {
             ? profileData.avatar_url 
             : `${BACKEND_URL}${profileData.avatar_url}`;
           setAvatarPreview(fullAvatarUrl);
+        }
+        // Load existing coordinates if available
+        if (profileData.latitude !== null && profileData.latitude !== undefined) {
+          setLatitude(profileData.latitude);
+        }
+        if (profileData.longitude !== null && profileData.longitude !== undefined) {
+          setLongitude(profileData.longitude);
         }
       } catch (err: any) {
         // Profile doesn't exist (404) - that's fine, stay on page with empty form
@@ -160,6 +171,53 @@ const ProfileSetup: React.FC = () => {
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
+  };
+
+  const handleGetLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationError('Geolocation is not supported by your browser.');
+      return;
+    }
+
+    setGettingLocation(true);
+    setLocationError('');
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setLatitude(position.coords.latitude);
+        setLongitude(position.coords.longitude);
+        setLocationError('');
+        setGettingLocation(false);
+      },
+      (error) => {
+        setGettingLocation(false);
+        switch (error.code) {
+          case error.PERMISSION_DENIED:
+            setLocationError('Location access denied. Please enable location permissions in your browser settings.');
+            break;
+          case error.POSITION_UNAVAILABLE:
+            setLocationError('Location information unavailable.');
+            break;
+          case error.TIMEOUT:
+            setLocationError('Location request timed out. Please try again.');
+            break;
+          default:
+            setLocationError('An error occurred while getting your location.');
+            break;
+        }
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0
+      }
+    );
+  };
+
+  const handleClearLocation = () => {
+    setLatitude(null);
+    setLongitude(null);
+    setLocationError('');
   };
 
   // Count biographical data points (matching backend logic)
@@ -264,15 +322,48 @@ const ProfileSetup: React.FC = () => {
     setIsLoading(true);
 
     try {
-      // Include avatar_url in profile update if it exists
-      // Note: If avatar was just uploaded, backend already saved it, but we include it here to ensure it's saved
-      const profileData: any = {
-        ...formData,
+      // Transform formData to match backend ProfileUpdateRequest format
+      // Parse JSON strings to arrays
+      const parseArray = (str: string): string[] => {
+        try {
+          const parsed = JSON.parse(str || '[]');
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
       };
-      
-      // Only include avatar_url if we have one (either newly uploaded or existing)
-      if (avatarUrl) {
-        profileData.avatar_url = avatarUrl;
+
+      // Convert preferred_distance string to max_radius_km integer
+      const distanceMap: Record<string, number> = {
+        '5': 5,
+        '10': 10,
+        '25': 25,
+        '50': 50,
+        'any': 1000, // Large number for "any distance"
+      };
+      const maxRadiusKm = distanceMap[formData.preferred_distance || 'any'] || 50;
+
+      // Generate username from first_name and last_name
+      const username = `${formData.first_name.toLowerCase()}${formData.last_name.toLowerCase()}`;
+
+      // Transform to backend format
+      const profileData: any = {
+        username: username,
+        first_name: formData.first_name || null,
+        last_name: formData.last_name || null,
+        about_me: formData.bio || null, // Backend expects 'about_me', not 'bio'
+        interests: parseArray(formData.interests),
+        hobbies: parseArray(formData.activities), // 'activities' maps to 'hobbies'
+        music_genres: parseArray(formData.music),
+        food_types: parseArray(formData.food),
+        looking_for: parseArray(formData.looking_for),
+        max_radius_km: maxRadiusKm,
+      };
+
+      // Add location coordinates if available (from geolocation)
+      if (latitude !== null && longitude !== null) {
+        profileData.latitude = latitude;
+        profileData.longitude = longitude;
       }
       
       await profileAPI.createOrUpdateProfile(profileData);
@@ -648,6 +739,69 @@ const ProfileSetup: React.FC = () => {
                   {fieldErrors.location}
                 </div>
               )}
+              
+              {/* Geolocation for proximity-based matching */}
+              <div style={{ marginTop: '12px', padding: '12px', backgroundColor: 'var(--gray-50)', borderRadius: '8px', border: '1px solid var(--gray-200)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                  <label style={{ fontSize: '0.875rem', fontWeight: 500, color: 'var(--text-black)' }}>
+                    GPS Location (for proximity-based matching)
+                  </label>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    {latitude !== null && longitude !== null ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={handleGetLocation}
+                          loading={gettingLocation}
+                          disabled={isLoading || gettingLocation}
+                        >
+                          Update
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={handleClearLocation}
+                          disabled={isLoading || gettingLocation}
+                        >
+                          Clear
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleGetLocation}
+                        loading={gettingLocation}
+                        disabled={isLoading || gettingLocation}
+                      >
+                        {gettingLocation ? 'Getting Location...' : '📍 Get My Location'}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {latitude !== null && longitude !== null ? (
+                  <div style={{ fontSize: '0.875rem', color: 'var(--success-500)', marginTop: '4px' }}>
+                    ✓ Location set: {latitude.toFixed(6)}, {longitude.toFixed(6)}
+                    <div style={{ fontSize: '0.75rem', color: 'var(--text-gray)', marginTop: '4px' }}>
+                      Your location will be used for proximity-based matching within your preferred distance.
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '0.875rem', color: 'var(--text-gray)', marginTop: '4px' }}>
+                    Optional: Get your GPS location for more accurate proximity-based matching. 
+                    Your location is only used for matching and is not shared with other users.
+                  </div>
+                )}
+                {locationError && (
+                  <div style={{ color: '#f44336', fontSize: '0.875rem', marginTop: '8px', padding: '8px', backgroundColor: '#fee', borderRadius: '4px' }}>
+                    {locationError}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="form-group">

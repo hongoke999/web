@@ -109,7 +109,7 @@ fi
 echo
 echo "5. Testing /me endpoint (before profile)..."
 response=$(make_request "GET" "/me" "" "$JWT_TOKEN_1")
-if echo "$response" | grep -q "user_id"; then
+if echo "$response" | grep -q "\"id\"" || echo "$response" | grep -q "username"; then
     log_success "/me endpoint works"
 else
     log_failure "/me endpoint failed: $response"
@@ -422,7 +422,7 @@ fi
 echo
 echo "27. Verifying location data in profile..."
 response=$(make_request "GET" "/me/profile" "" "$JWT_TOKEN_1")
-if echo "$response" | grep -q "40.7589" && echo "$response" | grep -q "-73.9851"; then
+if echo "$response" | grep -q "40.7589" && echo "$response" | grep -q "73.9851"; then
     log_success "Location data correctly stored and retrieved"
 else
     log_failure "Location data not found in profile: $response"
