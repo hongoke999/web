@@ -157,10 +157,12 @@ class ApiService {
       const response = await this.api.get('/me/profile');
       return response.data;
     } catch (error: any) {
-      // If 404, profile doesn't exist yet
+      // If 404, profile doesn't exist yet - return null instead of throwing
       if (error.response?.status === 404) {
-        throw error; // Let caller handle it
+        console.warn('[API] Profile not found (404)');
+        return null as any; // Return null so caller can handle it
       }
+      console.error('[API] Error fetching my profile:', error.response?.status, error.response?.data);
       throw error;
     }
   }
@@ -172,6 +174,7 @@ class ApiService {
     } catch (error: any) {
       // If 404, user doesn't have bio yet - return empty bio
       if (error.response?.status === 404) {
+        console.warn('[API] Bio not found (404), returning empty bio');
         return {
           id: '',
           interests: [],
@@ -181,6 +184,7 @@ class ApiService {
           looking_for: [],
         };
       }
+      console.error('[API] Error fetching my bio:', error.response?.status, error.response?.data);
       throw error;
     }
   }

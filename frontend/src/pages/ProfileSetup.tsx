@@ -1,12 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
+import { useAuth } from '../contexts/AuthContext';
+import { cleanUsername, formatUsername } from '../utils/username';
 
 const ProfileSetup: React.FC = () => {
   const navigate = useNavigate();
+  const { user: currentUser } = useAuth();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [currentProfile, setCurrentProfile] = useState<any>(null);
+  const [currentBio, setCurrentBio] = useState<any>(null);
   
   const [formData, setFormData] = useState({
     username: '',
@@ -49,10 +54,20 @@ const ProfileSetup: React.FC = () => {
   const loadProfile = async () => {
     setLoading(true);
     try {
-      const [profile, bio] = await Promise.all([
+      const [userData, profile, bio] = await Promise.all([
+        api.getMe().catch(() => null),
         api.getMyProfile().catch(() => null),
         api.getMyBio().catch(() => null),
       ]);
+
+      // Store current profile and bio for display
+      if (userData || profile) {
+        setCurrentProfile({ ...userData, ...profile });
+      }
+      
+      if (bio) {
+        setCurrentBio(bio);
+      }
 
       if (profile) {
         setFormData({
@@ -134,9 +149,270 @@ const ProfileSetup: React.FC = () => {
   }
 
   return (
-    <div className="card" style={{ maxWidth: '800px', margin: '0 auto' }}>
-      <h2 style={{ marginBottom: '1.5rem' }}>Profile Setup</h2>
-      <form onSubmit={handleSubmit}>
+    <div className="fade-in">
+      {/* Current User Details Section */}
+      {(currentUser || currentProfile) && (
+        <div className="card profile-card" style={{ marginBottom: '2rem', maxWidth: '800px', margin: '0 auto 2rem' }}>
+          <h2 
+            className="gradient-text"
+            style={{ 
+              fontSize: '2rem', 
+              fontWeight: '800',
+              marginBottom: '1.5rem',
+              letterSpacing: '-1px',
+            }}
+          >
+            Your Profile
+          </h2>
+          <div style={{ display: 'flex', gap: '2rem', alignItems: 'flex-start' }}>
+            <div
+              style={{
+                width: '100px',
+                height: '100px',
+                borderRadius: '50%',
+                background: (currentUser?.profile_picture && currentUser.profile_picture !== '👤') || (currentProfile?.profile_picture && currentProfile.profile_picture !== '👤')
+                  ? 'transparent'
+                  : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '2.5rem',
+                border: '3px solid rgba(255, 255, 255, 0.2)',
+                boxShadow: '0 10px 30px rgba(99, 102, 241, 0.3)',
+                overflow: 'hidden',
+                flexShrink: 0,
+              }}
+            >
+              {(currentUser?.profile_picture && currentUser.profile_picture !== '👤') || (currentProfile?.profile_picture && currentProfile.profile_picture !== '👤') ? (
+                <img
+                  src={currentUser?.profile_picture || currentProfile?.profile_picture}
+                  alt={currentUser?.username || 'User'}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).style.display = 'none';
+                    (e.target as HTMLImageElement).parentElement!.textContent = '👤';
+                  }}
+                />
+              ) : (
+                '👤'
+              )}
+            </div>
+            <div style={{ flex: 1 }}>
+              <div style={{ marginBottom: '1rem' }}>
+                {currentProfile?.first_name && currentProfile?.last_name ? (
+                  <h3 style={{ fontSize: '1.5rem', fontWeight: '700', marginBottom: '0.5rem' }}>
+                    {currentProfile.first_name} {currentProfile.last_name}
+                  </h3>
+                ) : (
+                  <h3 style={{ fontSize: '1.5rem', fontWeight: '700', marginBottom: '0.5rem' }}>
+                    {currentUser?.username || 'User'}
+                  </h3>
+                )}
+                {cleanUsername(currentUser?.username || currentProfile?.username) && (
+                  <p style={{ color: 'var(--text-light)', fontSize: '1rem', marginBottom: '0.5rem' }}>
+                    {formatUsername(currentUser?.username || currentProfile?.username)}
+                  </p>
+                )}
+                {currentUser && (
+                  <p style={{ color: 'var(--text-light)', fontSize: '0.9rem' }}>
+                    User ID: {currentUser.id}
+                  </p>
+                )}
+              </div>
+              {currentUser && currentUser.email && (
+                <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
+                  Email: {currentUser.email}
+                </p>
+              )}
+              {currentProfile?.about_me && (
+                <p style={{ color: 'var(--text)', lineHeight: '1.6', marginTop: '1rem' }}>
+                  {currentProfile.about_me}
+                </p>
+              )}
+              {currentProfile?.latitude && currentProfile?.longitude && (
+                <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
+                  Location: {currentProfile.latitude.toFixed(4)}, {currentProfile.longitude.toFixed(4)}
+                </p>
+              )}
+              {currentBio?.max_radius_km && (
+                <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
+                  Search Radius: {currentBio.max_radius_km} km
+                </p>
+              )}
+            </div>
+          </div>
+          
+          {/* Bio Information Display */}
+          {currentBio && (
+            <div style={{ marginTop: '2rem', paddingTop: '2rem', borderTop: '1px solid var(--border)' }}>
+              <h3 
+                className="gradient-text"
+                style={{ 
+                  fontSize: '1.5rem', 
+                  fontWeight: '700',
+                  marginBottom: '1.5rem',
+                }}
+              >
+                Your Interests & Preferences
+              </h3>
+              
+              {currentBio.interests && currentBio.interests.length > 0 && (
+                <div style={{ marginBottom: '1.5rem' }}>
+                  <h4 style={{ fontSize: '1.1rem', fontWeight: '600', marginBottom: '0.75rem', color: 'var(--text)' }}>
+                    Interests
+                  </h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    {currentBio.interests.map((interest: string, index: number) => (
+                      <span
+                        key={index}
+                        className="badge"
+                        style={{
+                          background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(139, 92, 246, 0.2) 100%)',
+                          borderColor: 'rgba(99, 102, 241, 0.3)',
+                          color: 'var(--primary-light)',
+                          fontSize: '0.875rem',
+                          padding: '0.4rem 0.875rem',
+                          fontWeight: '600',
+                        }}
+                      >
+                        {interest}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {currentBio.hobbies && currentBio.hobbies.length > 0 && (
+                <div style={{ marginBottom: '1.5rem' }}>
+                  <h4 style={{ fontSize: '1.1rem', fontWeight: '600', marginBottom: '0.75rem', color: 'var(--text)' }}>
+                    Hobbies
+                  </h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    {currentBio.hobbies.map((hobby: string, index: number) => (
+                      <span
+                        key={index}
+                        className="badge"
+                        style={{
+                          background: 'rgba(139, 92, 246, 0.15)',
+                          borderColor: 'rgba(139, 92, 246, 0.3)',
+                          color: 'var(--secondary)',
+                          fontSize: '0.875rem',
+                          padding: '0.4rem 0.875rem',
+                          fontWeight: '600',
+                        }}
+                      >
+                        {hobby}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {currentBio.music_genres && currentBio.music_genres.length > 0 && (
+                <div style={{ marginBottom: '1.5rem' }}>
+                  <h4 style={{ fontSize: '1.1rem', fontWeight: '600', marginBottom: '0.75rem', color: 'var(--text)' }}>
+                    Music Genres
+                  </h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    {currentBio.music_genres.map((genre: string, index: number) => (
+                      <span
+                        key={index}
+                        className="badge"
+                        style={{
+                          background: 'rgba(236, 72, 153, 0.15)',
+                          borderColor: 'rgba(236, 72, 153, 0.3)',
+                          color: 'var(--accent)',
+                          fontSize: '0.875rem',
+                          padding: '0.4rem 0.875rem',
+                          fontWeight: '600',
+                        }}
+                      >
+                        {genre}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {currentBio.food_types && currentBio.food_types.length > 0 && (
+                <div style={{ marginBottom: '1.5rem' }}>
+                  <h4 style={{ fontSize: '1.1rem', fontWeight: '600', marginBottom: '0.75rem', color: 'var(--text)' }}>
+                    Food Preferences
+                  </h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    {currentBio.food_types.map((food: string, index: number) => (
+                      <span
+                        key={index}
+                        className="badge"
+                        style={{
+                          background: 'rgba(16, 185, 129, 0.15)',
+                          borderColor: 'rgba(16, 185, 129, 0.3)',
+                          color: 'var(--success)',
+                          fontSize: '0.875rem',
+                          padding: '0.4rem 0.875rem',
+                          fontWeight: '600',
+                        }}
+                      >
+                        {food}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {currentBio.looking_for && currentBio.looking_for.length > 0 && (
+                <div style={{ marginBottom: '1.5rem' }}>
+                  <h4 style={{ fontSize: '1.1rem', fontWeight: '600', marginBottom: '0.75rem', color: 'var(--text)' }}>
+                    Looking For
+                  </h4>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    {currentBio.looking_for.map((item: string, index: number) => (
+                      <span
+                        key={index}
+                        className="badge"
+                        style={{
+                          background: 'rgba(245, 158, 11, 0.15)',
+                          borderColor: 'rgba(245, 158, 11, 0.3)',
+                          color: 'var(--warning)',
+                          fontSize: '0.875rem',
+                          padding: '0.4rem 0.875rem',
+                          fontWeight: '600',
+                        }}
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(!currentBio.interests || currentBio.interests.length === 0) && 
+               (!currentBio.hobbies || currentBio.hobbies.length === 0) && 
+               (!currentBio.music_genres || currentBio.music_genres.length === 0) && 
+               (!currentBio.food_types || currentBio.food_types.length === 0) && 
+               (!currentBio.looking_for || currentBio.looking_for.length === 0) && (
+                <p style={{ color: 'var(--text-light)', fontSize: '0.95rem', fontStyle: 'italic' }}>
+                  No interests or preferences added yet. Fill out the form below to add them!
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="card" style={{ maxWidth: '800px', margin: '0 auto' }}>
+        <h2 
+          className="gradient-text"
+          style={{ 
+            fontSize: '2rem', 
+            fontWeight: '800',
+            marginBottom: '1.5rem',
+            letterSpacing: '-1px',
+          }}
+        >
+          {currentProfile ? 'Edit Profile' : 'Profile Setup'}
+        </h2>
+        <form onSubmit={handleSubmit}>
         <div style={{ marginBottom: '1.5rem' }}>
           <label className="label">Profile Picture</label>
           <input type="file" accept="image/*" onChange={handleFileUpload} />
@@ -268,6 +544,7 @@ const ProfileSetup: React.FC = () => {
           {saving ? 'Saving...' : 'Save Profile'}
         </button>
       </form>
+      </div>
     </div>
   );
 };

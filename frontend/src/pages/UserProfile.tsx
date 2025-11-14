@@ -91,19 +91,23 @@ const UserProfile: React.FC = () => {
   const isOwnProfile = currentUser?.id === id;
 
   return (
-    <div>
-      <div className="card" style={{ maxWidth: '800px', margin: '0 auto' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '2rem', marginBottom: '2rem' }}>
+    <div className="fade-in">
+      <div className="card profile-card" style={{ maxWidth: '900px', margin: '0 auto', marginBottom: '2rem' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '2.5rem', marginBottom: '2rem' }}>
           <div
             style={{
-              width: '8rem',
-              height: '8rem',
+              width: '10rem',
+              height: '10rem',
               borderRadius: '50%',
-              background: 'var(--bg)',
+              background: user.profile_picture && user.profile_picture !== '👤'
+                ? 'transparent'
+                : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '4rem',
+              fontSize: '4.5rem',
+              border: '4px solid rgba(255, 255, 255, 0.2)',
+              boxShadow: '0 10px 30px rgba(99, 102, 241, 0.3)',
               overflow: 'hidden',
               flexShrink: 0,
             }}
@@ -123,62 +127,100 @@ const UserProfile: React.FC = () => {
             )}
           </div>
           <div style={{ flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
+              <h2 
+                className="gradient-text"
+                style={{ 
+                  fontSize: '2.5rem', 
+                  fontWeight: '800',
+                  margin: 0,
+                  letterSpacing: '-1px',
+                }}
+              >
                 {profile.first_name} {profile.last_name}
               </h2>
               {isOnline !== null && (
                 <span
                   style={{
-                    width: '0.75rem',
-                    height: '0.75rem',
+                    width: '0.875rem',
+                    height: '0.875rem',
                     borderRadius: '50%',
                     background: isOnline ? 'var(--success)' : 'var(--text-light)',
                     display: 'inline-block',
+                    boxShadow: isOnline ? '0 0 10px rgba(16, 185, 129, 0.5)' : 'none',
                   }}
                   title={isOnline ? 'Online' : 'Offline'}
                 />
               )}
             </div>
             {cleanUsername(user.username) && (
-              <p style={{ color: 'var(--text-light)', fontSize: '1.125rem' }}>
+              <p style={{ color: 'var(--text-light)', fontSize: '1.125rem', marginBottom: '0.5rem' }}>
                 {formatUsername(user.username)}
               </p>
             )}
+            {isOwnProfile && (
+              <div style={{ marginTop: '1rem', padding: '1rem', background: 'rgba(255, 255, 255, 0.05)', borderRadius: '1rem', border: '1px solid var(--border)' }}>
+                <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
+                  <strong>User ID:</strong> {user.id}
+                </p>
+                {profile.latitude && profile.longitude && (
+                  <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
+                    <strong>Location:</strong> {profile.latitude.toFixed(4)}, {profile.longitude.toFixed(4)}
+                  </p>
+                )}
+                {bio && bio.max_radius_km && (
+                  <p style={{ color: 'var(--text-light)', fontSize: '0.9rem' }}>
+                    <strong>Search Radius:</strong> {bio.max_radius_km} km
+                  </p>
+                )}
+              </div>
+            )}
             {!isOwnProfile && (
-              <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
+              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem' }}>
                 <button onClick={handleConnect} className="btn btn-primary">
-                  Connect
+                  ✨ Connect
                 </button>
                 <button onClick={handleMessage} className="btn btn-secondary">
-                  Message
+                  💬 Message
                 </button>
               </div>
+            )}
+            {isOwnProfile && (
+              <button
+                onClick={() => navigate('/profile-setup')}
+                className="btn btn-secondary"
+                style={{ marginTop: '1.5rem' }}
+              >
+                ✏️ Edit Profile
+              </button>
             )}
           </div>
         </div>
 
         {profile.about_me && (
-          <div style={{ marginBottom: '2rem' }}>
-            <h3 style={{ marginBottom: '0.5rem' }}>About</h3>
-            <p>{profile.about_me}</p>
+          <div style={{ marginBottom: '2rem', paddingTop: '2rem', borderTop: '1px solid var(--border)' }}>
+            <h3 style={{ marginBottom: '0.75rem', fontSize: '1.5rem', fontWeight: '700' }}>About</h3>
+            <p style={{ color: 'var(--text)', lineHeight: '1.8', fontSize: '1rem' }}>{profile.about_me}</p>
           </div>
         )}
 
         {bio && (
           <>
             {bio.interests && bio.interests.length > 0 && (
-              <div style={{ marginBottom: '1.5rem' }}>
-                <h3 style={{ marginBottom: '0.5rem' }}>Interests</h3>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ marginBottom: '2rem', paddingTop: bio.interests.length > 0 ? '2rem' : '0', borderTop: bio.interests.length > 0 ? '1px solid var(--border)' : 'none' }}>
+                <h3 style={{ marginBottom: '1rem', fontSize: '1.5rem', fontWeight: '700' }}>Interests</h3>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
                   {bio.interests.map((interest, idx) => (
                     <span
                       key={idx}
+                      className="badge"
                       style={{
-                        background: 'var(--bg)',
+                        background: 'rgba(99, 102, 241, 0.15)',
+                        borderColor: 'rgba(99, 102, 241, 0.3)',
+                        color: 'var(--primary-light)',
                         padding: '0.5rem 1rem',
-                        borderRadius: '1rem',
-                        fontSize: '0.875rem',
+                        fontSize: '0.95rem',
+                        fontWeight: '600',
                       }}
                     >
                       {interest}
@@ -189,17 +231,20 @@ const UserProfile: React.FC = () => {
             )}
 
             {bio.hobbies && bio.hobbies.length > 0 && (
-              <div style={{ marginBottom: '1.5rem' }}>
-                <h3 style={{ marginBottom: '0.5rem' }}>Hobbies</h3>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ marginBottom: '2rem', paddingTop: '2rem', borderTop: '1px solid var(--border)' }}>
+                <h3 style={{ marginBottom: '1rem', fontSize: '1.5rem', fontWeight: '700' }}>Hobbies</h3>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
                   {bio.hobbies.map((hobby, idx) => (
                     <span
                       key={idx}
+                      className="badge"
                       style={{
-                        background: 'var(--bg)',
+                        background: 'rgba(139, 92, 246, 0.15)',
+                        borderColor: 'rgba(139, 92, 246, 0.3)',
+                        color: 'var(--secondary)',
                         padding: '0.5rem 1rem',
-                        borderRadius: '1rem',
-                        fontSize: '0.875rem',
+                        fontSize: '0.95rem',
+                        fontWeight: '600',
                       }}
                     >
                       {hobby}
@@ -210,17 +255,20 @@ const UserProfile: React.FC = () => {
             )}
 
             {bio.music_genres && bio.music_genres.length > 0 && (
-              <div style={{ marginBottom: '1.5rem' }}>
-                <h3 style={{ marginBottom: '0.5rem' }}>Music</h3>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ marginBottom: '2rem', paddingTop: '2rem', borderTop: '1px solid var(--border)' }}>
+                <h3 style={{ marginBottom: '1rem', fontSize: '1.5rem', fontWeight: '700' }}>Music Genres</h3>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
                   {bio.music_genres.map((genre, idx) => (
                     <span
                       key={idx}
+                      className="badge"
                       style={{
-                        background: 'var(--bg)',
+                        background: 'rgba(236, 72, 153, 0.15)',
+                        borderColor: 'rgba(236, 72, 153, 0.3)',
+                        color: 'var(--accent)',
                         padding: '0.5rem 1rem',
-                        borderRadius: '1rem',
-                        fontSize: '0.875rem',
+                        fontSize: '0.95rem',
+                        fontWeight: '600',
                       }}
                     >
                       {genre}
@@ -231,17 +279,20 @@ const UserProfile: React.FC = () => {
             )}
 
             {bio.food_types && bio.food_types.length > 0 && (
-              <div style={{ marginBottom: '1.5rem' }}>
-                <h3 style={{ marginBottom: '0.5rem' }}>Food</h3>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ marginBottom: '2rem', paddingTop: '2rem', borderTop: '1px solid var(--border)' }}>
+                <h3 style={{ marginBottom: '1rem', fontSize: '1.5rem', fontWeight: '700' }}>Food Preferences</h3>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
                   {bio.food_types.map((food, idx) => (
                     <span
                       key={idx}
+                      className="badge"
                       style={{
-                        background: 'var(--bg)',
+                        background: 'rgba(16, 185, 129, 0.15)',
+                        borderColor: 'rgba(16, 185, 129, 0.3)',
+                        color: 'var(--success)',
                         padding: '0.5rem 1rem',
-                        borderRadius: '1rem',
-                        fontSize: '0.875rem',
+                        fontSize: '0.95rem',
+                        fontWeight: '600',
                       }}
                     >
                       {food}
@@ -252,17 +303,20 @@ const UserProfile: React.FC = () => {
             )}
 
             {bio.looking_for && bio.looking_for.length > 0 && (
-              <div style={{ marginBottom: '1.5rem' }}>
-                <h3 style={{ marginBottom: '0.5rem' }}>Looking For</h3>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div style={{ marginBottom: '2rem', paddingTop: '2rem', borderTop: '1px solid var(--border)' }}>
+                <h3 style={{ marginBottom: '1rem', fontSize: '1.5rem', fontWeight: '700' }}>Looking For</h3>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem' }}>
                   {bio.looking_for.map((item, idx) => (
                     <span
                       key={idx}
+                      className="badge"
                       style={{
-                        background: 'var(--bg)',
+                        background: 'rgba(245, 158, 11, 0.15)',
+                        borderColor: 'rgba(245, 158, 11, 0.3)',
+                        color: 'var(--warning)',
                         padding: '0.5rem 1rem',
-                        borderRadius: '1rem',
-                        fontSize: '0.875rem',
+                        fontSize: '0.95rem',
+                        fontWeight: '600',
                       }}
                     >
                       {item}

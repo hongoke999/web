@@ -1,6 +1,7 @@
 import React, { ReactNode } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { cleanUsername } from '../utils/username';
 
 interface LayoutProps {
   children: ReactNode;
@@ -157,19 +158,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     '👤'
                   )}
                 </div>
-                <span style={{ fontWeight: '600' }}>{user.username}</span>
+                {cleanUsername(user.username) && (
+                  <span style={{ fontWeight: '600' }}>{cleanUsername(user.username)}</span>
+                )}
               </div>
             )}
-            <button 
-              onClick={() => navigate('/profile-setup')} 
-              className="btn btn-secondary"
-              style={{
-                padding: '0.75rem 1.5rem',
-                fontSize: '0.9rem',
-              }}
-            >
-              Profile
-            </button>
             <button 
               onClick={handleLogout} 
               className="btn btn-secondary"

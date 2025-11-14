@@ -71,8 +71,8 @@ const Connections: React.FC = () => {
 
       setConnections(
         connectionUsers.filter(
-          (c): c is ConnectionData => c !== null && c.user !== null && c.profile !== null
-        )
+          (c) => c !== null && c.user !== null && c.profile !== null
+        ) as ConnectionData[]
       );
 
       // Load request users
@@ -95,12 +95,13 @@ const Connections: React.FC = () => {
               return null;
             }
             
-            return {
-              user: user.status === 'fulfilled' ? user.value : null,
-              profile: profile.status === 'fulfilled' ? profile.value : null,
+            const result: ConnectionData & { requestId: string } = {
+              user: user.status === 'fulfilled' ? user.value : null!,
+              profile: profile.status === 'fulfilled' ? profile.value : null!,
               bio: bio.status === 'fulfilled' ? (bio.value || undefined) : undefined,
               requestId: req.id,
-            } as ConnectionData & { requestId: string };
+            };
+            return result;
           } catch (err) {
             console.error(`Error loading request user ${req.requester_id}:`, err);
             return null;
@@ -110,8 +111,8 @@ const Connections: React.FC = () => {
 
       setRequests(
         requestUsers.filter(
-          (r): r is ConnectionData => r !== null && r.user !== null && r.profile !== null
-        )
+          (r) => r !== null && r.user !== null && r.profile !== null && r.requestId !== undefined
+        ) as (ConnectionData & { requestId: string })[]
       );
     } catch (err) {
       console.error('Error loading connections:', err);
