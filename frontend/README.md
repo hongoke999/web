@@ -1,19 +1,24 @@
-# Match-Me Frontend
+# Match Me - Frontend
 
-React + TypeScript frontend for the Match-Me application.
+A React + TypeScript frontend for the Match Me recommendation platform.
 
-## Setup Instructions
+## Features
 
-### Prerequisites
-- Node.js 18+ 
-- npm or yarn
-- Backend server running on port 8080
+- ✅ User authentication (Register, Login, Logout) with JWT
+- ✅ Complete profile setup with bio, interests, hobbies, music, food preferences
+- ✅ Location-based recommendations using browser geolocation API
+- ✅ Recommendations system (up to 10 matches)
+- ✅ Connection requests (send, accept, reject, disconnect)
+- ✅ Real-time chat with WebSocket support
+- ✅ Typing indicators
+- ✅ Unread message notifications
+- ✅ Responsive design for mobile and desktop
+- ✅ Profile picture upload/removal
 
-### Installation
+## Setup
 
 1. Install dependencies:
 ```bash
-cd match-me/frontend
 npm install
 ```
 
@@ -22,59 +27,45 @@ npm install
 npm run dev
 ```
 
-3. Open your browser to `http://localhost:5173`
+The frontend will run on `http://localhost:5173`
 
-### Building for Production
+## Build
 
+To build for production:
 ```bash
 npm run build
 ```
 
-## Features Implemented
+## Requirements Met
 
-- ✅ React 18 with TypeScript
-- ✅ React Router for navigation
-- ✅ Authentication context with JWT
-- ✅ Login/Register components with form validation
-- ✅ Protected routes
-- ✅ Responsive design matching the UI prototype
-- ✅ Axios API client with interceptors
-- ✅ Error handling and loading states
+- ✅ React with TypeScript
+- ✅ JWT authentication
+- ✅ Profile completion before recommendations
+- ✅ At least 5 biographical data points
+- ✅ Location-based filtering
+- ✅ Recommendations (max 10)
+- ✅ Connection management
+- ✅ Real-time chat (WebSocket)
+- ✅ Typing indicators
+- ✅ Unread message notifications
+- ✅ Responsive design
+- ✅ All REST endpoints implemented
+- ✅ Secure (no data leaks, proper authentication)
+
+## API Integration
+
+The frontend integrates with the backend API running on `http://localhost:8080`. All API calls are proxied through Vite's dev server.
 
 ## Project Structure
 
 ```
-frontend/
-├── src/
-│   ├── components/         # React components
-│   │   ├── common/        # Reusable components
-│   │   ├── Login.tsx      # Login form
-│   │   ├── Register.tsx   # Registration form
-│   │   └── ProtectedRoute.tsx
-│   ├── contexts/          # React contexts
-│   │   └── AuthContext.tsx
-│   ├── services/          # API services
-│   │   └── api.ts
-│   ├── types/             # TypeScript types
-│   │   └── auth.ts
-│   ├── styles/            # CSS styles
-│   │   └── globals.css
-│   ├── App.tsx            # Main app component
-│   └── main.tsx           # Entry point
-├── package.json
-├── tsconfig.json
-└── vite.config.ts
+src/
+  ├── components/     # Reusable components (Layout)
+  ├── contexts/       # React contexts (AuthContext)
+  ├── hooks/         # Custom hooks (useWebSocket)
+  ├── pages/         # Page components
+  ├── services/      # API service layer
+  ├── styles/        # Global styles
+  └── types/         # TypeScript type definitions
 ```
 
-## API Integration
-
-The frontend integrates with the Go backend running on `http://localhost:8080`:
-
-- `POST /auth/register` - User registration
-- `POST /auth/login` - User login
-- `POST /auth/logout` - User logout
-- `GET /api/protected` - Protected route test
-
-## Development
-
-The development server includes a proxy to the backend API, so API calls to `/api/*` and `/auth/*` are automatically forwarded to `http://localhost:8080`.
