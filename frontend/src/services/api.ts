@@ -50,12 +50,66 @@ api.interceptors.response.use(
 export const authAPI = {
   register: async (data: RegisterRequest): Promise<AuthResponse> => {
     const response = await api.post('/api/register', data);
-    return response.data;
+    const { token, user_id } = response.data;
+    
+    // Temporarily set token for the /api/me request
+    const tempToken = localStorage.getItem('token');
+    localStorage.setItem('token', token);
+    
+    try {
+      // Fetch user data after registration
+      const userResponse = await api.get('/api/me');
+      
+      return {
+        token,
+        user: {
+          id: user_id || userResponse.data.id,
+          email: data.email,
+          name: userResponse.data.username,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }
+      };
+    } finally {
+      // Restore previous token if request failed
+      if (tempToken) {
+        localStorage.setItem('token', tempToken);
+      } else {
+        localStorage.removeItem('token');
+      }
+    }
   },
 
   login: async (data: LoginRequest): Promise<AuthResponse> => {
     const response = await api.post('/api/login', data);
-    return response.data;
+    const { token, user_id } = response.data;
+    
+    // Temporarily set token for the /api/me request
+    const tempToken = localStorage.getItem('token');
+    localStorage.setItem('token', token);
+    
+    try {
+      // Fetch user data after login
+      const userResponse = await api.get('/api/me');
+      
+      return {
+        token,
+        user: {
+          id: user_id || userResponse.data.id,
+          email: data.email,
+          name: userResponse.data.username,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }
+      };
+    } finally {
+      // Restore previous token if request failed
+      if (tempToken) {
+        localStorage.setItem('token', tempToken);
+      } else {
+        localStorage.removeItem('token');
+      }
+    }
   },
 
   logout: async (): Promise<void> => {
