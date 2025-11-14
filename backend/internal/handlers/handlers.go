@@ -191,11 +191,18 @@ func (h *Handler) getUserByID(w http.ResponseWriter, r *http.Request, targetUser
 		return
 	}
 
+	// Use placeholder avatar if no profile picture is set
+	profilePictureURL := profilePicture
+	if profilePictureURL == nil || *profilePictureURL == "" {
+		placeholder := "👤" // Unicode character for placeholder avatar
+		profilePictureURL = &placeholder
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(models.UserResponse{
 		ID:             targetUserID,
 		Username:       username,
-		ProfilePicture: profilePicture,
+		ProfilePicture: profilePictureURL,
 	})
 }
 
@@ -206,19 +213,36 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 	}
 
 	var profile models.ProfileResponse
+	var profilePicture *string
 	err := h.db.QueryRow(`
-		SELECT p.user_id, p.username, p.first_name, p.last_name, p.about_me, p.latitude, p.longitude
+		SELECT p.user_id, p.username, p.first_name, p.last_name, p.about_me, p.latitude, p.longitude, u.profile_picture
 		FROM profiles p
+		JOIN users u ON p.user_id = u.id
 		WHERE p.user_id = $1
-	`, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, &profile.LastName, &profile.AboutMe, &profile.Latitude, &profile.Longitude)
+	`, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, &profile.LastName, &profile.AboutMe, &profile.Latitude, &profile.Longitude, &profilePicture)
 
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 
+	// Use placeholder avatar if no profile picture is set
+	if profilePicture == nil || *profilePicture == "" {
+		placeholder := "👤" // Unicode character for placeholder avatar
+		profilePicture = &placeholder
+	}
+
+	// Add profile picture to the response
+	profileWithPicture := struct {
+		models.ProfileResponse
+		ProfilePicture *string `json:"profile_picture"`
+	}{
+		ProfileResponse: profile,
+		ProfilePicture:  profilePicture,
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(profile)
+	json.NewEncoder(w).Encode(profileWithPicture)
 }
 
 func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserID, currentUserID string) {
@@ -228,20 +252,37 @@ func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserI
 	}
 
 	var bio models.BioResponse
+	var profilePicture *string
 	err := h.db.QueryRow(`
-		SELECT user_id, interests, hobbies, music_genres, food_types, latitude, longitude, max_radius_km, looking_for
-		FROM profiles
-		WHERE user_id = $1 AND is_complete = true
+		SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for, u.profile_picture
+		FROM profiles p
+		JOIN users u ON p.user_id = u.id
+		WHERE p.user_id = $1 AND p.is_complete = true
 	`, targetUserID).Scan(&bio.ID, pq.Array(&bio.Interests), pq.Array(&bio.Hobbies), 
-		pq.Array(&bio.MusicGenres), pq.Array(&bio.FoodTypes), &bio.Latitude, &bio.Longitude, &bio.MaxRadiusKm, pq.Array(&bio.LookingFor))
+		pq.Array(&bio.MusicGenres), pq.Array(&bio.FoodTypes), &bio.Latitude, &bio.Longitude, &bio.MaxRadiusKm, pq.Array(&bio.LookingFor), &profilePicture)
 
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 
+	// Use placeholder avatar if no profile picture is set
+	if profilePicture == nil || *profilePicture == "" {
+		placeholder := "👤" // Unicode character for placeholder avatar
+		profilePicture = &placeholder
+	}
+
+	// Add profile picture to the response
+	bioWithPicture := struct {
+		models.BioResponse
+		ProfilePicture *string `json:"profile_picture"`
+	}{
+		BioResponse:    bio,
+		ProfilePicture: profilePicture,
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(bio)
+	json.NewEncoder(w).Encode(bioWithPicture)
 }
 
 func (h *Handler) canViewProfile(viewerID, targetID string) bool {
@@ -884,7 +925,7 @@ func (h *Handler) GetChats(w http.ResponseWriter, r *http.Request) {
 		SELECT
 			lm.other_user_id,
 			COALESCE(p.username, ''),
-			u.profile_picture,
+			COALESCE(u.profile_picture, '👤'),
 			lm.last_message,
 			lm.last_message_at,
 			COALESCE(uc.unread_count, 0)
@@ -910,10 +951,16 @@ func (h *Handler) GetChats(w http.ResponseWriter, r *http.Request) {
 	var chats []models.ChatPreview
 	for rows.Next() {
 		var chat models.ChatPreview
-		if err := rows.Scan(&chat.UserID, &chat.Username, &chat.ProfilePicture,
+		var profilePicture string
+		if err := rows.Scan(&chat.UserID, &chat.Username, &profilePicture,
 			&chat.LastMessage, &chat.LastMessageAt, &chat.UnreadCount); err != nil {
 			continue
 		}
+		// Use placeholder if no profile picture
+		if profilePicture == "" {
+			profilePicture = "👤"
+		}
+		chat.ProfilePicture = &profilePicture
 		chats = append(chats, chat)
 	}
 
