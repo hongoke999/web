@@ -206,7 +206,7 @@ func (h *Handler) getUserByID(w http.ResponseWriter, r *http.Request, targetUser
 	})
 }
 
-// FIXED: getUserProfile function with proper handling for own profiles
+// FIXED: getUserProfile function with proper NULL handling
 func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetUserID, currentUserID string) {
 	log.Printf("getUserProfile called - target: %s, current: %s", targetUserID, currentUserID)
 	
@@ -222,34 +222,60 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 	
 	if isOwnProfile {
 		// For own profile, try to get it even if incomplete
+		var username, firstName, lastName, aboutMe sql.NullString
+		var latitude, longitude sql.NullFloat64
+		
 		err := h.db.QueryRow(`
-			SELECT COALESCE(p.user_id::text, u.id::text), COALESCE(p.username, u.id::text), 
-				p.first_name, p.last_name, p.about_me, p.latitude, p.longitude
+			SELECT COALESCE(p.user_id::text, u.id::text), 
+			       COALESCE(p.username, u.id::text), 
+			       p.first_name, p.last_name, p.about_me, p.latitude, p.longitude
 			FROM users u
 			LEFT JOIN profiles p ON u.id = p.user_id
 			WHERE u.id = $1
-		`, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, 
-			&profile.LastName, &profile.AboutMe, &profile.Latitude, &profile.Longitude)
+		`, targetUserID).Scan(&profile.ID, &username, &firstName, 
+			&lastName, &aboutMe, &latitude, &longitude)
 
 		if err != nil {
 			if err == sql.ErrNoRows {
 				// User exists but no profile - return default
 				profile.ID = targetUserID
 				profile.Username = targetUserID
+				// Other fields will remain nil
 			} else {
 				log.Printf("Error getting own profile: %v", err)
 				http.NotFound(w, r)
 				return
 			}
+		} else {
+			// Convert Null types to pointers
+			profile.Username = username.String
+			if firstName.Valid {
+				profile.FirstName = &firstName.String
+			}
+			if lastName.Valid {
+				profile.LastName = &lastName.String
+			}
+			if aboutMe.Valid {
+				profile.AboutMe = &aboutMe.String
+			}
+			if latitude.Valid {
+				profile.Latitude = &latitude.Float64
+			}
+			if longitude.Valid {
+				profile.Longitude = &longitude.Float64
+			}
 		}
 	} else {
 		// For other users, profile must exist and be complete
+		var firstName, lastName, aboutMe sql.NullString
+		var latitude, longitude sql.NullFloat64
+		
 		err := h.db.QueryRow(`
 			SELECT p.user_id, p.username, p.first_name, p.last_name, p.about_me, p.latitude, p.longitude
 			FROM profiles p
 			WHERE p.user_id = $1 AND p.is_complete = true
-		`, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, 
-			&profile.LastName, &profile.AboutMe, &profile.Latitude, &profile.Longitude)
+		`, targetUserID).Scan(&profile.ID, &profile.Username, &firstName, 
+			&lastName, &aboutMe, &latitude, &longitude)
 
 		if err != nil {
 			if err == sql.ErrNoRows {
@@ -259,6 +285,23 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 			log.Printf("Error getting other user profile: %v", err)
 			http.NotFound(w, r)
 			return
+		}
+		
+		// Convert Null types to pointers
+		if firstName.Valid {
+			profile.FirstName = &firstName.String
+		}
+		if lastName.Valid {
+			profile.LastName = &lastName.String
+		}
+		if aboutMe.Valid {
+			profile.AboutMe = &aboutMe.String
+		}
+		if latitude.Valid {
+			profile.Latitude = &latitude.Float64
+		}
+		if longitude.Valid {
+			profile.Longitude = &longitude.Float64
 		}
 	}
 
