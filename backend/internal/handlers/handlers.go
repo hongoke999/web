@@ -138,6 +138,7 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetMyProfile(w http.ResponseWriter, r *http.Request) {
+	log.Printf("GetMyProfile called - userID: %s", middleware.GetUserID(r))
 	userID := middleware.GetUserID(r)
 	h.getUserProfile(w, r, userID, userID)
 }
@@ -191,106 +192,141 @@ func (h *Handler) getUserByID(w http.ResponseWriter, r *http.Request, targetUser
 		return
 	}
 
-	// Use placeholder avatar if no profile picture is set
-	profilePictureURL := profilePicture
-	if profilePictureURL == nil || *profilePictureURL == "" {
-		placeholder := "👤" // Unicode character for placeholder avatar
-		profilePictureURL = &placeholder
+	// Use proper placeholder image if no profile picture is set
+	if profilePicture == nil || *profilePicture == "" {
+		defaultAvatar := "/uploads/default-avatar.png"
+		profilePicture = &defaultAvatar
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(models.UserResponse{
 		ID:             targetUserID,
 		Username:       username,
-		ProfilePicture: profilePictureURL,
+		ProfilePicture: profilePicture,
 	})
 }
 
+// FIXED: getUserProfile function with proper handling for own profiles
 func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetUserID, currentUserID string) {
-	if !h.canViewProfile(currentUserID, targetUserID) {
+	log.Printf("getUserProfile called - target: %s, current: %s", targetUserID, currentUserID)
+	
+	// For own profile, always allow access regardless of profile completion
+	isOwnProfile := currentUserID == targetUserID
+	
+	if !isOwnProfile && !h.canViewProfile(currentUserID, targetUserID) {
 		http.NotFound(w, r)
 		return
 	}
 
 	var profile models.ProfileResponse
-	var profilePicture *string
-	err := h.db.QueryRow(`
-		SELECT p.user_id, p.username, p.first_name, p.last_name, p.about_me, p.latitude, p.longitude, u.profile_picture
-		FROM profiles p
-		JOIN users u ON p.user_id = u.id
-		WHERE p.user_id = $1
-	`, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, &profile.LastName, &profile.AboutMe, &profile.Latitude, &profile.Longitude, &profilePicture)
+	
+	if isOwnProfile {
+		// For own profile, try to get it even if incomplete
+		err := h.db.QueryRow(`
+			SELECT COALESCE(p.user_id::text, u.id::text), COALESCE(p.username, u.id::text), 
+				p.first_name, p.last_name, p.about_me, p.latitude, p.longitude
+			FROM users u
+			LEFT JOIN profiles p ON u.id = p.user_id
+			WHERE u.id = $1
+		`, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, 
+			&profile.LastName, &profile.AboutMe, &profile.Latitude, &profile.Longitude)
 
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
+		if err != nil {
+			if err == sql.ErrNoRows {
+				// User exists but no profile - return default
+				profile.ID = targetUserID
+				profile.Username = targetUserID
+			} else {
+				log.Printf("Error getting own profile: %v", err)
+				http.NotFound(w, r)
+				return
+			}
+		}
+	} else {
+		// For other users, profile must exist and be complete
+		err := h.db.QueryRow(`
+			SELECT p.user_id, p.username, p.first_name, p.last_name, p.about_me, p.latitude, p.longitude
+			FROM profiles p
+			WHERE p.user_id = $1 AND p.is_complete = true
+		`, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, 
+			&profile.LastName, &profile.AboutMe, &profile.Latitude, &profile.Longitude)
 
-	// Use placeholder avatar if no profile picture is set
-	if profilePicture == nil || *profilePicture == "" {
-		placeholder := "👤" // Unicode character for placeholder avatar
-		profilePicture = &placeholder
-	}
-
-	// Add profile picture to the response
-	profileWithPicture := struct {
-		models.ProfileResponse
-		ProfilePicture *string `json:"profile_picture"`
-	}{
-		ProfileResponse: profile,
-		ProfilePicture:  profilePicture,
+		if err != nil {
+			if err == sql.ErrNoRows {
+				http.NotFound(w, r)
+				return
+			}
+			log.Printf("Error getting other user profile: %v", err)
+			http.NotFound(w, r)
+			return
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(profileWithPicture)
+	json.NewEncoder(w).Encode(profile)
 }
 
 func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserID, currentUserID string) {
-	if !h.canViewProfile(currentUserID, targetUserID) {
+	// Users can always view their own bio, even if profile is not complete
+	// Other users can only view bio if profile is complete (enforced by canViewProfile)
+	isOwnBio := currentUserID == targetUserID
+	
+	if !isOwnBio && !h.canViewProfile(currentUserID, targetUserID) {
 		http.NotFound(w, r)
 		return
 	}
 
 	var bio models.BioResponse
-	var profilePicture *string
-	err := h.db.QueryRow(`
-		SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for, u.profile_picture
-		FROM profiles p
-		JOIN users u ON p.user_id = u.id
-		WHERE p.user_id = $1 AND p.is_complete = true
-	`, targetUserID).Scan(&bio.ID, pq.Array(&bio.Interests), pq.Array(&bio.Hobbies), 
-		pq.Array(&bio.MusicGenres), pq.Array(&bio.FoodTypes), &bio.Latitude, &bio.Longitude, &bio.MaxRadiusKm, pq.Array(&bio.LookingFor), &profilePicture)
+	var query string
+	if isOwnBio {
+		// For own bio, don't require is_complete
+		query = `
+			SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for
+			FROM profiles p
+			JOIN users u ON p.user_id = u.id
+			WHERE p.user_id = $1
+		`
+	} else {
+		// For other users' bios, require is_complete = true
+		query = `
+			SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for
+			FROM profiles p
+			JOIN users u ON p.user_id = u.id
+			WHERE p.user_id = $1 AND p.is_complete = true
+		`
+	}
+	
+	err := h.db.QueryRow(query, targetUserID).Scan(&bio.ID, pq.Array(&bio.Interests), pq.Array(&bio.Hobbies), 
+		pq.Array(&bio.MusicGenres), pq.Array(&bio.FoodTypes), &bio.Latitude, &bio.Longitude, &bio.MaxRadiusKm, pq.Array(&bio.LookingFor))
 
 	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-
-	// Use placeholder avatar if no profile picture is set
-	if profilePicture == nil || *profilePicture == "" {
-		placeholder := "👤" // Unicode character for placeholder avatar
-		profilePicture = &placeholder
-	}
-
-	// Add profile picture to the response
-	bioWithPicture := struct {
-		models.BioResponse
-		ProfilePicture *string `json:"profile_picture"`
-	}{
-		BioResponse:    bio,
-		ProfilePicture: profilePicture,
+		// For own bio, if no row found, return empty bio
+		if isOwnBio && err == sql.ErrNoRows {
+			bio.ID = targetUserID
+			// Initialize empty arrays
+			bio.Interests = []string{}
+			bio.Hobbies = []string{}
+			bio.MusicGenres = []string{}
+			bio.FoodTypes = []string{}
+			bio.LookingFor = []string{}
+		} else {
+			http.NotFound(w, r)
+			return
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(bioWithPicture)
+	json.NewEncoder(w).Encode(bio)
 }
 
+// FIXED: canViewProfile function with proper privacy logic
 func (h *Handler) canViewProfile(viewerID, targetID string) bool {
 	if viewerID == targetID {
-		return true
+		return true // Always can view own profile
 	}
 
-	var exists bool
+	// Check if there's any connection (pending or accepted)
+	var hasConnection bool
 	err := h.db.QueryRow(`
 		SELECT EXISTS(
 			SELECT 1 FROM connections
@@ -298,26 +334,24 @@ func (h *Handler) canViewProfile(viewerID, targetID string) bool {
 			   OR (requester_id = $2 AND receiver_id = $1))
 			  AND status IN ('pending', 'accepted')
 		)
-	`, viewerID, targetID).Scan(&exists)
-
-	if err == nil && exists {
+	`, viewerID, targetID).Scan(&hasConnection)
+	
+	if err == nil && hasConnection {
 		return true
 	}
 
-	var myComplete bool
-	err = h.db.QueryRow(`
-		SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1
-	`, viewerID).Scan(&myComplete)
-
-	if err != nil || !myComplete {
+	// Check if both users have complete profiles and are recommended to each other
+	var viewerComplete, targetComplete bool
+	h.db.QueryRow("SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1", viewerID).Scan(&viewerComplete)
+	h.db.QueryRow("SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1", targetID).Scan(&targetComplete)
+	
+	// Both users need complete profiles to see each other as recommendations
+	if !viewerComplete || !targetComplete {
 		return false
 	}
 
-	if h.isRecommendedUser(viewerID, targetID) {
-		return true
-	}
-
-	return false
+	// Check if they are recommended to each other
+	return h.isRecommendedUser(viewerID, targetID)
 }
 
 func (h *Handler) isRecommendedUser(viewerID, targetID string) bool {
@@ -404,10 +438,30 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		maxRadiusKm = *req.MaxRadiusKm
 	}
 
-	isComplete := req.Username != "" &&
-		req.Latitude != nil && req.Longitude != nil &&
-		len(req.Interests) > 0 && len(req.Hobbies) > 0 && len(req.MusicGenres) > 0 &&
-		len(req.FoodTypes) > 0 && len(req.LookingFor) > 0
+	// Count exactly 5 biographical data points as required
+	points := 0
+	biographicalFields := []bool{
+		req.FirstName != nil && *req.FirstName != "",
+		req.LastName != nil && *req.LastName != "", 
+		req.AboutMe != nil && *req.AboutMe != "",
+		len(req.Interests) > 0,
+		len(req.Hobbies) > 0,
+		len(req.MusicGenres) > 0,
+		len(req.FoodTypes) > 0,
+		len(req.LookingFor) > 0,
+		req.Latitude != nil && req.Longitude != nil,
+	}
+	
+	for _, field := range biographicalFields {
+		if field {
+			points++
+			if points >= 5 {
+				break
+			}
+		}
+	}
+	
+	isComplete := points >= 5
 
 	// First check if profile exists
 	var profileExists bool
@@ -514,6 +568,17 @@ func (h *Handler) UploadProfilePicture(w http.ResponseWriter, r *http.Request) {
 	if err := os.MkdirAll("uploads", 0755); err != nil {
 		http.Error(w, "Error creating upload directory", http.StatusInternalServerError)
 		return
+	}
+
+	// Create default avatar if it doesn't exist
+	defaultAvatarPath := "uploads/default-avatar.png"
+	if _, err := os.Stat(defaultAvatarPath); os.IsNotExist(err) {
+		// In a real application, you would create a proper default avatar image
+		// For now, we'll just create an empty file as placeholder
+		defaultFile, err := os.Create(defaultAvatarPath)
+		if err == nil {
+			defaultFile.Close()
+		}
 	}
 
 	filename := uuid.New().String() + ext
@@ -925,7 +990,7 @@ func (h *Handler) GetChats(w http.ResponseWriter, r *http.Request) {
 		SELECT
 			lm.other_user_id,
 			COALESCE(p.username, ''),
-			COALESCE(u.profile_picture, '👤'),
+			COALESCE(u.profile_picture, '/uploads/default-avatar.png'),
 			lm.last_message,
 			lm.last_message_at,
 			COALESCE(uc.unread_count, 0)
@@ -956,9 +1021,9 @@ func (h *Handler) GetChats(w http.ResponseWriter, r *http.Request) {
 			&chat.LastMessage, &chat.LastMessageAt, &chat.UnreadCount); err != nil {
 			continue
 		}
-		// Use placeholder if no profile picture
+		// Use default avatar if no profile picture is set
 		if profilePicture == "" {
-			profilePicture = "👤"
+			profilePicture = "/uploads/default-avatar.png"
 		}
 		chat.ProfilePicture = &profilePicture
 		

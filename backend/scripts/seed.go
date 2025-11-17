@@ -197,5 +197,5 @@ func main() {
 
         log.Printf("Successfully generated %d users with proximity-based locations!", numUsers)
         log.Println("All users have password: password123")
-        log.Println("Note: All seeded users use the placeholder avatar (👤) since no profile pictures are uploaded")
+        log.Println("Note: All seeded users use the default avatar (/uploads/default-avatar.png)")
 }
