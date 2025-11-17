@@ -4,6 +4,58 @@ import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { cleanUsername, formatUsername } from '../utils/username';
 
+const seedCities = [
+  { name: 'New York', latitude: 40.7128, longitude: -74.006 },
+  { name: 'Los Angeles', latitude: 34.0522, longitude: -118.2437 },
+  { name: 'Chicago', latitude: 41.8781, longitude: -87.6298 },
+  { name: 'Houston', latitude: 29.7604, longitude: -95.3698 },
+  { name: 'Phoenix', latitude: 33.4484, longitude: -112.074 },
+  { name: 'Philadelphia', latitude: 39.9526, longitude: -75.1652 },
+  { name: 'San Antonio', latitude: 29.4241, longitude: -98.4936 },
+  { name: 'San Diego', latitude: 32.7157, longitude: -117.1611 },
+  { name: 'Dallas', latitude: 32.7767, longitude: -96.797 },
+  { name: 'San Jose', latitude: 37.3382, longitude: -121.8863 },
+  { name: 'Austin', latitude: 30.2672, longitude: -97.7431 },
+  { name: 'Jacksonville', latitude: 30.3322, longitude: -81.6557 },
+  { name: 'Fort Worth', latitude: 32.7555, longitude: -97.3308 },
+  { name: 'Columbus', latitude: 39.9612, longitude: -82.9988 },
+  { name: 'Charlotte', latitude: 35.2271, longitude: -80.8431 },
+  { name: 'San Francisco', latitude: 37.7749, longitude: -122.4194 },
+  { name: 'Indianapolis', latitude: 39.7684, longitude: -86.1581 },
+  { name: 'Seattle', latitude: 47.6062, longitude: -122.3321 },
+  { name: 'Denver', latitude: 39.7392, longitude: -104.9903 },
+  { name: 'Washington DC', latitude: 38.9072, longitude: -77.0369 },
+];
+
+const toRadians = (value: number) => (value * Math.PI) / 180;
+
+const haversineKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const R = 6371;
+  const dLat = toRadians(lat2 - lat1);
+  const dLon = toRadians(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+};
+
+const getNearestSeedCity = (lat: number | null, lon: number | null) => {
+  if (lat === null || lon === null) return null;
+  let closestCity = null;
+  let bestDistance = Infinity;
+
+  seedCities.forEach((city) => {
+    const distance = haversineKm(lat, lon, city.latitude, city.longitude);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      closestCity = city.name;
+    }
+  });
+
+  return closestCity;
+};
+
 const ProfileSetup: React.FC = () => {
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
@@ -12,6 +64,7 @@ const ProfileSetup: React.FC = () => {
   const [error, setError] = useState('');
   const [currentProfile, setCurrentProfile] = useState<any>(null);
   const [currentBio, setCurrentBio] = useState<any>(null);
+  const [manualCity, setManualCity] = useState<string>('');
   
   const [formData, setFormData] = useState({
     username: '',
@@ -35,12 +88,22 @@ const ProfileSetup: React.FC = () => {
     getLocation();
   }, []);
 
+  useEffect(() => {
+    if (latitude !== null && longitude !== null) {
+      const nearestCity = getNearestSeedCity(latitude, longitude);
+      if (nearestCity) {
+        setManualCity(nearestCity);
+      }
+    }
+  }, [latitude, longitude]);
+
   const getLocation = () => {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
           setLatitude(position.coords.latitude);
           setLongitude(position.coords.longitude);
+          setManualCity('');
         },
         () => {
           setLocationError('Location access denied. You can still set your location manually.');
@@ -69,22 +132,35 @@ const ProfileSetup: React.FC = () => {
         setCurrentBio(bio);
       }
 
-      if (profile) {
-        setFormData({
-          username: profile.username || '',
-          first_name: profile.first_name || '',
-          last_name: profile.last_name || '',
-          about_me: profile.about_me || '',
-          interests: bio?.interests?.join(', ') || '',
-          hobbies: bio?.hobbies?.join(', ') || '',
-          music_genres: bio?.music_genres?.join(', ') || '',
-          food_types: bio?.food_types?.join(', ') || '',
-          looking_for: bio?.looking_for?.join(', ') || '',
-          max_radius_km: bio?.max_radius_km?.toString() || '50',
-        });
-        if (profile.latitude && profile.longitude) {
-          setLatitude(profile.latitude);
-          setLongitude(profile.longitude);
+      const listToString = (items?: string[]) => (items && items.length > 0 ? items.join(', ') : '');
+      const resolvedUsername =
+        profile?.username ||
+        currentUser?.username ||
+        userData?.username ||
+        '';
+
+      setFormData({
+        username: resolvedUsername,
+        first_name: profile?.first_name || '',
+        last_name: profile?.last_name || '',
+        about_me: profile?.about_me || '',
+        interests: listToString(bio?.interests),
+        hobbies: listToString(bio?.hobbies),
+        music_genres: listToString(bio?.music_genres),
+        food_types: listToString(bio?.food_types),
+        looking_for: listToString(bio?.looking_for),
+        max_radius_km: (bio?.max_radius_km ?? 50).toString(),
+      });
+
+      const resolvedLatitude = profile?.latitude ?? bio?.latitude ?? null;
+      const resolvedLongitude = profile?.longitude ?? bio?.longitude ?? null;
+
+      if (resolvedLatitude !== null && resolvedLongitude !== null) {
+        setLatitude(resolvedLatitude);
+        setLongitude(resolvedLongitude);
+        const nearestCity = getNearestSeedCity(resolvedLatitude, resolvedLongitude);
+        if (nearestCity) {
+          setManualCity(nearestCity);
         }
       }
     } catch (err) {
@@ -520,20 +596,62 @@ const ProfileSetup: React.FC = () => {
           />
         </div>
 
-        <div style={{ marginBottom: '1rem' }}>
-          <label className="label">Maximum Search Radius (km)</label>
-          <input
-            type="number"
-            className="input"
-            value={formData.max_radius_km}
-            onChange={(e) => setFormData({ ...formData, max_radius_km: e.target.value })}
-            min="1"
-            max="1000"
-          />
-          {locationError && <p className="error" style={{ marginTop: '0.5rem' }}>{locationError}</p>}
-          {latitude && longitude && (
-            <p style={{ fontSize: '0.875rem', color: 'var(--success)', marginTop: '0.5rem' }}>
-              ✓ Location detected: {latitude.toFixed(4)}, {longitude.toFixed(4)}
+        <div style={{ marginTop: '1rem', padding: '1rem', borderRadius: '1rem', border: '1px solid var(--border)', background: 'rgba(255,255,255,0.02)' }}>
+          <label className="label" style={{ display: 'block', marginBottom: '0.5rem' }}>
+            Set Location Manually
+          </label>
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <select
+              className="input"
+              style={{ flex: '1 1 240px', minWidth: '200px' }}
+              value={manualCity}
+              onChange={(e) => {
+                const selected = seedCities.find((city) => city.name === e.target.value);
+                setManualCity(e.target.value);
+                if (selected) {
+                  setLatitude(selected.latitude);
+                  setLongitude(selected.longitude);
+                }
+              }}
+            >
+              <option value="">Choose a city</option>
+              {seedCities.map((city) => (
+                <option key={city.name} value={city.name}>
+                  {city.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p style={{ fontSize: '0.85rem', color: 'var(--text-light)', marginTop: '0.5rem' }}>
+            Pick any seeded city if browser access is blocked.
+          </p>
+        </div>
+        <div style={{ marginTop: '1rem', textAlign: 'center' }}>
+          {latitude && longitude ? (
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.75rem',
+                padding: '0.9rem 1.2rem',
+                borderRadius: '1rem',
+                background: 'rgba(99, 102, 241, 0.12)',
+                border: '1px solid rgba(99, 102, 241, 0.3)',
+              }}
+            >
+              <span style={{ fontSize: '1.5rem' }}>📍</span>
+              <div style={{ textAlign: 'left' }}>
+                <p style={{ fontSize: '0.9rem', color: 'var(--text-light)', margin: 0 }}>
+                  Based near
+                </p>
+                <p style={{ fontSize: '1.2rem', fontWeight: '700', margin: 0 }}>
+                  {getNearestSeedCity(latitude, longitude) || 'your seeded city'}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p style={{ fontSize: '0.875rem', color: 'var(--text-light)', margin: 0 }}>
+              Add your location to show nearby matches.
             </p>
           )}
         </div>

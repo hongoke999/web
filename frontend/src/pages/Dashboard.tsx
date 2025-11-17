@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
-import { Bio } from '../types';
+import { Bio, Profile } from '../types';
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -15,10 +15,58 @@ const Dashboard: React.FC = () => {
   });
   const [loading, setLoading] = useState(true);
   const [profileComplete, setProfileComplete] = useState(0);
+  const [recommendationCount, setRecommendationCount] = useState<number | null>(null);
+  const [recommendationPreview, setRecommendationPreview] = useState<
+    { id: string; name: string; about?: string }[]
+  >([]);
+  const [recommendationLoading, setRecommendationLoading] = useState(true);
+  const [recommendationError, setRecommendationError] = useState('');
 
   useEffect(() => {
     loadProfile();
+    loadRecommendationCount();
   }, []);
+  const loadRecommendationCount = async () => {
+    setRecommendationLoading(true);
+    setRecommendationError('');
+    try {
+      const ids = await api.getRecommendations();
+      setRecommendationCount(ids.length);
+
+      const previewIds = ids.slice(0, 3);
+      if (previewIds.length > 0) {
+        const previewProfiles = await Promise.all(
+          previewIds.map(async (id) => {
+            try {
+              const profile = await api.getUserProfile(id);
+              const name = [profile.first_name, profile.last_name].filter(Boolean).join(' ').trim() || profile.username || 'View profile';
+              return { id, name, about: profile.about_me };
+            } catch (error) {
+              console.warn('[Dashboard] Failed to load preview profile', id, error);
+              return null;
+            }
+          })
+        );
+        setRecommendationPreview(
+          previewProfiles.filter(
+            (profile): profile is { id: string; name: string; about?: string } => profile !== null
+          )
+        );
+      } else {
+        setRecommendationPreview([]);
+      }
+    } catch (err: any) {
+      if (err.response?.status === 404) {
+        setRecommendationError('Complete your profile to see recommendations.');
+      } else {
+        setRecommendationError('Unable to fetch recommendations right now.');
+      }
+      setRecommendationCount(null);
+    } finally {
+      setRecommendationLoading(false);
+    }
+  };
+
 
   const loadProfile = async () => {
     try {
@@ -174,6 +222,118 @@ const Dashboard: React.FC = () => {
               style={{ width: '100%', justifyContent: 'center' }}
             >
               💬 Open Messages
+            </button>
+          </div>
+        </div>
+
+        {/* Recommendations Summary */}
+        <div className="card hover-lift">
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '1.25rem',
+            }}
+          >
+            <div>
+              <h2 style={{ fontSize: '1.5rem', fontWeight: '700', margin: 0 }}>Recommendations</h2>
+              {recommendationLoading ? (
+                <p style={{ color: 'var(--text-light)', marginTop: '0.35rem' }}>Fetching recommended people...</p>
+              ) : recommendationError ? (
+                <p style={{ color: 'var(--text-light)', marginTop: '0.35rem' }}>{recommendationError}</p>
+              ) : (
+                <p style={{ color: 'var(--text-light)', marginTop: '0.35rem' }}>
+                  {recommendationCount === 0
+                    ? 'No recommendations right now. Try refreshing or updating your profile.'
+                    : `You have ${recommendationCount} people recommended for you.`}
+                </p>
+              )}
+            </div>
+            <span
+              style={{
+                padding: '0.6rem 1.25rem',
+                borderRadius: '999px',
+                background: 'rgba(99, 102, 241, 0.15)',
+                border: '1px solid rgba(99, 102, 241, 0.3)',
+                color: 'var(--primary-light)',
+                fontWeight: '700',
+                fontSize: '1rem',
+              }}
+            >
+              {recommendationLoading ? '...' : recommendationCount !== null ? `${recommendationCount}` : '—'}
+            </span>
+          </div>
+          {recommendationPreview.length > 0 && !recommendationLoading && !recommendationError && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '1rem',
+                marginBottom: '1.25rem',
+              }}
+            >
+              {recommendationPreview.map((rec) => (
+                <div
+                  key={rec.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '0.75rem 1rem',
+                    borderRadius: '0.75rem',
+                    background: 'rgba(255, 255, 255, 0.03)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                  }}
+                >
+                  <div style={{ flex: '1 1 auto', marginRight: '1rem' }}>
+                    <p style={{ fontSize: '1rem', fontWeight: '600', margin: 0 }}>{rec.name}</p>
+                    {rec.about && (
+                      <p
+                        style={{
+                          fontSize: '0.9rem',
+                          color: 'var(--text-light)',
+                          margin: '0.25rem 0 0',
+                          display: '-webkit-box',
+                          WebkitLineClamp: 2,
+                          WebkitBoxOrient: 'vertical',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        {rec.about}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    className="btn btn-secondary"
+                    style={{ minWidth: '110px' }}
+                    onClick={() => navigate(`/users/${rec.id}`)}
+                  >
+                    View
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <button
+              onClick={() =>
+                recommendationError?.includes('Complete')
+                  ? navigate('/profile-setup')
+                  : loadRecommendationCount()
+              }
+              className="btn btn-secondary"
+              style={{ flex: '1 1 140px' }}
+            >
+              {recommendationError?.includes('Complete') ? 'Complete Profile' : 'Refresh'}
+            </button>
+            <button
+              onClick={() => navigate('/recommendations')}
+              className="btn btn-primary"
+              style={{ flex: '1 1 140px' }}
+              disabled={recommendationCount === 0 && !recommendationError}
+            >
+              View Recommendations
             </button>
           </div>
         </div>
