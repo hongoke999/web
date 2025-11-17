@@ -1,315 +1,283 @@
-import axios from 'axios';
-import { RegisterRequest, LoginRequest, AuthResponse, User } from '../types/auth';
+import axios, { AxiosInstance } from 'axios';
+import { 
+  User, 
+  Profile, 
+  Bio, 
+  AuthResponse, 
+  LoginRequest, 
+  RegisterRequest,
+  ProfileUpdateRequest,
+  Message
+} from '../types';
 
-// Backend URL - consistent across the app
-// In development, this is used for static file URLs (avatars, etc.)
-// API calls use relative URLs to leverage Vite proxy
-export const BACKEND_URL = 'http://localhost:8080';
+class ApiService {
+  private api: AxiosInstance;
 
-// Use relative URLs to leverage Vite proxy during development
-// In production, this would be the actual backend URL
-// Vite sets import.meta.env.MODE - 'development' means use proxy
-const API_BASE_URL = (import.meta as any).env?.MODE === 'development' ? '' : BACKEND_URL;
+  constructor() {
+    this.api = axios.create({
+      baseURL: '/api',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
 
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  timeout: 10000, // 10 second timeout
-});
+    // Add token to requests
+    this.api.interceptors.request.use((config) => {
+      const token = localStorage.getItem('token');
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`;
+      }
+      return config;
+    });
 
-// Request interceptor to add auth token
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem('token');
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
+    // Handle 401 errors (but not on login/register endpoints)
+    this.api.interceptors.response.use(
+      (response) => response,
+      (error) => {
+        // Log 404 errors for debugging
+        if (error.response?.status === 404) {
+          console.warn(`[API] 404 Not Found: ${error.config?.method?.toUpperCase()} ${error.config?.url}`);
+        }
+        
+        if (error.response?.status === 401) {
+          const url = error.config?.url || '';
+          // Don't redirect on login/register failures
+          if (!url.includes('/login') && !url.includes('/register')) {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            // Only redirect if not already on login page
+            if (window.location.pathname !== '/login' && window.location.pathname !== '/register') {
+              window.location.href = '/login';
+            }
+          }
+        }
+        return Promise.reject(error);
+      }
+    );
   }
-);
 
-// Response interceptor to handle token expiration
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      // Only redirect if not already on login/register pages
-      const currentPath = window.location.pathname;
-      if (currentPath !== '/login' && currentPath !== '/register' && currentPath !== '/') {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        window.location.href = '/';
+  // Auth endpoints
+  async register(data: RegisterRequest): Promise<AuthResponse> {
+    const response = await this.api.post('/register', data);
+    const { token, user_id } = response.data;
+    localStorage.setItem('token', token);
+    
+    // Fetch user details
+    const userResponse = await this.api.get('/me');
+    localStorage.setItem('user', JSON.stringify(userResponse.data));
+    
+    return { token, user_id };
+  }
+
+  async login(data: LoginRequest): Promise<AuthResponse> {
+    try {
+      const response = await this.api.post('/login', data);
+      const { token, user_id } = response.data;
+      
+      if (!token || !user_id) {
+        throw new Error('Invalid response from server');
+      }
+      
+      localStorage.setItem('token', token);
+      
+      // Fetch user details
+      try {
+        const userResponse = await this.api.get('/me');
+        localStorage.setItem('user', JSON.stringify(userResponse.data));
+      } catch (userErr: any) {
+        console.warn('Could not fetch user details:', userErr);
+        // Still allow login even if /me fails
+      }
+      
+      return { token, user_id };
+    } catch (error: any) {
+      console.error('Login API error:', error);
+      if (error.response) {
+        // Server responded with error
+        throw error;
+      } else if (error.request) {
+        // Request made but no response
+        throw new Error('Network error. Please check if the backend is running.');
+      } else {
+        // Something else happened
+        throw new Error('Login failed. Please try again.');
       }
     }
-    return Promise.reject(error);
   }
-);
 
-export const authAPI = {
-  register: async (data: RegisterRequest): Promise<AuthResponse> => {
-    const response = await api.post('/auth/register', data);
+  async logout(): Promise<void> {
+    await this.api.post('/logout');
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+  }
+
+  // User endpoints
+  async getMe(): Promise<User> {
+    const response = await this.api.get('/me');
     return response.data;
-  },
+  }
 
-  login: async (data: LoginRequest): Promise<AuthResponse> => {
-    const response = await api.post('/auth/login', data);
-    return response.data;
-  },
+  async getUser(id: string): Promise<User> {
+    try {
+      const response = await this.api.get(`/users/${id}`);
+      return response.data;
+    } catch (error: any) {
+      console.error(`[API] Error fetching user ${id}:`, error.response?.status, error.response?.data);
+      throw error;
+    }
+  }
 
-  logout: async (): Promise<void> => {
-    await api.post('/auth/logout');
-  },
-};
+  async getUserProfile(id: string): Promise<Profile> {
+    try {
+      const response = await this.api.get(`/users/${id}/profile`);
+      return response.data;
+    } catch (error: any) {
+      console.error(`[API] Error fetching profile for user ${id}:`, error.response?.status, error.response?.data);
+      throw error;
+    }
+  }
 
-export const userAPI = {
-  getCurrentUser: async (): Promise<User> => {
-    const response = await api.get('/api/protected');
-    return response.data;
-  },
-};
+  async getUserBio(id: string): Promise<Bio> {
+    try {
+      const response = await this.api.get(`/users/${id}/bio`);
+      return response.data;
+    } catch (error: any) {
+      // Bio might not be available (404) or user might not have permission
+      if (error.response?.status === 404) {
+        console.warn(`[API] Bio not found for user ${id}`);
+        throw error;
+      }
+      console.error(`[API] Error fetching bio for user ${id}:`, error.response?.status, error.response?.data);
+      throw error;
+    }
+  }
 
-export interface ProfileRequest {
-  first_name: string;
-  last_name: string;
-  bio?: string;
-  location: string;
-  interests?: string;
-  music?: string;
-  food?: string;
-  activities?: string;
-  looking_for?: string;
-  avatar_url?: string;
-}
+  async getMyProfile(): Promise<Profile> {
+    try {
+      const response = await this.api.get('/me/profile');
+      return response.data;
+    } catch (error: any) {
+      // If 404, profile doesn't exist yet - return null instead of throwing
+      if (error.response?.status === 404) {
+        console.warn('[API] Profile not found (404)');
+        return null as any; // Return null so caller can handle it
+      }
+      console.error('[API] Error fetching my profile:', error.response?.status, error.response?.data);
+      throw error;
+    }
+  }
 
-export interface ProfileResponse {
-  user_id: number;
-  first_name: string;
-  last_name: string;
-  bio: string;
-  location: string;
-  interests: string;
-  music: string;
-  food: string;
-  activities: string;
-  looking_for: string;
-  avatar_url: string;
-  created_at: string;
-  updated_at: string;
-}
+  async getMyBio(): Promise<Bio> {
+    try {
+      const response = await this.api.get('/me/bio');
+      return response.data;
+    } catch (error: any) {
+      // If 404, user doesn't have bio yet - return empty bio
+      if (error.response?.status === 404) {
+        console.warn('[API] Bio not found (404), returning empty bio');
+        return {
+          id: '',
+          interests: [],
+          hobbies: [],
+          music_genres: [],
+          food_types: [],
+          looking_for: [],
+        };
+      }
+      console.error('[API] Error fetching my bio:', error.response?.status, error.response?.data);
+      throw error;
+    }
+  }
 
-export const profileAPI = {
-  getProfile: async (): Promise<ProfileResponse> => {
-    const response = await api.get('/api/me/profile');
-    return response.data;
-  },
+  async updateProfile(data: ProfileUpdateRequest): Promise<void> {
+    await this.api.put('/profile', data);
+  }
 
-  createOrUpdateProfile: async (data: ProfileRequest): Promise<ProfileResponse> => {
-    const response = await api.put('/api/me/profile', data);
-    return response.data;
-  },
-
-  uploadAvatar: async (file: File): Promise<{ url: string }> => {
+  async uploadProfilePicture(file: File): Promise<{ profile_picture: string }> {
     const formData = new FormData();
-    formData.append('avatar', file);
-    const response = await api.post('/api/me/avatar', formData, {
+    formData.append('picture', file);
+    const response = await this.api.post('/profile/picture', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
     });
     return response.data;
-  },
-};
+  }
 
-// User API
-export interface UserResponse {
-  id: number;
-  name?: string;
-  avatar_url?: string;
-}
+  async deleteProfilePicture(): Promise<void> {
+    await this.api.delete('/profile/picture');
+  }
 
-export interface UserBioResponse {
-  id: number;
-  interests: string;
-  music: string;
-  food: string;
-  activities: string;
-  looking_for: string;
-  location: string;
-}
+  // Recommendations
+  async getRecommendations(): Promise<string[]> {
+    const response = await this.api.get('/recommendations');
+    return response.data.ids || [];
+  }
 
-export const usersAPI = {
-  getUser: async (id: number): Promise<UserResponse> => {
-    const response = await api.get(`/api/users/${id}`);
+  async dismissRecommendation(userId: string): Promise<void> {
+    await this.api.post(`/recommendations/${userId}/dismiss`);
+  }
+
+  // Connections
+  async getConnections(): Promise<string[]> {
+    const response = await this.api.get('/connections');
+    return response.data.ids || [];
+  }
+
+  async requestConnection(userId: string): Promise<void> {
+    await this.api.post(`/connections/request/${userId}`);
+  }
+
+  async acceptConnection(userId: string): Promise<void> {
+    await this.api.post(`/connections/accept/${userId}`);
+  }
+
+  async rejectConnection(userId: string): Promise<void> {
+    await this.api.post(`/connections/reject/${userId}`);
+  }
+
+  async disconnect(userId: string): Promise<void> {
+    await this.api.delete(`/connections/disconnect/${userId}`);
+  }
+
+  async getConnectionRequests(): Promise<any[]> {
+    const response = await this.api.get('/connections/requests');
     return response.data;
-  },
+  }
 
-  getUserProfile: async (id: number): Promise<ProfileResponse> => {
-    const response = await api.get(`/api/users/${id}/profile`);
+  // Messages
+  async getMessages(userId: string, page: number = 1, limit: number = 50): Promise<Message[]> {
+    const response = await this.api.get(`/chats/${userId}/messages`, {
+      params: { page, limit },
+    });
+    return response.data.messages || [];
+  }
+
+  async sendMessage(userId: string, content: string): Promise<Message> {
+    // Send via WebSocket, but also have REST fallback if needed
+    const response = await this.api.post(`/chats/${userId}/messages`, { content });
     return response.data;
-  },
+  }
 
-  getUserBio: async (id: number): Promise<UserBioResponse> => {
-    const response = await api.get(`/api/users/${id}/bio`);
-    return response.data;
-  },
-};
-
-// Recommendations API
-export interface RecommendationResponse {
-  users: number[];
-}
-
-export const recommendationsAPI = {
-  getRecommendations: async (): Promise<RecommendationResponse> => {
-    const response = await api.get('/api/recommendations');
-    return response.data;
-  },
-
-  dismissRecommendation: async (userId: number): Promise<void> => {
-    await api.post(`/api/recommendations/${userId}/dismiss`);
-  },
-};
-
-// Connections API
-export interface ConnectionResponse {
-  id: number;
-  user_id: number;
-  target_user_id: number;
-  status: string;
-  created_at: string;
-}
-
-export interface ConnectionRequestPayload {
-  target_user_id: number;
-}
-
-export const connectionsAPI = {
-  getConnections: async (): Promise<number[]> => {
-    // Backend returns {connections: [user_id1, user_id2, ...]}
-    const response = await api.get('/api/connections');
-    return response.data.connections || [];
-  },
-
-  getConnectionRequests: async (): Promise<{
-    incoming: number[];
-    outgoing: number[];
-    incomingMap?: Map<number, number>; // Map of user_id -> connection_id (if available)
-  }> => {
-    // Backend returns {connections: [user_id1, user_id2, ...]} for incoming only
-    // We'll need to fetch outgoing separately or handle it differently
-    const response = await api.get('/api/connections/requests');
-    return {
-      incoming: response.data.connections || [],
-      outgoing: [] // Backend doesn't provide outgoing, will need to handle differently
-      // Note: Backend doesn't return connection IDs, so we can't map user_id -> connection_id
-    };
-  },
-
-  sendConnectionRequest: async (targetUserId: number): Promise<{ connection_id?: number }> => {
-    // Backend returns connection object with ID when sending request
-    // This is useful for tracking outgoing requests
-    const response = await api.post('/api/connections/request', { target_user_id: targetUserId });
-    return {
-      connection_id: response.data.connection?.id || undefined
-    };
-  },
-
-  // Helper function to get connection ID from user ID for pending requests
-  // Since backend doesn't return connection IDs, we need to query the connection
-  // by making a request that finds the connection between current user and other user
-  // Note: This is a workaround - ideally backend should return connection IDs
-  getConnectionIdByUserId: async (otherUserId: number, currentUserId: number): Promise<number | null> => {
+  async getChats(): Promise<any[]> {
     try {
-      // Unfortunately, we can't query for connection ID directly from frontend
-      // The backend would need to provide an endpoint or return connection IDs
-      // For now, we'll return null and the accept/decline will fail
-      // This is a known limitation that requires backend changes
-      console.warn('Cannot get connection ID from user ID - backend limitation');
-      return null;
-    } catch (err) {
-      console.error('Error getting connection ID:', err);
-      return null;
+      const response = await this.api.get('/chats');
+      return response.data || [];
+    } catch (error: any) {
+      // If 404 or error, return empty array
+      if (error.response?.status === 404) {
+        return [];
+      }
+      console.error('Error fetching chats:', error);
+      return [];
     }
-  },
+  }
 
-  // Note: Backend expects connection ID, but we often only have user ID
-  // This is a limitation that may need backend partner to fix
-  acceptConnection: async (connectionIdOrUserId: number, otherUserId?: number): Promise<void> => {
-    // Backend expects connection ID, but we may only have user ID
-    // If we have otherUserId, we can try to find the connection ID
-    // For now, we'll try with the provided value - if it's a user ID, backend will reject
-    // TODO: Backend should be updated to either:
-    // 1. Return connection IDs along with user IDs in /api/connections/requests
-    // 2. Accept user IDs instead of connection IDs for accept/decline
-    await api.post(`/api/connections/${connectionIdOrUserId}/accept`);
-  },
-
-  declineConnection: async (connectionIdOrUserId: number, otherUserId?: number): Promise<void> => {
-    // Backend expects connection ID, but we may only have user ID
-    // If we have otherUserId, we can try to find the connection ID
-    // For now, we'll try with the provided value - if it's a user ID, backend will reject
-    // TODO: Backend should be updated to either:
-    // 1. Return connection IDs along with user IDs in /api/connections/requests
-    // 2. Accept user IDs instead of connection IDs for accept/decline
-    await api.post(`/api/connections/${connectionIdOrUserId}/decline`);
-  },
-
-  disconnectUser: async (userId: number): Promise<void> => {
-    // Backend disconnect endpoint accepts user ID (not connection ID)
-    await api.delete(`/api/connections/${userId}`);
-  },
-};
-
-// Messages/Chat API
-export interface MessageResponse {
-  id: number;
-  sender_id: number;
-  receiver_id: number;
-  content: string;
-  read: boolean;
-  read_at?: string;
-  created_at: string;
+  async getUserOnlineStatus(userId: string): Promise<{ user_id: string; is_online: boolean }> {
+    const response = await this.api.get(`/users/${userId}/online`);
+    return response.data;
+  }
 }
 
-export interface ChatListResponse {
-  user_id: number;
-  other_user_id: number;
-  last_message_id?: number;
-  last_message_at?: string;
-  unread_count: number;
-}
+export const api = new ApiService();
 
-export interface SendMessageRequest {
-  receiver_id: number;
-  content: string;
-}
-
-export const messagesAPI = {
-  getChats: async (): Promise<ChatListResponse[]> => {
-    const response = await api.get('/api/messages/chats');
-    return response.data;
-  },
-
-  getMessages: async (otherUserId: number, page: number = 1, limit: number = 50): Promise<{
-    messages: MessageResponse[];
-    total: number;
-    page: number;
-    limit: number;
-  }> => {
-    const response = await api.get(`/api/messages/${otherUserId}?page=${page}&limit=${limit}`);
-    return response.data;
-  },
-
-  sendMessage: async (data: SendMessageRequest): Promise<MessageResponse> => {
-    const response = await api.post('/api/messages', data);
-    return response.data;
-  },
-
-  markAsRead: async (messageId: number): Promise<void> => {
-    await api.put(`/api/messages/${messageId}/read`);
-  },
-};
-
-export default api;
