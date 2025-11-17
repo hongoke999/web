@@ -8,6 +8,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<User | null>;
   isAuthenticated: boolean;
 }
 
@@ -17,43 +18,74 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const persistUser = (userData: User | null) => {
+    if (userData) {
+      localStorage.setItem('user', JSON.stringify(userData));
+    } else {
+      localStorage.removeItem('user');
+    }
+  };
+
   useEffect(() => {
     const initAuth = async () => {
       const token = localStorage.getItem('token');
       const storedUser = localStorage.getItem('user');
-      
-      if (token && storedUser) {
+
+      if (storedUser) {
         try {
-          const userData = JSON.parse(storedUser);
-          setUser(userData);
-          // Verify token is still valid
-          await api.getMe();
-        } catch (error) {
+          setUser(JSON.parse(storedUser));
+        } catch {
+          localStorage.removeItem('user');
+        }
+      }
+
+      if (token) {
+        try {
+          const current = await api.getMe();
+          setUser(current);
+          persistUser(current);
+        } catch {
           localStorage.removeItem('token');
           localStorage.removeItem('user');
           setUser(null);
         }
+      } else if (!storedUser) {
+        setUser(null);
       }
+
       setLoading(false);
     };
 
     initAuth();
   }, []);
 
+  const refreshUser = async () => {
+    try {
+      const current = await api.getMe();
+      setUser(current);
+      persistUser(current);
+      return current;
+    } catch (error) {
+      setUser(null);
+      persistUser(null);
+      throw error;
+    }
+  };
+
   const login = async (email: string, password: string) => {
     await api.login({ email, password });
-    const userData = await api.getMe();
-    setUser(userData);
+    await refreshUser();
   };
 
   const register = async (email: string, password: string) => {
     await api.register({ email, password });
-    const userData = await api.getMe();
-    setUser(userData);
+    await refreshUser();
   };
 
   const logout = async () => {
     await api.logout();
+    localStorage.removeItem('token');
+    persistUser(null);
     setUser(null);
   };
 
@@ -65,6 +97,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         login,
         register,
         logout,
+        refreshUser,
         isAuthenticated: !!user,
       }}
     >
