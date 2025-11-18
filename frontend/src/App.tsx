@@ -9,7 +9,7 @@ import Recommendations from './pages/Recommendations';
 import Connections from './pages/Connections';
 import Messages from './pages/Messages';
 import UserProfile from './pages/UserProfile';
-import Layout from './components/Layout';
+import Layout from './layout/Layout';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, loading } = useAuth();

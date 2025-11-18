@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -58,13 +58,22 @@ const getNearestSeedCity = (lat: number | null, lon: number | null) => {
 
 const ProfileSetup: React.FC = () => {
   const navigate = useNavigate();
-  const { user: currentUser } = useAuth();
+  const { 
+    user: currentUser, 
+    profile: authProfile,
+    bio: authBio,
+    refreshUser,
+    refreshProfile,
+  } = useAuth();
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [currentProfile, setCurrentProfile] = useState<any>(null);
   const [currentBio, setCurrentBio] = useState<any>(null);
   const [manualCity, setManualCity] = useState<string>('');
+  const [pictureStatus, setPictureStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [uploadingPicture, setUploadingPicture] = useState(false);
+  const [selectedFileName, setSelectedFileName] = useState('');
   
   const [formData, setFormData] = useState({
     username: '',
@@ -81,12 +90,71 @@ const ProfileSetup: React.FC = () => {
 
   const [latitude, setLatitude] = useState<number | null>(null);
   const [longitude, setLongitude] = useState<number | null>(null);
-  const [locationError, setLocationError] = useState('');
+
+  const loadProfile = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [userData, profileResponse, bioResponse] = await Promise.all([
+        api.getMe().catch(() => currentUser ?? null),
+        api.getMyProfile().catch(() => authProfile ?? null),
+        api.getMyBio().catch(() => authBio ?? null),
+      ]);
+
+      const resolvedProfile = profileResponse || authProfile || null;
+      const resolvedBio = bioResponse || authBio || null;
+
+      if (userData || resolvedProfile) {
+        setCurrentProfile({ ...userData, ...resolvedProfile });
+      }
+      
+      if (resolvedBio) {
+        setCurrentBio(resolvedBio);
+      }
+
+      const listToString = (items?: string[]) => (items && items.length > 0 ? items.join(', ') : '');
+      const resolvedUsername =
+        resolvedProfile?.username ||
+        currentUser?.username ||
+        userData?.username ||
+        '';
+
+      const cleanedResolvedUsername = cleanUsername(resolvedUsername) || resolvedUsername;
+
+      setFormData({
+        username: cleanedResolvedUsername,
+        first_name: resolvedProfile?.first_name || '',
+        last_name: resolvedProfile?.last_name || '',
+        about_me: resolvedProfile?.about_me || '',
+        interests: listToString(resolvedBio?.interests),
+        hobbies: listToString(resolvedBio?.hobbies),
+        music_genres: listToString(resolvedBio?.music_genres),
+        food_types: listToString(resolvedBio?.food_types),
+        looking_for: listToString(resolvedBio?.looking_for),
+        max_radius_km: (resolvedBio?.max_radius_km ?? 50).toString(),
+      });
+
+      const resolvedLatitude = resolvedProfile?.latitude ?? resolvedBio?.latitude ?? null;
+      const resolvedLongitude = resolvedProfile?.longitude ?? resolvedBio?.longitude ?? null;
+
+      if (resolvedLatitude !== null && resolvedLongitude !== null) {
+        setLatitude(resolvedLatitude);
+        setLongitude(resolvedLongitude);
+        const nearestCity = getNearestSeedCity(resolvedLatitude, resolvedLongitude);
+        if (nearestCity) {
+          setManualCity(nearestCity);
+        }
+      }
+    } catch (err) {
+      console.error('Error loading profile:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser, authProfile, authBio]);
 
   useEffect(() => {
     loadProfile();
     getLocation();
-  }, []);
+  }, [loadProfile]);
 
   useEffect(() => {
     if (latitude !== null && longitude !== null) {
@@ -105,68 +173,10 @@ const ProfileSetup: React.FC = () => {
           setLongitude(position.coords.longitude);
           setManualCity('');
         },
-        () => {
-          setLocationError('Location access denied. You can still set your location manually.');
-        }
+        () => {}
       );
     } else {
-      setLocationError('Geolocation is not supported by your browser.');
-    }
-  };
-
-  const loadProfile = async () => {
-    setLoading(true);
-    try {
-      const [userData, profile, bio] = await Promise.all([
-        api.getMe().catch(() => null),
-        api.getMyProfile().catch(() => null),
-        api.getMyBio().catch(() => null),
-      ]);
-
-      // Store current profile and bio for display
-      if (userData || profile) {
-        setCurrentProfile({ ...userData, ...profile });
-      }
-      
-      if (bio) {
-        setCurrentBio(bio);
-      }
-
-      const listToString = (items?: string[]) => (items && items.length > 0 ? items.join(', ') : '');
-      const resolvedUsername =
-        profile?.username ||
-        currentUser?.username ||
-        userData?.username ||
-        '';
-
-      setFormData({
-        username: resolvedUsername,
-        first_name: profile?.first_name || '',
-        last_name: profile?.last_name || '',
-        about_me: profile?.about_me || '',
-        interests: listToString(bio?.interests),
-        hobbies: listToString(bio?.hobbies),
-        music_genres: listToString(bio?.music_genres),
-        food_types: listToString(bio?.food_types),
-        looking_for: listToString(bio?.looking_for),
-        max_radius_km: (bio?.max_radius_km ?? 50).toString(),
-      });
-
-      const resolvedLatitude = profile?.latitude ?? bio?.latitude ?? null;
-      const resolvedLongitude = profile?.longitude ?? bio?.longitude ?? null;
-
-      if (resolvedLatitude !== null && resolvedLongitude !== null) {
-        setLatitude(resolvedLatitude);
-        setLongitude(resolvedLongitude);
-        const nearestCity = getNearestSeedCity(resolvedLatitude, resolvedLongitude);
-        if (nearestCity) {
-          setManualCity(nearestCity);
-        }
-      }
-    } catch (err) {
-      console.error('Error loading profile:', err);
-    } finally {
-      setLoading(false);
+      // Geolocation not supported; user can still choose city manually
     }
   };
 
@@ -183,7 +193,12 @@ const ProfileSetup: React.FC = () => {
     setSaving(true);
 
     try {
-      const username = formData.username || `${formData.first_name}${formData.last_name}`.toLowerCase() || 'user';
+      const username =
+        formData.username?.trim() ||
+        currentProfile?.username ||
+        currentUser?.username ||
+        `${formData.first_name}${formData.last_name}`.toLowerCase() ||
+        'user';
 
       await api.updateProfile({
         username,
@@ -200,6 +215,11 @@ const ProfileSetup: React.FC = () => {
         max_radius_km: parseInt(formData.max_radius_km) || 50,
       });
 
+      await Promise.all([
+        refreshProfile(),
+        refreshUser(),
+      ]);
+
       navigate('/');
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to save profile. Please try again.');
@@ -213,10 +233,29 @@ const ProfileSetup: React.FC = () => {
     if (!file) return;
 
     try {
-      await api.uploadProfilePicture(file);
-      window.location.reload();
+      setSelectedFileName(file.name);
+      setPictureStatus(null);
+      setUploadingPicture(true);
+      const { profile_picture } = await api.uploadProfilePicture(file);
+      const updatedUser = await refreshUser();
+      setCurrentProfile((prev: any) => {
+        const nextPicture = profile_picture || updatedUser?.profile_picture || prev?.profile_picture;
+        if (prev) {
+          return { ...prev, profile_picture: nextPicture };
+        }
+        if (updatedUser) {
+          return { ...updatedUser, profile_picture: nextPicture };
+        }
+        return { profile_picture: nextPicture };
+      });
+      setPictureStatus({ type: 'success', message: 'Profile picture updated!' });
     } catch (err) {
-      setError('Failed to upload picture');
+      setPictureStatus({ type: 'error', message: 'Failed to upload picture. Please try again.' });
+    } finally {
+      setUploadingPicture(false);
+      if (e.target) {
+        e.target.value = '';
+      }
     }
   };
 
@@ -491,41 +530,95 @@ const ProfileSetup: React.FC = () => {
         <form onSubmit={handleSubmit}>
         <div style={{ marginBottom: '1.5rem' }}>
           <label className="label">Profile Picture</label>
-          <input type="file" accept="image/*" onChange={handleFileUpload} />
-          <p style={{ fontSize: '0.875rem', color: 'var(--text-light)', marginTop: '0.5rem' }}>
-            Upload a profile picture (optional)
-          </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+            <div
+              style={{
+                width: '100px',
+                height: '100px',
+                borderRadius: '50%',
+                background:
+                  (currentProfile?.profile_picture && currentProfile.profile_picture !== '👤') ||
+                  (currentUser?.profile_picture && currentUser.profile_picture !== '👤')
+                    ? 'transparent'
+                    : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '2.5rem',
+                border: '3px solid rgba(255, 255, 255, 0.2)',
+                overflow: 'hidden',
+              }}
+            >
+              {(currentProfile?.profile_picture && currentProfile.profile_picture !== '👤') ||
+              (currentUser?.profile_picture && currentUser.profile_picture !== '👤') ? (
+                <img
+                  key={currentProfile?.profile_picture || currentUser?.profile_picture}
+                  src={currentProfile?.profile_picture || currentUser?.profile_picture}
+                  alt="Profile preview"
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  onError={(img) => {
+                    (img.target as HTMLImageElement).style.display = 'none';
+                  }}
+                />
+              ) : (
+                '👤'
+              )}
+            </div>
+            <div style={{ flex: '1 1 220px' }}>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleFileUpload}
+                disabled={uploadingPicture}
+                style={{ opacity: uploadingPicture ? 0.6 : 1 }}
+              />
+              <p style={{ fontSize: '0.875rem', color: 'var(--text-light)', marginTop: '0.35rem' }}>
+                Upload a profile picture (optional)
+              </p>
+              {selectedFileName && (
+                <p style={{ fontSize: '0.85rem', color: 'var(--text)' }}>Selected: {selectedFileName}</p>
+              )}
+              {pictureStatus && (
+                <p
+                  style={{
+                    fontSize: '0.85rem',
+                    color: pictureStatus.type === 'success' ? 'var(--success)' : 'var(--accent)',
+                    marginTop: '0.2rem',
+                  }}
+                >
+                  {pictureStatus.message}
+                </p>
+              )}
+            </div>
+          </div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
           <div>
-            <label className="label">Username *</label>
+            <label className="label">Username</label>
             <input
               type="text"
               className="input"
               value={formData.username}
               onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-              required
             />
           </div>
           <div>
-            <label className="label">First Name *</label>
+            <label className="label">First Name</label>
             <input
               type="text"
               className="input"
               value={formData.first_name}
               onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
-              required
             />
           </div>
           <div>
-            <label className="label">Last Name *</label>
+            <label className="label">Last Name</label>
             <input
               type="text"
               className="input"
               value={formData.last_name}
               onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
-              required
             />
           </div>
         </div>
@@ -622,9 +715,6 @@ const ProfileSetup: React.FC = () => {
               ))}
             </select>
           </div>
-          <p style={{ fontSize: '0.85rem', color: 'var(--text-light)', marginTop: '0.5rem' }}>
-            Pick any seeded city if browser access is blocked.
-          </p>
         </div>
         <div style={{ marginTop: '1rem', textAlign: 'center' }}>
           {latitude && longitude ? (

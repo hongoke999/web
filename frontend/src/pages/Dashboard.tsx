@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
-import { Bio, Profile } from '../types';
+import { Bio } from '../types';
+
+type RecommendationPreviewItem = { id: string; name: string; about?: string };
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -17,7 +19,7 @@ const Dashboard: React.FC = () => {
   const [profileComplete, setProfileComplete] = useState(0);
   const [recommendationCount, setRecommendationCount] = useState<number | null>(null);
   const [recommendationPreview, setRecommendationPreview] = useState<
-    { id: string; name: string; about?: string }[]
+    RecommendationPreviewItem[]
   >([]);
   const [recommendationLoading, setRecommendationLoading] = useState(true);
   const [recommendationError, setRecommendationError] = useState('');
@@ -36,7 +38,7 @@ const Dashboard: React.FC = () => {
       const previewIds = ids.slice(0, 3);
       if (previewIds.length > 0) {
         const previewProfiles = await Promise.all(
-          previewIds.map(async (id) => {
+          previewIds.map(async (id): Promise<RecommendationPreviewItem | null> => {
             try {
               const profile = await api.getUserProfile(id);
               const name = [profile.first_name, profile.last_name].filter(Boolean).join(' ').trim() || profile.username || 'View profile';
@@ -47,11 +49,10 @@ const Dashboard: React.FC = () => {
             }
           })
         );
-        setRecommendationPreview(
-          previewProfiles.filter(
-            (profile): profile is { id: string; name: string; about?: string } => profile !== null
-          )
+        const filteredPreviews = previewProfiles.filter(
+          (profile): profile is RecommendationPreviewItem => profile !== null
         );
+        setRecommendationPreview(filteredPreviews);
       } else {
         setRecommendationPreview([]);
       }
