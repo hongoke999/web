@@ -139,12 +139,159 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) GetMyProfile(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r)
-	h.getUserProfile(w, r, userID, userID)
+	
+	var profile models.ProfileResponse
+	var profilePicture sql.NullString
+	var firstName, lastName, aboutMe sql.NullString
+	var latitude, longitude sql.NullFloat64
+	
+	// Use LEFT JOIN and handle NULL values properly
+	err := h.db.QueryRow(`
+		SELECT 
+			COALESCE(p.user_id::text, u.id::text) as user_id,
+			COALESCE(p.username, u.id::text) as username,
+			COALESCE(p.first_name, '') as first_name, 
+			COALESCE(p.last_name, '') as last_name, 
+			COALESCE(p.about_me, '') as about_me, 
+			p.latitude, 
+			p.longitude, 
+			u.profile_picture
+		FROM users u
+		LEFT JOIN profiles p ON u.id = p.user_id
+		WHERE u.id = $1
+	`, userID).Scan(
+		&profile.ID, 
+		&profile.Username, 
+		&firstName, 
+		&lastName, 
+		&aboutMe, 
+		&latitude, 
+		&longitude, 
+		&profilePicture,
+	)
+
+	if err != nil {
+		log.Printf("Error fetching profile for user %s: %v", userID, err)
+		http.Error(w, "Error fetching profile", http.StatusInternalServerError)
+		return
+	}
+
+	// Handle NULL values
+	if firstName.Valid && firstName.String != "" {
+		profile.FirstName = &firstName.String
+	}
+	if lastName.Valid && lastName.String != "" {
+		profile.LastName = &lastName.String
+	}
+	if aboutMe.Valid && aboutMe.String != "" {
+		profile.AboutMe = &aboutMe.String
+	}
+	if latitude.Valid {
+		profile.Latitude = &latitude.Float64
+	}
+	if longitude.Valid {
+		profile.Longitude = &longitude.Float64
+	}
+
+	// Use placeholder avatar if no profile picture is set
+	var profilePicturePtr *string
+	if profilePicture.Valid && profilePicture.String != "" {
+		profilePicturePtr = &profilePicture.String
+	} else {
+		placeholder := "👤"
+		profilePicturePtr = &placeholder
+	}
+
+	// Add profile picture to the response
+	profileWithPicture := struct {
+		models.ProfileResponse
+		ProfilePicture *string `json:"profile_picture"`
+	}{
+		ProfileResponse: profile,
+		ProfilePicture:  profilePicturePtr,
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(profileWithPicture)
 }
 
 func (h *Handler) GetMyBio(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r)
-	h.getUserBio(w, r, userID, userID)
+	
+	var bio models.BioResponse
+	var profilePicture sql.NullString
+	var latitude, longitude sql.NullFloat64
+	
+	// FIXED: Corrected query to select exactly 9 columns that match the scan parameters
+	err := h.db.QueryRow(`
+		SELECT 
+			COALESCE(p.user_id::text, u.id::text) as user_id,
+			COALESCE(p.interests, '{}') as interests,
+			COALESCE(p.hobbies, '{}') as hobbies,
+			COALESCE(p.music_genres, '{}') as music_genres,
+			COALESCE(p.food_types, '{}') as food_types,
+			p.latitude, 
+			p.longitude, 
+			COALESCE(p.max_radius_km, 50) as max_radius_km,
+			COALESCE(p.looking_for, '{}') as looking_for
+		FROM users u
+		LEFT JOIN profiles p ON u.id = p.user_id
+		WHERE u.id = $1
+	`, userID).Scan(
+		&bio.ID, 
+		pq.Array(&bio.Interests), 
+		pq.Array(&bio.Hobbies),
+		pq.Array(&bio.MusicGenres), 
+		pq.Array(&bio.FoodTypes),
+		&latitude, 
+		&longitude, 
+		&bio.MaxRadiusKm,
+		pq.Array(&bio.LookingFor),
+	)
+
+	if err != nil {
+		log.Printf("Error fetching bio for user %s: %v", userID, err)
+		// For own bio, if error occurs, return empty bio
+		bio.ID = userID
+		bio.Interests = []string{}
+		bio.Hobbies = []string{}
+		bio.MusicGenres = []string{}
+		bio.FoodTypes = []string{}
+		bio.LookingFor = []string{}
+		bio.MaxRadiusKm = 50
+		profilePicture = sql.NullString{}
+		latitude = sql.NullFloat64{}
+		longitude = sql.NullFloat64{}
+	}
+
+	// Handle NULL location values
+	if latitude.Valid {
+		bio.Latitude = &latitude.Float64
+	}
+	if longitude.Valid {
+		bio.Longitude = &longitude.Float64
+	}
+
+	// Use placeholder avatar if no profile picture is set
+	var profilePicturePtr *string
+	if profilePicture.Valid && profilePicture.String != "" {
+		profilePicturePtr = &profilePicture.String
+	} else {
+		placeholder := "👤"
+		profilePicturePtr = &placeholder
+	}
+
+	// Add profile picture to the response
+	bioWithPicture := struct {
+		models.BioResponse
+		ProfilePicture *string `json:"profile_picture"`
+	}{
+		BioResponse:    bio,
+		ProfilePicture: profilePicturePtr,
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(bioWithPicture)
 }
 
 func (h *Handler) GetUser(w http.ResponseWriter, r *http.Request) {
@@ -177,8 +324,8 @@ func (h *Handler) getUserByID(w http.ResponseWriter, r *http.Request, targetUser
 		return
 	}
 
-	var username string
-	var profilePicture *string
+	var username sql.NullString
+	var profilePicture sql.NullString
 	err := h.db.QueryRow(`
 		SELECT COALESCE(p.username, u.id::text), u.profile_picture
 		FROM users u
@@ -191,18 +338,26 @@ func (h *Handler) getUserByID(w http.ResponseWriter, r *http.Request, targetUser
 		return
 	}
 
-	// Use placeholder avatar if no profile picture is set
-	profilePictureURL := profilePicture
-	if profilePictureURL == nil || *profilePictureURL == "" {
-		placeholder := "👤" // Unicode character for placeholder avatar
-		profilePictureURL = &placeholder
+	// Handle NULL username
+	usernameStr := targetUserID
+	if username.Valid {
+		usernameStr = username.String
+	}
+
+	// Handle NULL profile picture
+	var profilePicturePtr *string
+	if profilePicture.Valid && profilePicture.String != "" {
+		profilePicturePtr = &profilePicture.String
+	} else {
+		placeholder := "👤"
+		profilePicturePtr = &placeholder
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(models.UserResponse{
 		ID:             targetUserID,
-		Username:       username,
-		ProfilePicture: profilePictureURL,
+		Username:       usernameStr,
+		ProfilePicture: profilePicturePtr,
 	})
 }
 
@@ -217,13 +372,23 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 	}
 
 	var profile models.ProfileResponse
-	var profilePicture *string
+	var profilePicture sql.NullString
+	var firstName, lastName, aboutMe sql.NullString
+	var latitude, longitude sql.NullFloat64
 	var query string
 	
 	if isOwnProfile {
 		// Use LEFT JOIN for own profile - allows viewing even if profile row doesn't exist
 		query = `
-			SELECT COALESCE(p.user_id, u.id::text), COALESCE(p.username, u.id::text), p.first_name, p.last_name, p.about_me, p.latitude, p.longitude, u.profile_picture
+			SELECT 
+				COALESCE(p.user_id::text, u.id::text) as user_id,
+				COALESCE(p.username, u.id::text) as username,
+				COALESCE(p.first_name, '') as first_name, 
+				COALESCE(p.last_name, '') as last_name, 
+				COALESCE(p.about_me, '') as about_me, 
+				p.latitude, 
+				p.longitude, 
+				u.profile_picture
 			FROM users u
 			LEFT JOIN profiles p ON u.id = p.user_id
 			WHERE u.id = $1
@@ -231,31 +396,68 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 	} else {
 		// Use INNER JOIN for other users - profile must exist
 		query = `
-			SELECT p.user_id, p.username, p.first_name, p.last_name, p.about_me, p.latitude, p.longitude, u.profile_picture
+			SELECT 
+				p.user_id::text, 
+				p.username, 
+				COALESCE(p.first_name, '') as first_name, 
+				COALESCE(p.last_name, '') as last_name, 
+				COALESCE(p.about_me, '') as about_me, 
+				p.latitude, 
+				p.longitude, 
+				u.profile_picture
 			FROM profiles p
 			JOIN users u ON p.user_id = u.id
 			WHERE p.user_id = $1
 		`
 	}
 	
-	err := h.db.QueryRow(query, targetUserID).Scan(&profile.ID, &profile.Username, &profile.FirstName, &profile.LastName, &profile.AboutMe, &profile.Latitude, &profile.Longitude, &profilePicture)
+	err := h.db.QueryRow(query, targetUserID).Scan(
+		&profile.ID, 
+		&profile.Username, 
+		&firstName, 
+		&lastName, 
+		&aboutMe, 
+		&latitude, 
+		&longitude, 
+		&profilePicture,
+	)
 
 	if err != nil {
-		// For own profile, if no row found, return default profile
 		if isOwnProfile && err == sql.ErrNoRows {
+			// For own profile, if no row found, return default profile
 			profile.ID = targetUserID
 			profile.Username = targetUserID
-			profilePicture = nil
+			profilePicture = sql.NullString{}
 		} else {
 			http.NotFound(w, r)
 			return
 		}
 	}
 
+	// Handle NULL values
+	if firstName.Valid && firstName.String != "" {
+		profile.FirstName = &firstName.String
+	}
+	if lastName.Valid && lastName.String != "" {
+		profile.LastName = &lastName.String
+	}
+	if aboutMe.Valid && aboutMe.String != "" {
+		profile.AboutMe = &aboutMe.String
+	}
+	if latitude.Valid {
+		profile.Latitude = &latitude.Float64
+	}
+	if longitude.Valid {
+		profile.Longitude = &longitude.Float64
+	}
+
 	// Use placeholder avatar if no profile picture is set
-	if profilePicture == nil || *profilePicture == "" {
-		placeholder := "👤" // Unicode character for placeholder avatar
-		profilePicture = &placeholder
+	var profilePicturePtr *string
+	if profilePicture.Valid && profilePicture.String != "" {
+		profilePicturePtr = &profilePicture.String
+	} else {
+		placeholder := "👤"
+		profilePicturePtr = &placeholder
 	}
 
 	// Add profile picture to the response
@@ -264,7 +466,7 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 		ProfilePicture *string `json:"profile_picture"`
 	}{
 		ProfileResponse: profile,
-		ProfilePicture:  profilePicture,
+		ProfilePicture:  profilePicturePtr,
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -282,44 +484,92 @@ func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserI
 	}
 
 	var bio models.BioResponse
-	var profilePicture *string
+	var profilePicture sql.NullString
+	var latitude, longitude sql.NullFloat64
 	var query string
+	
 	if isOwnBio {
-		// For own bio, don't require is_complete
+		// For own bio, don't require is_complete - use LEFT JOIN
 		query = `
-			SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for, u.profile_picture
-			FROM profiles p
-			JOIN users u ON p.user_id = u.id
-			WHERE p.user_id = $1
+			SELECT 
+				COALESCE(p.user_id::text, u.id::text) as user_id,
+				COALESCE(p.interests, '{}') as interests,
+				COALESCE(p.hobbies, '{}') as hobbies,
+				COALESCE(p.music_genres, '{}') as music_genres,
+				COALESCE(p.food_types, '{}') as food_types,
+				p.latitude, 
+				p.longitude, 
+				COALESCE(p.max_radius_km, 50) as max_radius_km,
+				COALESCE(p.looking_for, '{}') as looking_for
+			FROM users u
+			LEFT JOIN profiles p ON u.id = p.user_id
+			WHERE u.id = $1
 		`
 	} else {
 		// For other users' bios, require is_complete = true
 		query = `
-			SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for, u.profile_picture
+			SELECT 
+				p.user_id::text,
+				p.interests,
+				p.hobbies,
+				p.music_genres,
+				p.food_types,
+				p.latitude, 
+				p.longitude, 
+				p.max_radius_km,
+				p.looking_for
 			FROM profiles p
 			JOIN users u ON p.user_id = u.id
 			WHERE p.user_id = $1 AND p.is_complete = true
 		`
 	}
 	
-	err := h.db.QueryRow(query, targetUserID).Scan(&bio.ID, pq.Array(&bio.Interests), pq.Array(&bio.Hobbies), 
-		pq.Array(&bio.MusicGenres), pq.Array(&bio.FoodTypes), &bio.Latitude, &bio.Longitude, &bio.MaxRadiusKm, pq.Array(&bio.LookingFor), &profilePicture)
+	err := h.db.QueryRow(query, targetUserID).Scan(
+		&bio.ID, 
+		pq.Array(&bio.Interests), 
+		pq.Array(&bio.Hobbies),
+		pq.Array(&bio.MusicGenres), 
+		pq.Array(&bio.FoodTypes),
+		&latitude, 
+		&longitude, 
+		&bio.MaxRadiusKm,
+		pq.Array(&bio.LookingFor),
+	)
 
 	if err != nil {
 		// For own bio, if no row found, return empty bio
 		if isOwnBio && err == sql.ErrNoRows {
 			bio.ID = targetUserID
-			profilePicture = nil
+			bio.Interests = []string{}
+			bio.Hobbies = []string{}
+			bio.MusicGenres = []string{}
+			bio.FoodTypes = []string{}
+			bio.LookingFor = []string{}
+			bio.MaxRadiusKm = 50
+			profilePicture = sql.NullString{}
+			latitude = sql.NullFloat64{}
+			longitude = sql.NullFloat64{}
 		} else {
 			http.NotFound(w, r)
 			return
 		}
 	}
 
+	// Handle NULL location values
+	if latitude.Valid {
+		bio.Latitude = &latitude.Float64
+	}
+	if longitude.Valid {
+		bio.Longitude = &longitude.Float64
+	}
+
 	// Use placeholder avatar if no profile picture is set
-	if profilePicture == nil || *profilePicture == "" {
-		placeholder := "👤" // Unicode character for placeholder avatar
-		profilePicture = &placeholder
+	var profilePicturePtr *string
+	if profilePicture.Valid && profilePicture.String != "" {
+		profilePicturePtr = &profilePicture.String
+	} else {
+		placeholder := "👤"
+		profilePicturePtr = &placeholder
 	}
 
 	// Add profile picture to the response
@@ -328,7 +578,7 @@ func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserI
 		ProfilePicture *string `json:"profile_picture"`
 	}{
 		BioResponse:    bio,
-		ProfilePicture: profilePicture,
+		ProfilePicture: profilePicturePtr,
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -709,7 +959,7 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 				score: score,
 				distance: distance,
 			})
-		}
+	}
 	}
 
 	// Sort by score (descending) and then by distance (ascending)

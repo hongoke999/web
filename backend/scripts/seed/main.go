@@ -169,6 +169,15 @@ func main() {
                 log.Fatal("DATABASE_URL environment variable is required")
         }
 
+        // Add binary_parameters=yes to prevent prepared statement caching issues
+        if !strings.Contains(dbURL, "binary_parameters=") {
+                if strings.Contains(dbURL, "?") {
+                        dbURL += "&binary_parameters=yes"
+                } else {
+                        dbURL += "?binary_parameters=yes"
+                }
+        }
+
         db, err := sql.Open("postgres", dbURL)
         if err != nil {
                 log.Fatalf("Failed to connect to database: %v", err)

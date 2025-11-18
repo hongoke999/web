@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
@@ -19,6 +20,15 @@ func main() {
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
 		log.Fatal("DATABASE_URL environment variable is required")
+	}
+
+	// Add binary_parameters=yes to prevent prepared statement caching issues
+	if !strings.Contains(dbURL, "binary_parameters=") {
+		if strings.Contains(dbURL, "?") {
+			dbURL += "&binary_parameters=yes"
+		} else {
+			dbURL += "?binary_parameters=yes"
+		}
 	}
 
 	db, err := sql.Open("postgres", dbURL)

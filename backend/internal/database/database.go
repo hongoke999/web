@@ -3,11 +3,30 @@ package database
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 
 	_ "github.com/lib/pq"
 )
 
 func Connect(dbURL string) (*sql.DB, error) {
+	// Add binary_parameters=yes to prevent prepared statement caching issues
+	if !strings.Contains(dbURL, "binary_parameters=") {
+		if strings.Contains(dbURL, "?") {
+			dbURL += "&binary_parameters=yes"
+		} else {
+			dbURL += "?binary_parameters=yes"
+		}
+	}
+	
+	// Ensure sslmode is set if not provided
+	if !strings.Contains(dbURL, "sslmode=") {
+		if strings.Contains(dbURL, "?") {
+			dbURL += "&sslmode=disable"
+		} else {
+			dbURL += "?sslmode=disable"
+		}
+	}
+
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		return nil, fmt.Errorf("error opening database: %w", err)
