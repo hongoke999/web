@@ -28,7 +28,7 @@ const Recommendations: React.FC = () => {
       const userIds = await api.getRecommendations();
       
       if (userIds.length === 0) {
-        setError('No recommendations available. Complete your profile to get matches!');
+        setRecommendations([]);
         setLoading(false);
         return;
       }
