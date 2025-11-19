@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { User, Profile, Bio } from '../types';
-import { cleanUsername, formatUsername } from '../utils/username';
 
 interface Recommendation {
   user: User;
@@ -15,6 +14,8 @@ const Recommendations: React.FC = () => {
   const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [connectLoading, setConnectLoading] = useState<string | null>(null);
+  const [dismissLoading, setDismissLoading] = useState<string | null>(null);
 
   useEffect(() => {
     loadRecommendations();
@@ -38,21 +39,33 @@ const Recommendations: React.FC = () => {
             const [user, profile, bio] = await Promise.all([
               api.getUser(id),
               api.getUserProfile(id),
-              api.getUserBio(id),
+              api.getUserBio(id).catch(() => {
+                return {
+                  id,
+                  interests: [],
+                  hobbies: [],
+                  music_genres: [],
+                  food_types: [],
+                  looking_for: [],
+                } as Bio;
+              }),
             ]);
             return { user, profile, bio };
-          } catch (err) {
-            console.error(`Error loading user ${id}:`, err);
+          } catch {
             return null;
           }
         })
       );
 
-      setRecommendations(
-        recommendationData.filter(
-          (r): r is Recommendation => r !== null && r.user !== null && r.profile !== null
-        )
+      const validRecommendations = recommendationData.filter(
+        (r): r is Recommendation => r !== null && r.user !== null && r.profile !== null
       );
+
+      setRecommendations(validRecommendations);
+      
+      if (validRecommendations.length === 0) {
+        setError('No valid recommendations found. Try refreshing or updating your profile.');
+      }
     } catch (err: any) {
       if (err.response?.status === 404) {
         setError('Please complete your profile to see recommendations.');
@@ -65,124 +78,203 @@ const Recommendations: React.FC = () => {
   };
 
   const handleConnect = async (userId: string) => {
+    setConnectLoading(userId);
     try {
       await api.requestConnection(userId);
-      setRecommendations((prev) => prev.filter((r) => r.user.id !== userId));
-    } catch (err) {
-      alert('Failed to send connection request');
+      setRecommendations(prev => prev.filter(rec => rec.user.id !== userId));
+    } catch (err: any) {
+      if (err.response?.status === 409) {
+        alert('Connection request already exists for this user.');
+      } else if (err.response?.status === 404) {
+        alert('User not found or profile not complete.');
+      } else {
+        alert('Failed to send connection request. Please try again.');
+      }
+    } finally {
+      setConnectLoading(null);
     }
   };
 
   const handleDismiss = async (userId: string) => {
+    setDismissLoading(userId);
     try {
       await api.dismissRecommendation(userId);
-      setRecommendations((prev) => prev.filter((r) => r.user.id !== userId));
-    } catch (err) {
-      console.error('Error dismissing:', err);
-      alert('Failed to dismiss recommendation');
+      setRecommendations(prev => prev.filter(rec => rec.user.id !== userId));
+    } catch (err: any) {
+      alert('Failed to dismiss recommendation. Please try again.');
+    } finally {
+      setDismissLoading(null);
     }
   };
 
+  const handleViewProfile = (userId: string) => {
+    navigate(`/users/${userId}`);
+  };
+
+  // Simple loading component
   if (loading) {
-    return <div className="loading">Loading recommendations...</div>;
+    return (
+      <div style={{ 
+        display: 'flex', 
+        justifyContent: 'center', 
+        alignItems: 'center', 
+        height: '50vh',
+        fontSize: '1.2rem',
+        color: '#666'
+      }}>
+        Loading recommendations...
+      </div>
+    );
   }
 
+  // Simple error component
   if (error) {
     return (
-      <div className="card slide-up" style={{ textAlign: 'center', maxWidth: '600px', margin: '0 auto' }}>
+      <div style={{ 
+        background: 'rgba(255, 255, 255, 0.05)',
+        border: '1px solid rgba(255, 255, 255, 0.1)',
+        borderRadius: '12px',
+        padding: '3rem 2rem',
+        textAlign: 'center', 
+        maxWidth: '600px', 
+        margin: '2rem auto',
+        backdropFilter: 'blur(10px)'
+      }}>
         <div style={{ fontSize: '4rem', marginBottom: '1rem' }}>✨</div>
-        <h2 className="gradient-text" style={{ fontSize: '2rem', marginBottom: '1rem' }}>
+        <h2 style={{ 
+          fontSize: '2rem', 
+          marginBottom: '1rem',
+          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+          WebkitBackgroundClip: 'text',
+          WebkitTextFillColor: 'transparent',
+          backgroundClip: 'text'
+        }}>
           {error.includes('Complete') ? 'Complete Your Profile' : 'No Recommendations'}
         </h2>
-        <p style={{ marginBottom: '2rem', color: 'var(--text-light)', fontSize: '1.1rem' }}>
+        <p style={{ marginBottom: '2rem', color: 'rgba(255, 255, 255, 0.7)', fontSize: '1.1rem' }}>
           {error.includes('Complete') 
             ? 'Fill out your profile to start discovering amazing people!' 
-            : 'Check back later for new matches!'}
+            : error}
         </p>
-        <button 
-          onClick={() => error.includes('Complete') ? navigate('/profile-setup') : loadRecommendations()} 
-          className="btn btn-primary"
-        >
-          {error.includes('Complete') ? 'Complete Profile' : 'Refresh'}
-        </button>
+        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <button 
+            onClick={() => error.includes('Complete') ? navigate('/profile-setup') : loadRecommendations()} 
+            className="btn btn-primary"
+          >
+            {error.includes('Complete') ? 'Complete Profile' : 'Try Again'}
+          </button>
+        </div>
       </div>
     );
   }
 
   if (recommendations.length === 0) {
     return (
-      <div className="card slide-up" style={{ textAlign: 'center', maxWidth: '600px', margin: '0 auto' }}>
+      <div style={{ 
+        background: 'rgba(255, 255, 255, 0.05)',
+        border: '1px solid rgba(255, 255, 255, 0.1)',
+        borderRadius: '12px',
+        padding: '3rem 2rem',
+        textAlign: 'center', 
+        maxWidth: '600px', 
+        margin: '2rem auto',
+        backdropFilter: 'blur(10px)'
+      }}>
         <div style={{ fontSize: '4rem', marginBottom: '1rem' }}>🔍</div>
-        <h2 className="gradient-text" style={{ fontSize: '2rem', marginBottom: '1rem' }}>
-          No Recommendations
+        <h2 style={{ 
+          fontSize: '2rem', 
+          marginBottom: '1rem',
+          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+          WebkitBackgroundClip: 'text',
+          WebkitTextFillColor: 'transparent',
+          backgroundClip: 'text'
+        }}>
+          No Recommendations Found
         </h2>
-        <p style={{ marginBottom: '2rem', color: 'var(--text-light)', fontSize: '1.1rem' }}>
-          Check back later for new matches!
+        <p style={{ marginBottom: '2rem', color: 'rgba(255, 255, 255, 0.7)', fontSize: '1.1rem' }}>
+          We couldn't find any matches based on your current preferences. 
+          Try updating your profile or adjusting your search radius.
         </p>
-        <button onClick={loadRecommendations} className="btn btn-secondary">
-          Refresh
-        </button>
+        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <button onClick={loadRecommendations} className="btn btn-primary">
+            Refresh
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="fade-in">
+    <div style={{ padding: '1rem', maxWidth: '1400px', margin: '0 auto' }}>
+      {/* Header */}
       <div style={{ 
         display: 'flex', 
         justifyContent: 'space-between', 
         alignItems: 'center', 
-        marginBottom: '2.5rem' 
+        marginBottom: '2.5rem',
+        flexWrap: 'wrap',
+        gap: '1rem'
       }}>
         <div>
-          <h1 
-            className="gradient-text"
-            style={{ 
-              fontSize: '3rem', 
-              fontWeight: '800',
-              marginBottom: '0.5rem',
-              letterSpacing: '-2px',
-            }}
-          >
+          <h1 style={{ 
+            fontSize: '3rem', 
+            fontWeight: '800',
+            marginBottom: '0.5rem',
+            letterSpacing: '-2px',
+            background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            backgroundClip: 'text'
+          }}>
             Discover People
           </h1>
-          <p style={{ color: 'var(--text-light)', fontSize: '1.1rem' }}>
+          <p style={{ color: 'rgba(255, 255, 255, 0.7)', fontSize: '1.1rem' }}>
             Find your perfect match based on shared interests
           </p>
         </div>
         <button 
           onClick={loadRecommendations} 
+          disabled={loading}
           className="btn btn-secondary"
           style={{ 
-            padding: '0.875rem 1.5rem',
             display: 'flex',
             alignItems: 'center',
             gap: '0.5rem',
+            opacity: loading ? 0.6 : 1,
           }}
         >
           <span>🔄</span>
-          <span>Refresh</span>
+          <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
         </button>
       </div>
 
+      {/* Recommendations Grid */}
       <div style={{ 
         display: 'grid', 
         gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', 
-        gap: '2rem' 
+        gap: '2rem'
       }}>
-        {recommendations.map((rec, index) => (
+        {recommendations.map((rec) => (
           <div 
             key={rec.user.id} 
-            className="card profile-card"
             style={{
-              animationDelay: `${index * 0.1}s`,
+              background: 'rgba(255, 255, 255, 0.05)',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
+              borderRadius: '16px',
+              padding: '1.5rem',
+              backdropFilter: 'blur(10px)',
+              boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)',
+              position: 'static',
+              transform: 'none',
+              overflow: 'visible'
             }}
           >
+            {/* User Info */}
             <div style={{ 
               display: 'flex', 
               alignItems: 'center', 
               gap: '1.25rem', 
-              marginBottom: '1.5rem' 
+              marginBottom: '1.5rem'
             }}>
               <div
                 style={{
@@ -198,7 +290,6 @@ const Recommendations: React.FC = () => {
                   fontSize: '2.5rem',
                   overflow: 'hidden',
                   border: '3px solid rgba(255, 255, 255, 0.2)',
-                  boxShadow: '0 10px 30px rgba(99, 102, 241, 0.3)',
                   flexShrink: 0,
                 }}
               >
@@ -224,29 +315,29 @@ const Recommendations: React.FC = () => {
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
+                  color: 'white'
                 }}>
                   {rec.profile.first_name} {rec.profile.last_name}
                 </h3>
-                {cleanUsername(rec.user.username) && (
-                  <p style={{ 
-                    color: 'var(--text-light)', 
-                    fontSize: '0.95rem',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}>
-                    {formatUsername(rec.user.username)}
-                  </p>
-                )}
+                <p style={{ 
+                  color: 'rgba(255, 255, 255, 0.7)', 
+                  fontSize: '0.95rem',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}>
+                  @{rec.user.username}
+                </p>
               </div>
             </div>
 
+            {/* About Me */}
             {rec.profile.about_me && (
               <p style={{ 
                 marginBottom: '1.25rem', 
                 fontSize: '0.95rem',
                 lineHeight: '1.6',
-                color: 'var(--text)',
+                color: 'rgba(255, 255, 255, 0.8)',
                 display: '-webkit-box',
                 WebkitLineClamp: 3,
                 WebkitBoxOrient: 'vertical',
@@ -256,6 +347,7 @@ const Recommendations: React.FC = () => {
               </p>
             )}
 
+            {/* Interests */}
             {rec.bio.interests && rec.bio.interests.length > 0 && (
               <div style={{ marginBottom: '1.25rem' }}>
                 <div style={{ 
@@ -266,12 +358,13 @@ const Recommendations: React.FC = () => {
                   {rec.bio.interests.slice(0, 3).map((interest, idx) => (
                     <span
                       key={idx}
-                      className="badge"
                       style={{
-                        background: 'rgba(99, 102, 241, 0.15)',
-                        borderColor: 'rgba(99, 102, 241, 0.3)',
-                        color: 'var(--primary-light)',
+                        background: 'rgba(99, 102, 241, 0.2)',
+                        border: '1px solid rgba(99, 102, 241, 0.3)',
+                        color: 'rgba(199, 210, 254, 1)',
                         fontSize: '0.85rem',
+                        padding: '0.4rem 0.75rem',
+                        borderRadius: '20px',
                       }}
                     >
                       {interest}
@@ -281,36 +374,77 @@ const Recommendations: React.FC = () => {
               </div>
             )}
 
+            {/* BUTTONS - Separate loading states for each action */}
             <div style={{ 
               display: 'flex', 
               gap: '0.75rem', 
               marginTop: '1.5rem',
-              flexWrap: 'wrap',
+              flexWrap: 'wrap'
             }}>
               <button
                 onClick={() => handleConnect(rec.user.id)}
+                disabled={connectLoading === rec.user.id || dismissLoading === rec.user.id}
                 className="btn btn-primary"
-                style={{ flex: '1 1 0', minWidth: '120px' }}
+                style={{ 
+                  flex: '1 1 0', 
+                  minWidth: '120px',
+                  opacity: (connectLoading === rec.user.id || dismissLoading === rec.user.id) ? 0.6 : 1
+                }}
               >
-                ✨ Connect
+                {connectLoading === rec.user.id ? 'Sending...' : '✨ Connect'}
               </button>
               <button
                 onClick={() => handleDismiss(rec.user.id)}
+                disabled={dismissLoading === rec.user.id || connectLoading === rec.user.id}
                 className="btn btn-secondary"
-                style={{ flex: '1 1 0', minWidth: '120px' }}
+                style={{ 
+                  flex: '1 1 0', 
+                  minWidth: '120px',
+                  opacity: (dismissLoading === rec.user.id || connectLoading === rec.user.id) ? 0.6 : 1
+                }}
               >
-                Dismiss
+                {dismissLoading === rec.user.id ? 'Dismissing...' : 'Dismiss'}
               </button>
               <button
-                onClick={() => navigate(`/users/${rec.user.id}`)}
+                onClick={() => handleViewProfile(rec.user.id)}
+                disabled={connectLoading === rec.user.id || dismissLoading === rec.user.id}
                 className="btn btn-secondary"
-                style={{ padding: '0.875rem 1.25rem' }}
+                style={{ 
+                  opacity: (connectLoading === rec.user.id || dismissLoading === rec.user.id) ? 0.6 : 1
+                }}
               >
                 View
               </button>
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Footer */}
+      <div style={{ 
+        marginTop: '3rem', 
+        paddingTop: '2rem', 
+        borderTop: '1px solid rgba(255, 255, 255, 0.1)',
+        textAlign: 'center'
+      }}>
+        <p style={{ color: 'rgba(255, 255, 255, 0.7)', marginBottom: '1rem' }}>
+          Showing {recommendations.length} recommendation{recommendations.length !== 1 ? 's' : ''}
+        </p>
+        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <button 
+            onClick={loadRecommendations} 
+            disabled={loading}
+            className="btn btn-secondary"
+          >
+            {loading ? 'Refreshing...' : 'Refresh Recommendations'}
+          </button>
+          <button 
+            onClick={() => navigate('/connections')}
+            className="btn btn-primary"
+          >
+            View My Connections
+          </button>
+        </div>
       </div>
     </div>
   );

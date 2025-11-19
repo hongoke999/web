@@ -218,7 +218,7 @@ class ApiService {
     await this.api.post(`/recommendations/${userId}/dismiss`);
   }
 
-  // Connections
+  // Connections - FIXED ENDPOINTS
   async getConnections(): Promise<string[]> {
     const response = await this.api.get('/connections');
     return response.data.ids || [];
@@ -277,7 +277,17 @@ class ApiService {
     const response = await this.api.get(`/users/${userId}/online`);
     return response.data;
   }
+
+  // Debug method to check API connectivity
+  async checkConnection(): Promise<boolean> {
+    try {
+      await this.api.get('/me');
+      return true;
+    } catch (error) {
+      console.error('API connection check failed:', error);
+      return false;
+    }
+  }
 }
 
 export const api = new ApiService();
-
