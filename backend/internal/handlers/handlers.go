@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
+	// "time"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
@@ -458,7 +458,8 @@ func (h *Handler) isRecommendedUser(viewerID, targetID string) bool {
 	}
 
 	score := h.calculateMatchScore(myProfile, targetProfile)
-	return score >= 0.2
+	// Lower threshold to allow more matches
+	return score >= 0.1
 }
 
 func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
@@ -481,27 +482,35 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		maxRadiusKm = *req.MaxRadiusKm
 	}
 
-	// Count exactly 5 biographical data points as required
+	// FIXED: Count exactly 5 biographical data points as required
+	// We need at least 5 of these fields to be non-empty
 	points := 0
-	biographicalFields := []bool{
-		req.FirstName != nil && *req.FirstName != "",
-		req.LastName != nil && *req.LastName != "", 
-		req.AboutMe != nil && *req.AboutMe != "",
-		len(req.Interests) > 0,
-		len(req.Hobbies) > 0,
-		len(req.MusicGenres) > 0,
-		len(req.FoodTypes) > 0,
-		len(req.LookingFor) > 0,
-		req.Latitude != nil && req.Longitude != nil,
+	biographicalFields := []int{
+		countNonEmptyStrings(req.Interests),
+		countNonEmptyStrings(req.Hobbies),
+		countNonEmptyStrings(req.MusicGenres),
+		countNonEmptyStrings(req.FoodTypes),
+		countNonEmptyStrings(req.LookingFor),
 	}
 	
-	for _, field := range biographicalFields {
-		if field {
+	for _, count := range biographicalFields {
+		if count > 0 {
 			points++
-			if points >= 5 {
-				break
-			}
 		}
+	}
+	
+	// Also count personal info fields
+	if req.FirstName != nil && *req.FirstName != "" {
+		points++
+	}
+	if req.LastName != nil && *req.LastName != "" {
+		points++
+	}
+	if req.AboutMe != nil && *req.AboutMe != "" {
+		points++
+	}
+	if req.Latitude != nil && req.Longitude != nil {
+		points++
 	}
 	
 	isComplete := points >= 5
@@ -553,6 +562,17 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"message": "Profile updated successfully"})
+}
+
+// Helper function to count non-empty strings in an array
+func countNonEmptyStrings(arr []string) int {
+	count := 0
+	for _, item := range arr {
+		if strings.TrimSpace(item) != "" {
+			count++
+		}
+	}
+	return count
 }
 
 func (h *Handler) UpdateLocation(w http.ResponseWriter, r *http.Request) {
@@ -742,7 +762,8 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 		score := h.calculateMatchScore(myProfile, profile)
 		distance := haversineDistance(*myProfile.Latitude, *myProfile.Longitude, *profile.Latitude, *profile.Longitude)
 		
-		if score >= 0.2 {
+		// Lower threshold to allow more matches
+		if score >= 0.1 {
 			candidates = append(candidates, scoredUser{
 				userID: profile.UserID, 
 				score: score,
@@ -787,8 +808,10 @@ func (h *Handler) calculateMatchScore(myProfile, otherProfile models.Profile) fl
 	score += musicMatch * 0.2
 	score += foodMatch * 0.1
 
+	// Add bonus for mutual "looking_for" matches
 	myLookingForMatch := calculateArrayOverlap(myProfile.LookingFor, otherProfile.LookingFor)
-	score += myLookingForMatch * 0.1
+	theirLookingForMatch := calculateArrayOverlap(otherProfile.LookingFor, myProfile.LookingFor)
+	score += (myLookingForMatch + theirLookingForMatch) * 0.05
 
 	return score
 }
@@ -875,7 +898,7 @@ func (h *Handler) GetConnectionRequests(w http.ResponseWriter, r *http.Request) 
 	userID := middleware.GetUserID(r)
 
 	rows, err := h.db.Query(`
-		SELECT requester_id, created_at
+		SELECT id, requester_id, receiver_id, status, created_at
 		FROM connections
 		WHERE receiver_id = $1 AND status = 'pending'
 		ORDER BY created_at DESC
@@ -887,22 +910,17 @@ func (h *Handler) GetConnectionRequests(w http.ResponseWriter, r *http.Request) 
 	}
 	defer rows.Close()
 
-	type Request struct {
-		RequesterID string    `json:"requester_id"`
-		CreatedAt   time.Time `json:"created_at"`
-	}
-
-	var requests []Request
+	var requests []models.Connection
 	for rows.Next() {
-		var req Request
-		if err := rows.Scan(&req.RequesterID, &req.CreatedAt); err != nil {
+		var req models.Connection
+		if err := rows.Scan(&req.ID, &req.RequesterID, &req.ReceiverID, &req.Status, &req.CreatedAt); err != nil {
 			continue
 		}
 		requests = append(requests, req)
 	}
 
 	if requests == nil {
-		requests = []Request{}
+		requests = []models.Connection{}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -919,7 +937,29 @@ func (h *Handler) SendConnectionRequest(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	_, err := h.db.Exec(`
+	// Check if receiver has complete profile
+	var receiverComplete bool
+	err := h.db.QueryRow("SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1", receiverID).Scan(&receiverComplete)
+	if err != nil || !receiverComplete {
+		http.Error(w, "User not found or profile not complete", http.StatusNotFound)
+		return
+	}
+
+	// Check if request already exists
+	var existingRequest bool
+	h.db.QueryRow(`
+		SELECT EXISTS(
+			SELECT 1 FROM connections 
+			WHERE ((requester_id = $1 AND receiver_id = $2) OR (requester_id = $2 AND receiver_id = $1))
+		)
+	`, userID, receiverID).Scan(&existingRequest)
+
+	if existingRequest {
+		http.Error(w, "Connection request already exists", http.StatusConflict)
+		return
+	}
+
+	_, err = h.db.Exec(`
 		INSERT INTO connections (requester_id, receiver_id, status)
 		VALUES ($1, $2, 'pending')
 	`, userID, receiverID)

@@ -121,18 +121,18 @@ const Connections: React.FC = () => {
     }
   };
 
-  const handleAccept = async (userId: string) => {
+  const handleAccept = async (requesterId: string) => {
     try {
-      await api.acceptConnection(userId);
+      await api.acceptConnection(requesterId);
       loadData();
     } catch (err) {
       alert('Failed to accept connection');
     }
   };
 
-  const handleReject = async (userId: string) => {
+  const handleReject = async (requesterId: string) => {
     try {
-      await api.rejectConnection(userId);
+      await api.rejectConnection(requesterId);
       loadData();
     } catch (err) {
       alert('Failed to reject connection');
@@ -371,4 +371,3 @@ const Connections: React.FC = () => {
 };
 
 export default Connections;
-
