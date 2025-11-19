@@ -27,7 +27,7 @@ const Recommendations: React.FC = () => {
       const userIds = await api.getRecommendations();
       
       if (userIds.length === 0) {
-        setError('No recommendations available. Complete your profile to get matches!');
+        setRecommendations([]);
         setLoading(false);
         return;
       }
@@ -114,10 +114,10 @@ const Recommendations: React.FC = () => {
       <div className="card slide-up" style={{ textAlign: 'center', maxWidth: '600px', margin: '0 auto' }}>
         <div style={{ fontSize: '4rem', marginBottom: '1rem' }}>🔍</div>
         <h2 className="gradient-text" style={{ fontSize: '2rem', marginBottom: '1rem' }}>
-          No Recommendations
+          No recommendation found
         </h2>
         <p style={{ marginBottom: '2rem', color: 'var(--text-light)', fontSize: '1.1rem' }}>
-          Check back later for new matches!
+          We couldn’t find any matches right now—check back later for new connections.
         </p>
         <button onClick={loadRecommendations} className="btn btn-secondary">
           Refresh
