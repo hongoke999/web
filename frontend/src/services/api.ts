@@ -7,7 +7,8 @@ import {
   LoginRequest, 
   RegisterRequest,
   ProfileUpdateRequest,
-  Message
+  Message,
+  LocationRequest
 } from '../types';
 
 class ApiService {
@@ -193,6 +194,10 @@ class ApiService {
     await this.api.put('/profile', data);
   }
 
+  async updateLocation(data: LocationRequest): Promise<void> {
+    await this.api.put('/profile/location', data);
+  }
+
   async uploadProfilePicture(file: File): Promise<{ profile_picture: string }> {
     const formData = new FormData();
     formData.append('picture', file);
@@ -218,7 +223,7 @@ class ApiService {
     await this.api.post(`/recommendations/${userId}/dismiss`);
   }
 
-  // Connections - FIXED ENDPOINTS
+  // Connections
   async getConnections(): Promise<string[]> {
     const response = await this.api.get('/connections');
     return response.data.ids || [];
@@ -254,21 +259,25 @@ class ApiService {
   }
 
   async sendMessage(userId: string, content: string): Promise<Message> {
-    // Send via WebSocket, but also have REST fallback if needed
     const response = await this.api.post(`/chats/${userId}/messages`, { content });
     return response.data;
   }
 
- async getChats(): Promise<any[]> {
-  try {
-    const response = await this.api.get('/chats');
-    return response.data.chats || [];
-  } catch (error: any) {
-    console.error('[API] Error fetching chats:', error.response?.status, error.response?.data);
-    throw error;
+  async markMessagesAsRead(senderId: string): Promise<void> {
+    await this.api.put(`/chats/${senderId}/messages/read`);
   }
-}
 
+  async getChats(): Promise<any[]> {
+    try {
+      const response = await this.api.get('/chats');
+      return response.data.chats || [];
+    } catch (error: any) {
+      console.error('[API] Error fetching chats:', error.response?.status, error.response?.data);
+      throw error;
+    }
+  }
+
+  // Online Status
   async getUserOnlineStatus(userId: string): Promise<{ user_id: string; is_online: boolean }> {
     const response = await this.api.get(`/users/${userId}/online`);
     return response.data;
@@ -281,6 +290,44 @@ class ApiService {
       return true;
     } catch (error) {
       console.error('API connection check failed:', error);
+      return false;
+    }
+  }
+
+  // Utility method to get full user data (user + profile + bio)
+  async getFullUserData(userId: string): Promise<{ user: User; profile: Profile; bio: Bio }> {
+    try {
+      const [user, profile, bio] = await Promise.all([
+        this.getUser(userId),
+        this.getUserProfile(userId),
+        this.getUserBio(userId).catch(() => null),
+      ]);
+      
+      return {
+        user,
+        profile,
+        bio: bio || {
+          id: userId,
+          interests: [],
+          hobbies: [],
+          music_genres: [],
+          food_types: [],
+          looking_for: [],
+        },
+      };
+    } catch (error) {
+      console.error(`[API] Error fetching full user data for ${userId}:`, error);
+      throw error;
+    }
+  }
+
+  // Check if users are connected
+  async checkConnectionStatus(userId: string): Promise<boolean> {
+    try {
+      const connections = await this.getConnections();
+      return connections.includes(userId);
+    } catch (error) {
+      console.error(`[API] Error checking connection status with ${userId}:`, error);
       return false;
     }
   }

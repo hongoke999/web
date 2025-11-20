@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { useWebSocket } from '../hooks/useWebSocket';
@@ -26,8 +26,8 @@ const Messages: React.FC = () => {
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const token = localStorage.getItem('token') ?? '';
-  const wsUrl = `ws://localhost:8080/api/ws?token=${encodeURIComponent(token)}`;
-  const { lastMessage, sendMessage: sendWS } = useWebSocket(wsUrl);
+  const wsUrl = token ? `ws://localhost:8080/ws?token=${encodeURIComponent(token)}` : null;
+  const { isConnected, lastMessage, sendMessage: sendWS } = useWebSocket(wsUrl);
 
   useEffect(() => {
     loadChats();
@@ -39,17 +39,6 @@ const Messages: React.FC = () => {
   useEffect(() => {
     if (lastMessage) {
       handleWebSocketMessage(lastMessage);
-      // Update online status if received
-      if (lastMessage.type === 'user_status') {
-        const statusData = lastMessage.payload;
-        setChats((prev) =>
-          prev.map((chat) =>
-            chat.user_id === statusData.user_id
-              ? { ...chat, is_online: statusData.is_online }
-              : chat
-          )
-        );
-      }
     }
   }, [lastMessage]);
 
@@ -65,17 +54,6 @@ const Messages: React.FC = () => {
     try {
       const chatsData = await api.getChats();
       setChats(chatsData);
-      // Update online status from WebSocket if available
-      if (lastMessage && lastMessage.type === 'user_status') {
-        const statusData = lastMessage.payload;
-        setChats((prev) =>
-          prev.map((chat) =>
-            chat.user_id === statusData.user_id
-              ? { ...chat, is_online: statusData.is_online }
-              : chat
-          )
-        );
-      }
     } catch (err) {
       console.error('Error loading chats:', err);
     }
@@ -120,15 +98,87 @@ const Messages: React.FC = () => {
   };
 
   const handleWebSocketMessage = (data: any) => {
-    if (data.type === 'message' && data.sender_id === selectedUserId) {
-      setMessages((prev) => [...prev, data]);
-      loadChats();
-    } else if (data.type === 'typing' && data.user_id === selectedUserId) {
+    console.log('WebSocket message received:', data);
+    
+    if (data.type === 'new_message') {
+      const messageData = data.payload;
+      if (messageData && 
+          ((messageData.sender_id === selectedUserId && messageData.receiver_id === currentUser?.id) ||
+           (messageData.receiver_id === selectedUserId && messageData.sender_id === currentUser?.id))) {
+        
+        const newMessage: Message = {
+          id: messageData.id,
+          sender_id: messageData.sender_id,
+          receiver_id: messageData.receiver_id,
+          content: messageData.content,
+          read: messageData.read || false,
+          created_at: new Date(messageData.created_at).toISOString(),
+        };
+        
+        // Check if this is our own message (sent by current user)
+        const isOwnMessage = messageData.sender_id === currentUser?.id;
+        
+        if (isOwnMessage) {
+          // For our own messages, check if we already have a temporary version
+          const existingTempMessageIndex = messages.findIndex(msg => 
+            msg.id.startsWith('temp-') && 
+            msg.content === newMessage.content &&
+            msg.sender_id === newMessage.sender_id
+          );
+          
+          if (existingTempMessageIndex !== -1) {
+            // Replace temporary message with real one
+            setMessages(prev => 
+              prev.map((msg, index) => 
+                index === existingTempMessageIndex ? newMessage : msg
+              )
+            );
+          } else {
+            // Add the real message (shouldn't happen normally)
+            setMessages(prev => [...prev, newMessage]);
+          }
+        } else {
+          // For incoming messages from other users, just add them
+          setMessages(prev => [...prev, newMessage]);
+        }
+        
+        loadChats();
+        
+        // Mark as read if it's from the other user
+        if (messageData.sender_id === selectedUserId) {
+          markAsRead(selectedUserId!);
+        }
+      }
+    } else if (data.type === 'typing' && data.payload.user_id === selectedUserId) {
       setTyping(true);
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
       }
       typingTimeoutRef.current = setTimeout(() => setTyping(false), 3000);
+    } else if (data.type === 'user_status') {
+      const statusData = data.payload;
+      setChats(prev =>
+        prev.map(chat =>
+          chat.user_id === statusData.user_id
+            ? { ...chat, is_online: statusData.is_online }
+            : chat
+        )
+      );
+    }
+  };
+
+  const markAsRead = async (senderId: string) => {
+    try {
+      await api.markMessagesAsRead(senderId);
+      setMessages(prev => 
+        prev.map(msg => 
+          msg.sender_id === senderId && !msg.read 
+            ? { ...msg, read: true } 
+            : msg
+        )
+      );
+    } catch (err) {
+      console.error('Error marking messages as read:', err);
     }
   };
 
@@ -137,29 +187,68 @@ const Messages: React.FC = () => {
     if (!message.trim() || !selectedUserId || sending) return;
 
     setSending(true);
-    try {
-      const newMessage = await api.sendMessage(selectedUserId, message);
-      setMessages((prev) => [...prev, newMessage]);
+    
+    // Try WebSocket first
+    if (isConnected) {
+      // Create temporary message for optimistic UI
+      const tempMessage: Message = {
+        id: 'temp-' + Date.now(),
+        sender_id: currentUser?.id || '',
+        receiver_id: selectedUserId,
+        content: message.trim(),
+        read: false,
+        created_at: new Date().toISOString(),
+      };
+      
+      // Add temporary message to display immediately
+      setMessages(prev => [...prev, tempMessage]);
+      
+      sendWS({
+        type: 'chat_message',
+        payload: {
+          receiver_id: selectedUserId,
+          content: message.trim(),
+        },
+      });
+      
       setMessage('');
-      loadChats();
-    } catch (err) {
-      alert('Failed to send message');
-    } finally {
-      setSending(false);
+    } else {
+      // Fallback to REST API
+      try {
+        const newMessage = await api.sendMessage(selectedUserId, message.trim());
+        setMessages(prev => [...prev, newMessage]);
+        setMessage('');
+        loadChats();
+      } catch (err) {
+        alert('Failed to send message');
+      }
     }
+    setSending(false);
   };
 
-  const handleTyping = () => {
-    if (selectedUserId) {
-      sendWS({ type: 'typing', user_id: selectedUserId });
+  const handleTyping = useCallback(() => {
+    if (selectedUserId && isConnected) {
+      sendWS({ 
+        type: 'typing', 
+        payload: {
+          receiver_id: selectedUserId,
+          is_typing: true
+        }
+      });
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
       }
       typingTimeoutRef.current = setTimeout(() => {
-        sendWS({ type: 'typing_stop', user_id: selectedUserId });
+        sendWS({ 
+          type: 'typing', 
+          payload: {
+            receiver_id: selectedUserId,
+            is_typing: false
+          }
+        });
       }, 1000);
     }
-  };
+  }, [selectedUserId, isConnected, sendWS]);
 
   const formatTime = (dateString: string) => {
     const date = new Date(dateString);
@@ -175,6 +264,21 @@ const Messages: React.FC = () => {
 
   return (
     <div style={{ display: 'flex', height: 'calc(100vh - 200px)', gap: '1rem' }}>
+      {/* Connection Status Indicator */}
+      <div style={{ 
+        position: 'fixed', 
+        top: '10px', 
+        right: '10px', 
+        padding: '5px 10px', 
+        borderRadius: '5px', 
+        background: isConnected ? 'var(--success)' : 'var(--accent)',
+        color: 'white',
+        fontSize: '12px',
+        zIndex: 1000
+      }}>
+        {isConnected ? '🟢 Connected' : '🔴 Disconnected'}
+      </div>
+
       {/* Chat List */}
       <div style={{ width: '300px', borderRight: '1px solid var(--border)', overflowY: 'auto' }}>
         <h3 style={{ padding: '1rem', borderBottom: '1px solid var(--border)' }}>Chats</h3>
@@ -381,6 +485,7 @@ const Messages: React.FC = () => {
                   style={{
                     alignSelf: msg.sender_id === currentUser?.id ? 'flex-end' : 'flex-start',
                     maxWidth: '70%',
+                    opacity: msg.id.startsWith('temp-') ? 0.7 : 1,
                   }}
                 >
                   <div
@@ -393,7 +498,7 @@ const Messages: React.FC = () => {
                   >
                     <p>{msg.content}</p>
                     <p style={{ fontSize: '0.75rem', opacity: 0.8, marginTop: '0.25rem' }}>
-                      {formatTime(msg.created_at)}
+                      {msg.id.startsWith('temp-') ? 'Sending...' : formatTime(msg.created_at)}
                     </p>
                   </div>
                 </div>
@@ -426,7 +531,7 @@ const Messages: React.FC = () => {
                 style={{ flex: 1 }}
               />
               <button type="submit" className="btn btn-primary" disabled={sending || !message.trim()}>
-                Send
+                {sending ? 'Sending...' : 'Send'}
               </button>
             </form>
           </>
@@ -437,4 +542,3 @@ const Messages: React.FC = () => {
 };
 
 export default Messages;
-

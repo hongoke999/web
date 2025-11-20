@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"log"
 	"matchme/backend/internal/auth"
-	"matchme/backend/internal/models"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/google/uuid"
 )
 
 const (
@@ -132,16 +132,24 @@ func (c *Client) readPump() {
 			break
 		}
 
-		var wsMsg models.WebSocketMessage
+		var wsMsg map[string]interface{}
 		if err := json.Unmarshal(message, &wsMsg); err != nil {
+			log.Printf("Error unmarshaling message: %v", err)
 			continue
 		}
 
-		switch wsMsg.Type {
+		messageType, ok := wsMsg["type"].(string)
+		if !ok {
+			continue
+		}
+
+		payload, _ := wsMsg["payload"].(map[string]interface{})
+
+		switch messageType {
 		case "chat_message":
-			c.handleChatMessage(wsMsg.Payload)
+			c.handleChatMessage(payload)
 		case "typing":
-			c.handleTyping(wsMsg.Payload)
+			c.handleTyping(payload)
 		case "ping":
 			c.handlePing()
 		}
@@ -191,50 +199,61 @@ func (c *Client) writePump() {
 func (c *Client) handleChatMessage(payload map[string]interface{}) {
 	receiverID, ok := payload["receiver_id"].(string)
 	if !ok {
+		log.Printf("Invalid receiver_id in chat message")
 		return
 	}
 
 	content, ok := payload["content"].(string)
 	if !ok || content == "" {
+		log.Printf("Invalid content in chat message")
 		return
 	}
 
 	// Check if users are connected using the hub's method
 	if !c.hub.AreUsersConnected(c.userID, receiverID) {
+		log.Printf("Users %s and %s are not connected", c.userID, receiverID)
 		return
 	}
 
 	var messageID string
+	var createdAt time.Time
 	err := c.db.QueryRow(`
-		INSERT INTO messages (sender_id, receiver_id, content, read, created_at)
-		VALUES ($1, $2, $3, false, CURRENT_TIMESTAMP)
-		RETURNING id
-	`, c.userID, receiverID, content).Scan(&messageID)
+		INSERT INTO messages (id, sender_id, receiver_id, content, read, created_at)
+		VALUES ($1, $2, $3, $4, false, CURRENT_TIMESTAMP)
+		RETURNING id, created_at
+	`, uuid.New().String(), c.userID, receiverID, content).Scan(&messageID, &createdAt)
 
 	if err != nil {
 		log.Printf("Error saving message: %v", err)
 		return
 	}
 
-	msg := models.WebSocketMessage{
-		Type: "new_message",
-		Payload: map[string]interface{}{
+	// Create properly formatted message for frontend
+	msg := map[string]interface{}{
+		"type": "new_message",
+		"payload": map[string]interface{}{
 			"id":          messageID,
 			"sender_id":   c.userID,
 			"receiver_id": receiverID,
 			"content":     content,
 			"read":        false,
-			"created_at":  time.Now().Format(time.RFC3339),
+			"created_at":  createdAt.Format(time.RFC3339),
 		},
 	}
 
-	msgBytes, _ := json.Marshal(msg)
+	msgBytes, err := json.Marshal(msg)
+	if err != nil {
+		log.Printf("Error marshaling message: %v", err)
+		return
+	}
 
-	// Send to sender
+	// Send to sender (confirm their own message)
 	c.send <- msgBytes
 
 	// Send to receiver if online
 	c.hub.SendToUser(receiverID, msgBytes)
+	
+	log.Printf("Message sent from %s to %s", c.userID, receiverID)
 }
 
 func (c *Client) handleTyping(payload map[string]interface{}) {
@@ -253,9 +272,9 @@ func (c *Client) handleTyping(payload map[string]interface{}) {
 		return
 	}
 
-	msg := models.WebSocketMessage{
-		Type: "typing",
-		Payload: map[string]interface{}{
+	msg := map[string]interface{}{
+		"type": "typing",
+		"payload": map[string]interface{}{
 			"user_id":    c.userID,
 			"is_typing":  isTyping,
 			"timestamp":  time.Now().Unix(),

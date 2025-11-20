@@ -72,6 +72,7 @@ export interface Message {
   sender_id: string;
   receiver_id: string;
   content: string;
+  read: boolean;
   created_at: string;
 }
 
@@ -83,5 +84,10 @@ export interface ChatPreview {
   last_message_time?: string;
   unread_count: number;
   is_online?: boolean;
+}
+
+export interface LocationRequest {
+  latitude: number;
+  longitude: number;
 }
 
