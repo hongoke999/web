@@ -250,7 +250,7 @@ class ApiService {
     return response.data;
   }
 
-  // Messages
+  // Messages - return messages in chronological order (oldest first)
   async getMessages(userId: string, page: number = 1, limit: number = 50): Promise<Message[]> {
     const response = await this.api.get(`/chats/${userId}/messages`, {
       params: { page, limit },

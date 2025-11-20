@@ -22,6 +22,7 @@ const Messages: React.FC = () => {
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const [typing, setTyping] = useState(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -44,7 +45,7 @@ const Messages: React.FC = () => {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages]);
+  }, [messages, typing]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -71,7 +72,8 @@ const Messages: React.FC = () => {
       setSelectedUser(userData);
       setSelectedProfile(profileData);
       setSelectedBio(bioData);
-      setMessages(messagesData.reverse());
+      // Keep messages in chronological order (oldest first, newest last)
+      setMessages(messagesData);
       setPage(1);
       setHasMore(messagesData.length === 50);
     } catch (err) {
@@ -86,7 +88,8 @@ const Messages: React.FC = () => {
     try {
       const newMessages = await api.getMessages(selectedUserId, page + 1, 50);
       if (newMessages.length > 0) {
-        setMessages((prev) => [...newMessages.reverse(), ...prev]);
+        // Prepend older messages to the beginning
+        setMessages((prev) => [...newMessages, ...prev]);
         setPage((prev) => prev + 1);
         setHasMore(newMessages.length === 50);
       } else {
@@ -105,6 +108,13 @@ const Messages: React.FC = () => {
       if (messageData && 
           ((messageData.sender_id === selectedUserId && messageData.receiver_id === currentUser?.id) ||
            (messageData.receiver_id === selectedUserId && messageData.sender_id === currentUser?.id))) {
+        
+        // Clear typing indicator immediately when a message is received
+        setTyping(false);
+        if (typingTimeoutRef.current) {
+          clearTimeout(typingTimeoutRef.current);
+          typingTimeoutRef.current = undefined;
+        }
         
         const newMessage: Message = {
           id: messageData.id,
@@ -134,11 +144,11 @@ const Messages: React.FC = () => {
               )
             );
           } else {
-            // Add the real message (shouldn't happen normally)
+            // Add the real message to the end
             setMessages(prev => [...prev, newMessage]);
           }
         } else {
-          // For incoming messages from other users, just add them
+          // For incoming messages from other users, add to the end
           setMessages(prev => [...prev, newMessage]);
         }
         
@@ -200,7 +210,7 @@ const Messages: React.FC = () => {
         created_at: new Date().toISOString(),
       };
       
-      // Add temporary message to display immediately
+      // Add temporary message to the end
       setMessages(prev => [...prev, tempMessage]);
       
       sendWS({
@@ -464,60 +474,90 @@ const Messages: React.FC = () => {
                 )}
               </div>
             </div>
+            
+            {/* Messages Container */}
             <div
+              ref={messagesContainerRef}
               style={{
                 flex: 1,
                 overflowY: 'auto',
                 padding: '1rem',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '0.5rem',
               }}
             >
               {hasMore && (
-                <button onClick={loadMoreMessages} className="btn btn-secondary" style={{ alignSelf: 'center' }}>
+                <button onClick={loadMoreMessages} className="btn btn-secondary" style={{ alignSelf: 'center', marginBottom: '1rem' }}>
                   Load More
                 </button>
               )}
-              {messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  style={{
-                    alignSelf: msg.sender_id === currentUser?.id ? 'flex-end' : 'flex-start',
-                    maxWidth: '70%',
-                    opacity: msg.id.startsWith('temp-') ? 0.7 : 1,
-                  }}
-                >
-                  <div
-                    style={{
-                      background: msg.sender_id === currentUser?.id ? 'var(--primary)' : 'var(--bg)',
-                      color: msg.sender_id === currentUser?.id ? 'white' : 'var(--text)',
-                      padding: '0.75rem',
-                      borderRadius: '0.75rem',
-                    }}
-                  >
-                    <p>{msg.content}</p>
-                    <p style={{ fontSize: '0.75rem', opacity: 0.8, marginTop: '0.25rem' }}>
-                      {msg.id.startsWith('temp-') ? 'Sending...' : formatTime(msg.created_at)}
-                    </p>
-                  </div>
+              
+              {/* Messages area with proper scrolling */}
+              <div style={{ 
+                flex: 1, 
+                display: 'flex', 
+                flexDirection: 'column',
+                minHeight: 0
+              }}>
+                {/* Messages list - this will scroll */}
+                <div style={{ 
+                  flex: 1,
+                  display: 'flex', 
+                  flexDirection: 'column',
+                  gap: '0.5rem',
+                  overflowY: 'auto',
+                  paddingBottom: '0.5rem'
+                }}>
+                  {messages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      style={{
+                        alignSelf: msg.sender_id === currentUser?.id ? 'flex-end' : 'flex-start',
+                        maxWidth: '70%',
+                        opacity: msg.id.startsWith('temp-') ? 0.7 : 1,
+                      }}
+                    >
+                      <div
+                        style={{
+                          background: msg.sender_id === currentUser?.id ? 'var(--primary)' : 'var(--bg)',
+                          color: msg.sender_id === currentUser?.id ? 'white' : 'var(--text)',
+                          padding: '0.75rem',
+                          borderRadius: '0.75rem',
+                        }}
+                      >
+                        <p style={{ margin: 0 }}>{msg.content}</p>
+                        <p style={{ fontSize: '0.75rem', opacity: 0.8, marginTop: '0.25rem', margin: 0 }}>
+                          {msg.id.startsWith('temp-') ? 'Sending...' : formatTime(msg.created_at)}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                  
+                  {/* Typing indicator inside scrollable area but always at bottom */}
+                  {typing && (
+                    <div style={{ 
+                      alignSelf: 'flex-start',
+                      marginTop: 'auto' // This pushes it to the bottom of the scrollable container
+                    }}>
+                      <div
+                        style={{
+                          background: 'var(--bg)',
+                          padding: '0.75rem',
+                          borderRadius: '0.75rem',
+                        }}
+                      >
+                        <span>💬 Typing...</span>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Invisible element to scroll to */}
+                  <div ref={messagesEndRef} />
                 </div>
-              ))}
-              {typing && (
-                <div style={{ alignSelf: 'flex-start' }}>
-                  <div
-                    style={{
-                      background: 'var(--bg)',
-                      padding: '0.75rem',
-                      borderRadius: '0.75rem',
-                    }}
-                  >
-                    <span>💬 Typing...</span>
-                  </div>
-                </div>
-              )}
-              <div ref={messagesEndRef} />
+              </div>
             </div>
+            
+            {/* Message Input */}
             <form onSubmit={handleSendMessage} style={{ padding: '1rem', borderTop: '1px solid var(--border)', display: 'flex', gap: '0.5rem' }}>
               <input
                 type="text"
