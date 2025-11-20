@@ -25,8 +25,8 @@ const Messages: React.FC = () => {
   const [typing, setTyping] = useState(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const token = localStorage.getItem('token');
-  const wsUrl = token ? `ws://localhost:8080/ws?token=${token}` : null;
+  const token = localStorage.getItem('token') ?? '';
+  const wsUrl = `ws://localhost:8080/api/ws?token=${encodeURIComponent(token)}`;
   const { lastMessage, sendMessage: sendWS } = useWebSocket(wsUrl);
 
   useEffect(() => {

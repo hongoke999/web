@@ -76,10 +76,11 @@ func main() {
 	auth.HandleFunc("/connections/disconnect/{id}", h.Disconnect).Methods("DELETE", "OPTIONS")
 
 	auth.HandleFunc("/chats", h.GetChats).Methods("GET", "OPTIONS")
-	auth.HandleFunc("/chats/{id}/messages", h.GetChatMessages).Methods("GET", "OPTIONS")
-	auth.HandleFunc("/chats/{id}/read", h.MarkMessagesAsRead).Methods("POST", "OPTIONS")
+    auth.HandleFunc("/chats/{id}/messages", h.GetChatMessages).Methods("GET", "OPTIONS")
+    auth.HandleFunc("/chats/{id}/messages", h.SendChatMessage).Methods("POST", "OPTIONS")
+    auth.HandleFunc("/chats/{id}/messages/read", h.MarkMessagesAsRead).Methods("PUT", "OPTIONS")
 
-	auth.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {
+	r.HandleFunc("/api/ws", func(w http.ResponseWriter, r *http.Request) {
 		websocket.ServeWs(hub, db, w, r)
 	})
 

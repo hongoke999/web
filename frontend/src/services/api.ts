@@ -259,19 +259,15 @@ class ApiService {
     return response.data;
   }
 
-  async getChats(): Promise<any[]> {
-    try {
-      const response = await this.api.get('/chats');
-      return response.data || [];
-    } catch (error: any) {
-      // If 404 or error, return empty array
-      if (error.response?.status === 404) {
-        return [];
-      }
-      console.error('Error fetching chats:', error);
-      return [];
-    }
+ async getChats(): Promise<any[]> {
+  try {
+    const response = await this.api.get('/chats');
+    return response.data.chats || [];
+  } catch (error: any) {
+    console.error('[API] Error fetching chats:', error.response?.status, error.response?.data);
+    throw error;
   }
+}
 
   async getUserOnlineStatus(userId: string): Promise<{ user_id: string; is_online: boolean }> {
     const response = await this.api.get(`/users/${userId}/online`);
