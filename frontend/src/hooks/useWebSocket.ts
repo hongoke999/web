@@ -6,12 +6,31 @@ export const useWebSocket = (url: string | null) => {
   const [lastMessage, setLastMessage] = useState<any>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
+  // Helper to rewrite /ws -> /api/ws and preserve host/query
+  const normalizeWsUrl = (raw: string): string => {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.pathname === '/ws' || parsed.pathname.startsWith('/ws/')) {
+        parsed.pathname = parsed.pathname.replace(/^\/ws/, '/api/ws');
+      }
+      return parsed.toString();
+    } catch {
+      if (raw.startsWith('/ws')) {
+        const loc = window.location;
+        const protocol = loc.protocol === 'https:' ? 'wss:' : 'ws:';
+        return `${protocol}//${loc.host}/api${raw}`;
+      }
+      return raw;
+    }
+  };
+
   useEffect(() => {
     if (!url) return;
 
     const connect = () => {
       try {
-        const ws = new WebSocket(url);
+        const finalUrl = normalizeWsUrl(url);
+        const ws = new WebSocket(finalUrl);
         
         ws.onopen = () => {
           setIsConnected(true);
@@ -67,4 +86,3 @@ export const useWebSocket = (url: string | null) => {
 
   return { socket, isConnected, lastMessage, sendMessage };
 };
-

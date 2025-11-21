@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	// "time"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
@@ -1056,83 +1056,108 @@ func (h *Handler) Disconnect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetChats(w http.ResponseWriter, r *http.Request) {
-	userID := middleware.GetUserID(r)
+    userID := middleware.GetUserID(r)
+    
+    log.Printf("[GetChats] Fetching chats for user: %s", userID)
 
-	rows, err := h.db.Query(`
-		WITH latest_messages AS (
-			SELECT DISTINCT ON (
-				CASE
-					WHEN sender_id = $1 THEN receiver_id
-					ELSE sender_id
-				END
-			)
-			CASE WHEN sender_id = $1 THEN receiver_id ELSE sender_id END as other_user_id,
-			content as last_message,
-			created_at as last_message_at
-			FROM messages
-			WHERE sender_id = $1 OR receiver_id = $1
-			ORDER BY
-				CASE WHEN sender_id = $1 THEN receiver_id ELSE sender_id END,
-				created_at DESC
-		),
-		unread_counts AS (
-			SELECT sender_id as other_user_id, COUNT(*) as unread_count
-			FROM messages
-			WHERE receiver_id = $1 AND read = false
-			GROUP BY sender_id
-		)
-		SELECT
-			lm.other_user_id,
-			COALESCE(p.username, ''),
-			COALESCE(u.profile_picture, '/uploads/default-avatar.png'),
-			lm.last_message,
-			lm.last_message_at,
-			COALESCE(uc.unread_count, 0)
-		FROM latest_messages lm
-		JOIN users u ON u.id = lm.other_user_id
-		LEFT JOIN profiles p ON p.user_id = lm.other_user_id
-		LEFT JOIN unread_counts uc ON uc.other_user_id = lm.other_user_id
-		WHERE EXISTS (
-			SELECT 1 FROM connections c
-			WHERE ((c.requester_id = $1 AND c.receiver_id = lm.other_user_id)
-				OR (c.requester_id = lm.other_user_id AND c.receiver_id = $1))
-			  AND c.status = 'accepted'
-		)
-		ORDER BY lm.last_message_at DESC
-	`, userID)
+    rows, err := h.db.Query(`
+        WITH user_connections AS (
+            SELECT CASE
+                WHEN requester_id = $1 THEN receiver_id
+                ELSE requester_id
+            END as connected_user_id
+            FROM connections
+            WHERE (requester_id = $1 OR receiver_id = $1) AND status = 'accepted'
+        ),
+        latest_messages AS (
+            SELECT DISTINCT ON (
+                CASE
+                    WHEN sender_id = $1 THEN receiver_id
+                    ELSE sender_id
+                END
+            )
+            CASE WHEN sender_id = $1 THEN receiver_id ELSE sender_id END as other_user_id,
+            content as last_message,
+            created_at as last_message_at
+            FROM messages
+            WHERE sender_id = $1 OR receiver_id = $1
+            ORDER BY
+                CASE WHEN sender_id = $1 THEN receiver_id ELSE sender_id END,
+                created_at DESC
+        ),
+        unread_counts AS (
+            SELECT sender_id as other_user_id, COUNT(*) as unread_count
+            FROM messages
+            WHERE receiver_id = $1 AND read = false
+            GROUP BY sender_id
+        )
+        SELECT
+            uc.connected_user_id,
+            COALESCE(p.username, u.id::text),
+            COALESCE(u.profile_picture, '/uploads/default-avatar.png'),
+            lm.last_message,
+            lm.last_message_at,
+            COALESCE(uc_unread.unread_count, 0)
+        FROM user_connections uc
+        JOIN users u ON u.id = uc.connected_user_id
+        LEFT JOIN profiles p ON p.user_id = uc.connected_user_id
+        LEFT JOIN latest_messages lm ON lm.other_user_id = uc.connected_user_id
+        LEFT JOIN unread_counts uc_unread ON uc_unread.other_user_id = uc.connected_user_id
+        ORDER BY lm.last_message_at DESC NULLS LAST, u.id
+    `, userID)
 
-	if err != nil {
-		http.Error(w, "Error fetching chats", http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
+    if err != nil {
+        log.Printf("[GetChats] Database query error: %v", err)
+        http.Error(w, "Error fetching chats", http.StatusInternalServerError)
+        return
+    }
+    defer rows.Close()
 
-	var chats []models.ChatPreview
-	for rows.Next() {
-		var chat models.ChatPreview
-		var profilePicture string
-		if err := rows.Scan(&chat.UserID, &chat.Username, &profilePicture,
-			&chat.LastMessage, &chat.LastMessageAt, &chat.UnreadCount); err != nil {
-			continue
-		}
-		// Use default avatar if no profile picture is set
-		if profilePicture == "" {
-			profilePicture = "/uploads/default-avatar.png"
-		}
-		chat.ProfilePicture = &profilePicture
-		
-		// Add online status from WebSocket hub
-		chat.IsOnline = h.hub.IsUserOnline(chat.UserID)
-		
-		chats = append(chats, chat)
-	}
+    type ChatPreview struct {
+        UserID       string  `json:"user_id"`
+        Username     string  `json:"username"`
+        ProfilePicture string `json:"profile_picture"`
+        LastMessage  *string `json:"last_message"`
+        LastMessageAt *string `json:"last_message_at"`
+        UnreadCount  int     `json:"unread_count"`
+        IsOnline     bool    `json:"is_online"`
+    }
 
-	if chats == nil {
-		chats = []models.ChatPreview{}
-	}
+    var chats []ChatPreview
+    for rows.Next() {
+        var chat ChatPreview
+        var lastMessage *string
+        var lastMessageAt *string
+        
+        if err := rows.Scan(&chat.UserID, &chat.Username, &chat.ProfilePicture,
+            &lastMessage, &lastMessageAt, &chat.UnreadCount); err != nil {
+            log.Printf("[GetChats] Row scan error: %v", err)
+            continue
+        }
+        
+        chat.LastMessage = lastMessage
+        chat.LastMessageAt = lastMessageAt
+        chat.IsOnline = h.hub.IsUserOnline(chat.UserID)
+        
+        chats = append(chats, chat)
+    }
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(chats)
+    if err = rows.Err(); err != nil {
+        log.Printf("[GetChats] Rows iteration error: %v", err)
+        http.Error(w, "Error reading chat data", http.StatusInternalServerError)
+        return
+    }
+
+    if chats == nil {
+        chats = []ChatPreview{}
+    }
+
+    log.Printf("[GetChats] Successfully fetched %d chats for user: %s", len(chats), userID)
+
+    w.Header().Set("Content-Type", "application/json")
+    json.NewEncoder(w).Encode(map[string]interface{}{
+        "chats": chats,
+    })
 }
 
 func (h *Handler) GetChatMessages(w http.ResponseWriter, r *http.Request) {
@@ -1207,6 +1232,58 @@ func (h *Handler) GetChatMessages(w http.ResponseWriter, r *http.Request) {
 		"page":     page,
 		"limit":    limit,
 	})
+}
+
+func (h *Handler) SendChatMessage(w http.ResponseWriter, r *http.Request) {
+    userID := middleware.GetUserID(r)
+    vars := mux.Vars(r)
+    receiverID := vars["id"]
+
+    if receiverID == "" {
+        http.Error(w, "Missing receiver ID", http.StatusBadRequest)
+        return
+    }
+
+    var req struct {
+        Content string `json:"content"`
+    }
+    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+        http.Error(w, "Invalid request body", http.StatusBadRequest)
+        return
+    }
+
+    if req.Content == "" {
+        http.Error(w, "Message content cannot be empty", http.StatusBadRequest)
+        return
+    }
+
+    log.Printf("[SendChatMessage] User %s sending message to %s", userID, receiverID)
+
+    var messageID string
+    var createdAt time.Time
+    err := h.db.QueryRow(`
+        INSERT INTO messages (id, sender_id, receiver_id, content, created_at, read)
+        VALUES ($1, $2, $3, $4, NOW(), false)
+        RETURNING id, created_at
+    `, uuid.New().String(), userID, receiverID, req.Content).Scan(&messageID, &createdAt)
+
+    if err != nil {
+        log.Printf("[SendChatMessage] Database error: %v", err)
+        http.Error(w, "Failed to save message", http.StatusInternalServerError)
+        return
+    }
+
+    message := models.Message{
+        ID:         messageID,
+        SenderID:   userID,
+        ReceiverID: receiverID,
+        Content:    req.Content,
+        CreatedAt:  createdAt,
+        Read:       false,
+    }
+
+    w.Header().Set("Content-Type", "application/json")
+    json.NewEncoder(w).Encode(message)
 }
 
 func (h *Handler) MarkMessagesAsRead(w http.ResponseWriter, r *http.Request) {

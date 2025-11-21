@@ -307,7 +307,7 @@ const Dashboard: React.FC = () => {
                   </div>
                   <button
                     className="btn btn-secondary"
-                    style={{ minWidth: '110px' }}
+                    style={{ minWidth: '110px', justifyContent: 'center' }}
                     onClick={() => navigate(`/users/${rec.id}`)}
                   >
                     View
@@ -324,14 +324,14 @@ const Dashboard: React.FC = () => {
                   : loadRecommendationCount()
               }
               className="btn btn-secondary"
-              style={{ flex: '1 1 140px' }}
+              style={{ flex: '1 1 140px', justifyContent: 'center' }}
             >
               {recommendationError?.includes('Complete') ? 'Complete Profile' : 'Refresh'}
             </button>
             <button
               onClick={() => navigate('/recommendations')}
               className="btn btn-primary"
-              style={{ flex: '1 1 140px' }}
+              style={{ flex: '1 1 140px', justifyContent: 'center' }}
               disabled={recommendationCount === 0 && !recommendationError}
             >
               View Recommendations
