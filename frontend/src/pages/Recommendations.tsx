@@ -22,13 +22,56 @@ const Recommendations: React.FC = () => {
   }, []);
 
   const loadRecommendations = async () => {
-    setLoading(true);
+        setLoading(true);
     setError('');
     try {
+      // First, check if the user's own profile is complete
+      try {
+        const [myProfile, myBio] = await Promise.all([
+          api.getMyProfile(),
+          api.getMyBio().catch(() => {
+            return {
+              id: '',
+              interests: [],
+              hobbies: [],
+              music_genres: [],
+              food_types: [],
+              looking_for: [],
+            };
+          }),
+        ]);
+
+        console.log('[Recommendations] My profile data:', myProfile);
+        console.log('[Recommendations] My bio data:', myBio);
+
+        // Check if profile is complete (has required fields)
+        const isProfileComplete = myProfile && 
+          myProfile.first_name?.trim() && 
+          (myBio?.interests?.length ?? 0) > 0 && 
+          (myBio?.hobbies?.length ?? 0) > 0 && 
+          (myBio?.looking_for?.length ?? 0) > 0;
+
+        console.log('[Recommendations] Is profile complete?', isProfileComplete);
+
+        if (!isProfileComplete) {
+          setError('Complete Your Profile');
+          setLoading(false);
+          return;
+        }
+      } catch (profileErr: any) {
+        if (profileErr.response?.status === 404) {
+          setError('Complete Your Profile');
+          setLoading(false);
+          return;
+        }
+        throw profileErr; // Re-throw if it's not a 404
+      }
+
+      // Load recommendations
       const userIds = await api.getRecommendations();
-      
+
       if (userIds.length === 0) {
-        setError('No recommendations available. Complete your profile to get matches!');
+        setError('No recommendations available! Try updating your profile');
         setLoading(false);
         return;
       }
@@ -51,7 +94,8 @@ const Recommendations: React.FC = () => {
               }),
             ]);
             return { user, profile, bio };
-          } catch {
+          } catch (err) {
+            console.warn(`[Recommendations] Failed to load data for user ID ${id}:`, err);
             return null;
           }
         })
@@ -62,13 +106,13 @@ const Recommendations: React.FC = () => {
       );
 
       setRecommendations(validRecommendations);
-      
+
       if (validRecommendations.length === 0) {
         setError('No valid recommendations found. Try refreshing or updating your profile.');
       }
     } catch (err: any) {
       if (err.response?.status === 404) {
-        setError('Please complete your profile to see recommendations.');
+        setError('Complete Your Profile');
       } else {
         setError('Failed to load recommendations. Please try again.');
       }
@@ -152,7 +196,7 @@ const Recommendations: React.FC = () => {
           {error.includes('Complete') ? 'Complete Your Profile' : 'No Recommendations'}
         </h2>
         <p style={{ marginBottom: '2rem', color: 'rgba(255, 255, 255, 0.7)', fontSize: '1.1rem' }}>
-          {error.includes('Complete') 
+          {error.includes('Complete Your Profile') 
             ? 'Fill out your profile to start discovering amazing people!' 
             : error}
         </p>
@@ -449,5 +493,4 @@ const Recommendations: React.FC = () => {
     </div>
   );
 };
-
 export default Recommendations;
