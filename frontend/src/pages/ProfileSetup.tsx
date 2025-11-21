@@ -74,7 +74,8 @@ const ProfileSetup: React.FC = () => {
   const [pictureStatus, setPictureStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [uploadingPicture, setUploadingPicture] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState('');
-  
+  const [showEditor, setShowEditor] = useState(false);
+
   const [formData, setFormData] = useState({
     username: '',
     first_name: '',
@@ -527,6 +528,16 @@ const ProfileSetup: React.FC = () => {
         >
           {currentProfile ? 'Edit Profile' : 'Profile Setup'}
         </h2>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => setShowEditor(!showEditor)}
+          style={{ marginBottom: '1rem' }}
+        > 
+          {showEditor ? 'Hide Editor' : 'Edit Profile'}
+        </button>
+
+        {showEditor && (
         <form onSubmit={handleSubmit}>
         <div style={{ marginBottom: '1.5rem' }}>
           <label className="label">Profile Picture</label>
@@ -693,10 +704,10 @@ const ProfileSetup: React.FC = () => {
           <label className="label" style={{ display: 'block', marginBottom: '0.5rem' }}>
             Set Location Manually
           </label>
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap'}}>
             <select
               className="input"
-              style={{ flex: '1 1 240px', minWidth: '200px' }}
+              style={{ flex: '1 1 240px', minWidth: '200px', background: 'rgba(83, 83, 83, 1)'}}
               value={manualCity}
               onChange={(e) => {
                 const selected = seedCities.find((city) => city.name === e.target.value);
@@ -752,6 +763,7 @@ const ProfileSetup: React.FC = () => {
           {saving ? 'Saving...' : 'Save Profile'}
         </button>
       </form>
+      )}
       </div>
     </div>
   );

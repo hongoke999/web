@@ -252,14 +252,14 @@ const Connections: React.FC = () => {
                     <button
                       onClick={() => navigate(`/messages?user=${conn.user.id}`)}
                       className="btn btn-primary"
-                      style={{ flex: 1 }}
+                      style={{ flex: 1, justifyContent: 'center' }}
                     >
                       Message
                     </button>
                     <button
                       onClick={() => navigate(`/users/${conn.user.id}`)}
                       className="btn btn-secondary"
-                      style={{ flex: 1 }}
+                      style={{ flex: 1, justifyContent: 'center' }}
                     >
                       View
                     </button>
