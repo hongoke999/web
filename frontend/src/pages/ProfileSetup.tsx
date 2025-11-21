@@ -704,10 +704,10 @@ const ProfileSetup: React.FC = () => {
           <label className="label" style={{ display: 'block', marginBottom: '0.5rem' }}>
             Set Location Manually
           </label>
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap'}}>
             <select
               className="input"
-              style={{ flex: '1 1 240px', minWidth: '200px' }}
+              style={{ flex: '1 1 240px', minWidth: '200px', background: 'rgba(83, 83, 83, 1)'}}
               value={manualCity}
               onChange={(e) => {
                 const selected = seedCities.find((city) => city.name === e.target.value);
