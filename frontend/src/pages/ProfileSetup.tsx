@@ -741,8 +741,8 @@ const ProfileSetup: React.FC = () => {
               }}
             >
               <span style={{ fontSize: '1.5rem' }}>📍</span>
-              <div style={{ textAlign: 'left' }}>
-                <p style={{ fontSize: '0.9rem', color: 'var(--text-light)', margin: 0 }}>
+              <div style={{ textAlign: 'left'}}>
+                <p style={{ fontSize: '0.9rem', color: 'var(--text-light)', margin: 0}}>
                   Based near
                 </p>
                 <p style={{ fontSize: '1.2rem', fontWeight: '700', margin: 0 }}>
@@ -758,10 +758,11 @@ const ProfileSetup: React.FC = () => {
         </div>
 
         {error && <div className="error" style={{ marginBottom: '1rem' }}>{error}</div>}
-
-        <button type="submit" className="btn btn-primary" disabled={saving} style={{ width: '100%' }}>
+        <div style={{ marginBottom: '1.5rem', marginTop: '2rem'}}>{
+        <button type="submit" className="btn btn-primary" disabled={saving} style={{ width: '100%'}}>
           {saving ? 'Saving...' : 'Save Profile'}
         </button>
+        }</div>
       </form>
       )}
       </div>
