@@ -332,7 +332,6 @@ const Dashboard: React.FC = () => {
               onClick={() => navigate('/recommendations')}
               className="btn btn-primary"
               style={{ flex: '1 1 140px', justifyContent: 'center' }}
-              disabled={recommendationCount === 0 && !recommendationError}
             >
               View Recommendations
             </button>
