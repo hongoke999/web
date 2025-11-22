@@ -440,7 +440,7 @@ const Recommendations: React.FC = () => {
               <button
                 onClick={() => handleDismiss(rec.user.id)}
                 disabled={dismissLoading === rec.user.id || connectLoading === rec.user.id}
-                className="btn btn-secondary"
+                className="btn btn-primary"
                 style={{ 
                   flex: '1 1 0', 
                   minWidth: '120px',
@@ -452,7 +452,7 @@ const Recommendations: React.FC = () => {
               <button
                 onClick={() => handleViewProfile(rec.user.id)}
                 disabled={connectLoading === rec.user.id || dismissLoading === rec.user.id}
-                className="btn btn-secondary"
+                className="btn btn-primary"
                 style={{ 
                   opacity: (connectLoading === rec.user.id || dismissLoading === rec.user.id) ? 0.6 : 1
                 }}
