@@ -13,6 +13,7 @@ const UserProfile: React.FC = () => {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [bio, setBio] = useState<Bio | null>(null);
   const [isOnline, setIsOnline] = useState<boolean | null>(null);
+  const [connectionStatus, setConnectionStatus] = useState<'none' | 'pending' | 'connected'>('none');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -36,14 +37,27 @@ const UserProfile: React.FC = () => {
       setProfile(profileData);
       setBio(bioData);
       
-      // Load online status if users are connected (not own profile)
+      // Load online status if not own profile
       if (!isOwn) {
         try {
           const statusResponse = await api.getUserOnlineStatus(userId);
           setIsOnline(statusResponse.is_online);
         } catch {
-          // User might not be connected, that's okay
           setIsOnline(null);
+        }
+
+        // Check if already connected by fetching connections
+        try {
+          const connections = await api.getConnections();
+          const isConnected = connections.some((conn: any) => 
+            conn.user_id === userId || conn.connected_user_id === userId
+          );
+          if (isConnected) {
+            setConnectionStatus('connected');
+          }
+        } catch {
+          // If can't fetch connections, default to 'none'
+          setConnectionStatus('none');
         }
       }
     } catch (err: any) {
@@ -61,9 +75,16 @@ const UserProfile: React.FC = () => {
     if (!id) return;
     try {
       await api.requestConnection(id);
+      setConnectionStatus('pending');
       alert('Connection request sent!');
     } catch (err: any) {
-      alert(err.response?.data?.error || 'Failed to send connection request');
+      if (err.response?.status === 409) {
+        alert('You have already sent a connection request to this user, or you are already connected.');
+        // Reload to get actual status
+        if (id) loadProfile(id);
+      } else {
+        alert(err.response?.data?.error || 'Failed to send connection request');
+      }
     }
   };
 
@@ -126,7 +147,7 @@ const UserProfile: React.FC = () => {
               '👤'
             )}
           </div>
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: 1, position: 'relative', zIndex: 1 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.75rem' }}>
               <h2 
                 className="gradient-text"
@@ -176,11 +197,45 @@ const UserProfile: React.FC = () => {
               </div>
             )}
             {!isOwnProfile && (
-              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem' }}>
-                <button onClick={handleConnect} className="btn btn-primary">
-                  ✨ Connect
-                </button>
-                <button onClick={handleMessage} className="btn btn-secondary">
+              <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem', position: 'relative', zIndex: 10 }}>
+                {connectionStatus === 'connected' ? (
+                  <button 
+                    className="btn btn-primary" 
+                    disabled
+                    style={{ 
+                      opacity: 0.7,
+                      cursor: 'not-allowed',
+                      pointerEvents: 'auto'
+                    }}
+                  >
+                    ✅ Connected
+                  </button>
+                ) : connectionStatus === 'pending' ? (
+                  <button 
+                    className="btn btn-primary" 
+                    disabled
+                    style={{ 
+                      opacity: 0.7,
+                      cursor: 'not-allowed',
+                      pointerEvents: 'auto'
+                    }}
+                  >
+                    ⏳ Request Pending
+                  </button>
+                ) : (
+                  <button 
+                    onClick={handleConnect} 
+                    className="btn btn-primary"
+                    style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                  >
+                    ✨ Connect
+                  </button>
+                )}
+                <button 
+                  onClick={handleMessage} 
+                  className="btn btn-secondary"
+                  style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                >
                   💬 Message
                 </button>
               </div>
@@ -189,7 +244,7 @@ const UserProfile: React.FC = () => {
               <button
                 onClick={() => navigate('/profile-setup')}
                 className="btn btn-secondary"
-                style={{ marginTop: '1.5rem' }}
+                style={{ marginTop: '1.5rem', pointerEvents: 'auto', cursor: 'pointer' }}
               >
                 ✏️ Edit Profile
               </button>
@@ -333,4 +388,3 @@ const UserProfile: React.FC = () => {
 };
 
 export default UserProfile;
-

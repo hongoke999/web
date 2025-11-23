@@ -277,7 +277,7 @@ const Messages: React.FC = () => {
       {/* Connection Status Indicator */}
       <div style={{ 
         position: 'fixed', 
-        top: '10px', 
+        top: '105px', 
         right: '10px', 
         padding: '5px 10px', 
         borderRadius: '5px', 

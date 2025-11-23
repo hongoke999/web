@@ -425,17 +425,26 @@ const Recommendations: React.FC = () => {
               marginTop: '1.5rem',
               flexWrap: 'wrap'
             }}>
-              <button
+               <button
                 onClick={() => handleConnect(rec.user.id)}
                 disabled={connectLoading === rec.user.id || dismissLoading === rec.user.id}
                 className="btn btn-primary"
                 style={{ 
                   flex: '1 1 0', 
                   minWidth: '120px',
-                  opacity: (connectLoading === rec.user.id || dismissLoading === rec.user.id) ? 0.6 : 1
+                  opacity: (connectLoading === rec.user.id || dismissLoading === rec.user.id) ? 0.6 : 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '0.5rem'
                 }}
               >
-                {connectLoading === rec.user.id ? 'Sending...' : '✨ Connect'}
+                {connectLoading === rec.user.id ? 'Sending...' : (
+                  <>
+                    <span>✨</span>
+                    <span>Connect</span>
+                  </>
+                )}
               </button>
               <button
                 onClick={() => handleDismiss(rec.user.id)}
