@@ -233,7 +233,7 @@ const UserProfile: React.FC = () => {
                 )}
                 <button 
                   onClick={handleMessage} 
-                  className="btn btn-primary"
+                  className="btn btn-secondary"
                   style={{ pointerEvents: 'auto', cursor: 'pointer' }}
                 >
                   💬 Message
