@@ -32,6 +32,217 @@ func New(db *sql.DB, hub *websocket.Hub) *Handler {
 	return &Handler{db: db, hub: hub}
 }
 
+// City coordinates for location selection
+var Cities = []models.City{
+	{Name: "New York", Latitude: 40.7128, Longitude: -74.0060},
+	{Name: "Los Angeles", Latitude: 34.0522, Longitude: -118.2437},
+	{Name: "Chicago", Latitude: 41.8781, Longitude: -87.6298},
+	{Name: "Houston", Latitude: 29.7604, Longitude: -95.3698},
+	{Name: "Phoenix", Latitude: 33.4484, Longitude: -112.0740},
+	{Name: "Philadelphia", Latitude: 39.9526, Longitude: -75.1652},
+	{Name: "San Antonio", Latitude: 29.4241, Longitude: -98.4936},
+	{Name: "San Diego", Latitude: 32.7157, Longitude: -117.1611},
+	{Name: "Dallas", Latitude: 32.7767, Longitude: -96.7970},
+	{Name: "San Jose", Latitude: 37.3382, Longitude: -121.8863},
+	{Name: "Austin", Latitude: 30.2672, Longitude: -97.7431},
+	{Name: "Jacksonville", Latitude: 30.3322, Longitude: -81.6557},
+	{Name: "Fort Worth", Latitude: 32.7555, Longitude: -97.3308},
+	{Name: "Columbus", Latitude: 39.9612, Longitude: -82.9988},
+	{Name: "Charlotte", Latitude: 35.2271, Longitude: -80.8431},
+	{Name: "San Francisco", Latitude: 37.7749, Longitude: -122.4194},
+	{Name: "Indianapolis", Latitude: 39.7684, Longitude: -86.1581},
+	{Name: "Seattle", Latitude: 47.6062, Longitude: -122.3321},
+	{Name: "Denver", Latitude: 39.7392, Longitude: -104.9903},
+	{Name: "Washington DC", Latitude: 38.9072, Longitude: -77.0369},
+}
+
+// NEW: Check if user's profile is complete
+func (h *Handler) IsProfileComplete(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r)
+
+	var isComplete bool
+	err := h.db.QueryRow("SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1", userID).Scan(&isComplete)
+	if err != nil {
+		// If no profile exists, it's not complete
+		isComplete = false
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"is_complete": isComplete,
+	})
+}
+
+// NEW: Get sent connection requests
+func (h *Handler) GetSentConnectionRequests(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r)
+
+	rows, err := h.db.Query(`
+		SELECT id, requester_id, receiver_id, status, created_at
+		FROM connections
+		WHERE requester_id = $1 AND status = 'pending'
+		ORDER BY created_at DESC
+	`, userID)
+
+	if err != nil {
+		http.Error(w, "Error fetching sent connection requests", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	var requests []models.Connection
+	for rows.Next() {
+		var req models.Connection
+		if err := rows.Scan(&req.ID, &req.RequesterID, &req.ReceiverID, &req.Status, &req.CreatedAt); err != nil {
+			continue
+		}
+		requests = append(requests, req)
+	}
+
+	if requests == nil {
+		requests = []models.Connection{}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(requests)
+}
+
+// NEW: Cancel sent connection request
+func (h *Handler) CancelConnectionRequest(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r)
+	vars := mux.Vars(r)
+	receiverID := vars["id"]
+
+	result, err := h.db.Exec(`
+		DELETE FROM connections
+		WHERE requester_id = $1 AND receiver_id = $2 AND status = 'pending'
+	`, userID, receiverID)
+
+	if err != nil {
+		http.Error(w, "Error canceling connection request", http.StatusInternalServerError)
+		return
+	}
+
+	rowsAffected, _ := result.RowsAffected()
+	if rowsAffected == 0 {
+		http.Error(w, "Connection request not found", http.StatusNotFound)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": "Connection request canceled"})
+}
+
+// GetCities returns the list of available cities for location selection
+func (h *Handler) GetCities(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"cities": Cities,
+	})
+}
+
+// SetLocationFromList allows users to set location by selecting from city list
+func (h *Handler) SetLocationFromList(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r)
+
+	var req struct {
+		CityName string `json:"city_name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+
+	// Find the selected city
+	var selectedCity *models.City
+	for _, city := range Cities {
+		if strings.EqualFold(city.Name, req.CityName) {
+			selectedCity = &city
+			break
+		}
+	}
+
+	if selectedCity == nil {
+		http.Error(w, "Invalid city selection", http.StatusBadRequest)
+		return
+	}
+
+	// Update profile with selected city coordinates
+	_, err := h.db.Exec(`
+		UPDATE profiles 
+		SET latitude = $1, longitude = $2, updated_at = CURRENT_TIMESTAMP
+		WHERE user_id = $3
+	`, selectedCity.Latitude, selectedCity.Longitude, userID)
+
+	if err != nil {
+		log.Printf("Error updating location from list: %v", err)
+		http.Error(w, "Error updating location", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"message":   "Location updated successfully",
+		"city":      selectedCity.Name,
+		"latitude":  selectedCity.Latitude,
+		"longitude": selectedCity.Longitude,
+	})
+}
+
+// GetMyLocation returns the current user's location information
+func (h *Handler) GetMyLocation(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r)
+
+	var latitude, longitude *float64
+	var cityName *string
+	
+	err := h.db.QueryRow(`
+		SELECT latitude, longitude
+		FROM profiles 
+		WHERE user_id = $1
+	`, userID).Scan(&latitude, &longitude)
+
+	if err != nil {
+		// Return empty location if not set
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"city_name": nil,
+			"latitude":  nil,
+			"longitude": nil,
+		})
+		return
+	}
+
+	// Find the closest city name
+	if latitude != nil && longitude != nil {
+		closestCity := h.findClosestCity(*latitude, *longitude)
+		cityName = &closestCity.Name
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"city_name": cityName,
+		"latitude":  latitude,
+		"longitude": longitude,
+	})
+}
+
+// findClosestCity finds the closest city to the given coordinates
+func (h *Handler) findClosestCity(lat, lon float64) models.City {
+	var closestCity models.City
+	minDistance := math.MaxFloat64
+
+	for _, city := range Cities {
+		distance := haversineDistance(lat, lon, city.Latitude, city.Longitude)
+		if distance < minDistance {
+			minDistance = distance
+			closestCity = city
+		}
+	}
+
+	return closestCity
+}
+
 // haversineDistance calculates the distance between two coordinates in kilometers
 func haversineDistance(lat1, lon1, lat2, lon2 float64) float64 {
 	const R = 6371 // Earth radius in kilometers
@@ -138,7 +349,6 @@ func (h *Handler) GetMe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetMyProfile(w http.ResponseWriter, r *http.Request) {
-	// log.Printf("GetMyProfile called - userID: %s", middleware.GetUserID(r))
 	userID := middleware.GetUserID(r)
 	h.getUserProfile(w, r, userID, userID)
 }
@@ -206,11 +416,7 @@ func (h *Handler) getUserByID(w http.ResponseWriter, r *http.Request, targetUser
 	})
 }
 
-// FIXED: getUserProfile function with proper NULL handling
 func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetUserID, currentUserID string) {
-	// log.Printf("getUserProfile called - target: %s, current: %s", targetUserID, currentUserID)
-	
-	// For own profile, always allow access regardless of profile completion
 	isOwnProfile := currentUserID == targetUserID
 	
 	if !isOwnProfile && !h.canViewProfile(currentUserID, targetUserID) {
@@ -221,7 +427,6 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 	var profile models.ProfileResponse
 	
 	if isOwnProfile {
-		// For own profile, try to get it even if incomplete
 		var username, firstName, lastName, aboutMe sql.NullString
 		var latitude, longitude sql.NullFloat64
 		
@@ -237,17 +442,14 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 
 		if err != nil {
 			if err == sql.ErrNoRows {
-				// User exists but no profile - return default
 				profile.ID = targetUserID
 				profile.Username = targetUserID
-				// Other fields will remain nil
 			} else {
 				log.Printf("Error getting own profile: %v", err)
 				http.NotFound(w, r)
 				return
 			}
 		} else {
-			// Convert Null types to pointers
 			profile.Username = username.String
 			if firstName.Valid {
 				profile.FirstName = &firstName.String
@@ -266,7 +468,6 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 			}
 		}
 	} else {
-		// For other users, profile must exist and be complete
 		var firstName, lastName, aboutMe sql.NullString
 		var latitude, longitude sql.NullFloat64
 		
@@ -287,7 +488,6 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 			return
 		}
 		
-		// Convert Null types to pointers
 		if firstName.Valid {
 			profile.FirstName = &firstName.String
 		}
@@ -310,8 +510,6 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 }
 
 func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserID, currentUserID string) {
-	// Users can always view their own bio, even if profile is not complete
-	// Other users can only view bio if profile is complete (enforced by canViewProfile)
 	isOwnBio := currentUserID == targetUserID
 	
 	if !isOwnBio && !h.canViewProfile(currentUserID, targetUserID) {
@@ -322,7 +520,6 @@ func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserI
 	var bio models.BioResponse
 	var query string
 	if isOwnBio {
-		// For own bio, don't require is_complete
 		query = `
 			SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for
 			FROM profiles p
@@ -330,7 +527,6 @@ func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserI
 			WHERE p.user_id = $1
 		`
 	} else {
-		// For other users' bios, require is_complete = true
 		query = `
 			SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for
 			FROM profiles p
@@ -343,10 +539,8 @@ func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserI
 		pq.Array(&bio.MusicGenres), pq.Array(&bio.FoodTypes), &bio.Latitude, &bio.Longitude, &bio.MaxRadiusKm, pq.Array(&bio.LookingFor))
 
 	if err != nil {
-		// For own bio, if no row found, return empty bio
 		if isOwnBio && err == sql.ErrNoRows {
 			bio.ID = targetUserID
-			// Initialize empty arrays
 			bio.Interests = []string{}
 			bio.Hobbies = []string{}
 			bio.MusicGenres = []string{}
@@ -362,13 +556,11 @@ func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserI
 	json.NewEncoder(w).Encode(bio)
 }
 
-// FIXED: canViewProfile function with proper privacy logic
 func (h *Handler) canViewProfile(viewerID, targetID string) bool {
 	if viewerID == targetID {
-		return true // Always can view own profile
+		return true
 	}
 
-	// Check if there's any connection (pending or accepted)
 	var hasConnection bool
 	err := h.db.QueryRow(`
 		SELECT EXISTS(
@@ -383,17 +575,14 @@ func (h *Handler) canViewProfile(viewerID, targetID string) bool {
 		return true
 	}
 
-	// Check if both users have complete profiles and are recommended to each other
 	var viewerComplete, targetComplete bool
 	h.db.QueryRow("SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1", viewerID).Scan(&viewerComplete)
 	h.db.QueryRow("SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1", targetID).Scan(&targetComplete)
 	
-	// Both users need complete profiles to see each other as recommendations
 	if !viewerComplete || !targetComplete {
 		return false
 	}
 
-	// Check if they are recommended to each other
 	return h.isRecommendedUser(viewerID, targetID)
 }
 
@@ -420,15 +609,12 @@ func (h *Handler) isRecommendedUser(viewerID, targetID string) bool {
 		return false
 	}
 
-	// Check if both users have location data
 	if myProfile.Latitude == nil || myProfile.Longitude == nil || targetProfile.Latitude == nil || targetProfile.Longitude == nil {
 		return false
 	}
 
-	// Calculate distance between users
 	distance := haversineDistance(*myProfile.Latitude, *myProfile.Longitude, *targetProfile.Latitude, *targetProfile.Longitude)
 	
-	// Check if within both users' radius preferences
 	if distance > float64(myProfile.MaxRadiusKm) || distance > float64(targetProfile.MaxRadiusKm) {
 		return false
 	}
@@ -458,7 +644,6 @@ func (h *Handler) isRecommendedUser(viewerID, targetID string) bool {
 	}
 
 	score := h.calculateMatchScore(myProfile, targetProfile)
-	// Lower threshold to allow more matches
 	return score >= 0.1
 }
 
@@ -476,14 +661,11 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Set default radius if not provided
 	maxRadiusKm := 50
 	if req.MaxRadiusKm != nil {
 		maxRadiusKm = *req.MaxRadiusKm
 	}
 
-	// FIXED: Count exactly 5 biographical data points as required
-	// We need at least 5 of these fields to be non-empty
 	points := 0
 	biographicalFields := []int{
 		countNonEmptyStrings(req.Interests),
@@ -499,7 +681,6 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	
-	// Also count personal info fields
 	if req.FirstName != nil && *req.FirstName != "" {
 		points++
 	}
@@ -515,13 +696,11 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	
 	isComplete := points >= 5
 
-	// First check if profile exists
 	var profileExists bool
 	h.db.QueryRow("SELECT EXISTS(SELECT 1 FROM profiles WHERE user_id = $1)", userID).Scan(&profileExists)
 
 	var err error
 	if profileExists {
-		// Update existing profile
 		_, err = h.db.Exec(`
 			UPDATE profiles SET
 				username = $1,
@@ -544,7 +723,6 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 			pq.Array(req.FoodTypes), req.Latitude, req.Longitude, maxRadiusKm, 
 			pq.Array(req.LookingFor), isComplete, userID)
 	} else {
-		// Insert new profile
 		_, err = h.db.Exec(`
 			INSERT INTO profiles (user_id, username, first_name, last_name, about_me, interests, hobbies, music_genres, food_types, latitude, longitude, max_radius_km, looking_for, is_complete)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
@@ -564,7 +742,6 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"message": "Profile updated successfully"})
 }
 
-// Helper function to count non-empty strings in an array
 func countNonEmptyStrings(arr []string) int {
 	count := 0
 	for _, item := range arr {
@@ -584,7 +761,6 @@ func (h *Handler) UpdateLocation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Validate coordinates
 	if req.Latitude < -90 || req.Latitude > 90 || req.Longitude < -180 || req.Longitude > 180 {
 		http.Error(w, "Invalid coordinates", http.StatusBadRequest)
 		return
@@ -627,17 +803,13 @@ func (h *Handler) UploadProfilePicture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Create uploads directory if it doesn't exist
 	if err := os.MkdirAll("uploads", 0755); err != nil {
 		http.Error(w, "Error creating upload directory", http.StatusInternalServerError)
 		return
 	}
 
-	// Create default avatar if it doesn't exist
 	defaultAvatarPath := "uploads/default-avatar.png"
 	if _, err := os.Stat(defaultAvatarPath); os.IsNotExist(err) {
-		// In a real application, you would create a proper default avatar image
-		// For now, we'll just create an empty file as placeholder
 		defaultFile, err := os.Create(defaultAvatarPath)
 		if err == nil {
 			defaultFile.Close()
@@ -684,15 +856,12 @@ func (h *Handler) DeleteProfilePicture(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"message": "Profile picture deleted"})
 }
 
-// FIXED: GetRecommendations function - properly handles profile completion check
 func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r)
 
-	// Check if user has a complete profile
 	var isComplete bool
 	err := h.db.QueryRow("SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1", userID).Scan(&isComplete)
 	if err != nil {
-		// If no profile exists or error, treat as incomplete
 		isComplete = false
 	}
 	
@@ -710,13 +879,11 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 		pq.Array(&myProfile.MusicGenres), pq.Array(&myProfile.FoodTypes), &myProfile.Latitude, &myProfile.Longitude, &myProfile.MaxRadiusKm, pq.Array(&myProfile.LookingFor))
 
 	if err != nil {
-		// If we can't get the complete profile, return empty recommendations
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(models.RecommendationsResponse{IDs: []string{}})
 		return
 	}
 
-	// Use PostGIS earth_distance for efficient proximity filtering
 	rows, err := h.db.Query(`
 		SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for
 		FROM profiles p
@@ -738,7 +905,6 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		log.Printf("Error fetching recommendations: %v", err)
-		// Return empty recommendations instead of error
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(models.RecommendationsResponse{IDs: []string{}})
 		return
@@ -762,7 +928,6 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 		score := h.calculateMatchScore(myProfile, profile)
 		distance := haversineDistance(*myProfile.Latitude, *myProfile.Longitude, *profile.Latitude, *profile.Longitude)
 		
-		// Lower threshold to allow more matches
 		if score >= 0.1 {
 			candidates = append(candidates, scoredUser{
 				userID: profile.UserID, 
@@ -772,7 +937,6 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Sort by score (descending) and then by distance (ascending)
 	for i := 0; i < len(candidates); i++ {
 		for j := i + 1; j < len(candidates); j++ {
 			if candidates[i].score < candidates[j].score || 
@@ -808,7 +972,6 @@ func (h *Handler) calculateMatchScore(myProfile, otherProfile models.Profile) fl
 	score += musicMatch * 0.2
 	score += foodMatch * 0.1
 
-	// Add bonus for mutual "looking_for" matches
 	myLookingForMatch := calculateArrayOverlap(myProfile.LookingFor, otherProfile.LookingFor)
 	theirLookingForMatch := calculateArrayOverlap(otherProfile.LookingFor, myProfile.LookingFor)
 	score += (myLookingForMatch + theirLookingForMatch) * 0.05
@@ -937,7 +1100,6 @@ func (h *Handler) SendConnectionRequest(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Check if receiver has complete profile
 	var receiverComplete bool
 	err := h.db.QueryRow("SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1", receiverID).Scan(&receiverComplete)
 	if err != nil || !receiverComplete {
@@ -945,7 +1107,6 @@ func (h *Handler) SendConnectionRequest(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Check if request already exists
 	var existingRequest bool
 	h.db.QueryRow(`
 		SELECT EXISTS(
@@ -1217,7 +1378,6 @@ func (h *Handler) GetChatMessages(w http.ResponseWriter, r *http.Request) {
 		messages = append(messages, msg)
 	}
 
-	// Reverse to get chronological order
 	for i, j := 0, len(messages)-1; i < j; i, j = i+1, j-1 {
 		messages[i], messages[j] = messages[j], messages[i]
 	}
@@ -1306,13 +1466,11 @@ func (h *Handler) MarkMessagesAsRead(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"message": "Messages marked as read"})
 }
 
-// GetUserOnlineStatus returns the online status of a connected user
 func (h *Handler) GetUserOnlineStatus(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r)
 	vars := mux.Vars(r)
 	targetUserID := vars["id"]
 
-	// Check if users are connected using the hub's exported method
 	if !h.hub.AreUsersConnected(userID, targetUserID) {
 		http.Error(w, "Not connected with this user", http.StatusForbidden)
 		return
