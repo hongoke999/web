@@ -22,8 +22,9 @@ const Connections: React.FC = () => {
   const navigate = useNavigate();
   const [connections, setConnections] = useState<ConnectionData[]>([]);
   const [requests, setRequests] = useState<ConnectionData[]>([]);
+  const [sentRequests, setSentRequests] = useState<ConnectionData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'connections' | 'requests'>('connections');
+  const [activeTab, setActiveTab] = useState<'connections' | 'requests' | 'sent'>('connections');
 
   useEffect(() => {
     loadData();
@@ -32,9 +33,10 @@ const Connections: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [connectionIds, requestData] = await Promise.all([
+      const [connectionIds, requestData, sentRequestData] = await Promise.all([
         api.getConnections(),
         api.getConnectionRequests().catch(() => []),
+        api.getSentConnectionRequests().catch(() => []),
       ]);
 
       // Load connection users
@@ -75,14 +77,14 @@ const Connections: React.FC = () => {
         ) as ConnectionData[]
       );
 
-      // Load request users
+      // Load incoming request users
       const requestUsers = await Promise.all(
         requestData.map(async (req: ConnectionRequest) => {
           try {
             const [user, profile, bio] = await Promise.allSettled([
               api.getUser(req.requester_id),
               api.getUserProfile(req.requester_id),
-              api.getUserBio(req.requester_id).catch(() => null), // Bio might not be available
+              api.getUserBio(req.requester_id).catch(() => null),
             ]);
             
             // Check if we got the essential data
@@ -114,6 +116,46 @@ const Connections: React.FC = () => {
           (r) => r !== null && r.user !== null && r.profile !== null && r.requestId !== undefined
         ) as (ConnectionData & { requestId: string })[]
       );
+
+      // Load sent request users
+      const sentRequestUsers = await Promise.all(
+        sentRequestData.map(async (req: ConnectionRequest) => {
+          try {
+            const [user, profile, bio] = await Promise.allSettled([
+              api.getUser(req.receiver_id),
+              api.getUserProfile(req.receiver_id),
+              api.getUserBio(req.receiver_id).catch(() => null),
+            ]);
+            
+            // Check if we got the essential data
+            if (user.status === 'rejected') {
+              console.error(`Failed to fetch user ${req.receiver_id}:`, user.reason);
+              return null;
+            }
+            if (profile.status === 'rejected') {
+              console.error(`Failed to fetch profile for user ${req.receiver_id}:`, profile.reason);
+              return null;
+            }
+            
+            const result: ConnectionData & { requestId: string } = {
+              user: user.status === 'fulfilled' ? user.value : null!,
+              profile: profile.status === 'fulfilled' ? profile.value : null!,
+              bio: bio.status === 'fulfilled' ? (bio.value || undefined) : undefined,
+              requestId: req.id,
+            };
+            return result;
+          } catch (err) {
+            console.error(`Error loading sent request user ${req.receiver_id}:`, err);
+            return null;
+          }
+        })
+      );
+
+      setSentRequests(
+        sentRequestUsers.filter(
+          (r) => r !== null && r.user !== null && r.profile !== null && r.requestId !== undefined
+        ) as (ConnectionData & { requestId: string })[]
+      );
     } catch (err) {
       console.error('Error loading connections:', err);
     } finally {
@@ -136,6 +178,16 @@ const Connections: React.FC = () => {
       loadData();
     } catch (err) {
       alert('Failed to reject connection');
+    }
+  };
+
+  const handleCancelRequest = async (userId: string) => {
+    if (!confirm('Are you sure you want to cancel this connection request?')) return;
+    try {
+      await api.cancelConnectionRequest(userId);
+      loadData();
+    } catch (err) {
+      alert('Failed to cancel connection request');
     }
   };
 
@@ -181,6 +233,19 @@ const Connections: React.FC = () => {
           }}
         >
           Requests ({requests.length})
+        </button>
+        <button
+          onClick={() => setActiveTab('sent')}
+          style={{
+            padding: '0.75rem 1.5rem',
+            background: activeTab === 'sent' ? 'var(--primary)' : 'transparent',
+            color: activeTab === 'sent' ? 'white' : 'var(--text)',
+            border: 'none',
+            borderBottom: activeTab === 'sent' ? '2px solid var(--primary)' : '2px solid transparent',
+            cursor: 'pointer',
+          }}
+        >
+          Sent ({sentRequests.length})
         </button>
       </div>
 
@@ -358,6 +423,90 @@ const Connections: React.FC = () => {
                       className="btn btn-secondary"
                     >
                       View
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'sent' && (
+        <div>
+          {sentRequests.length === 0 ? (
+            <div className="card" style={{ textAlign: 'center' }}>
+              <p style={{ color: 'var(--text-light)' }}>No sent connection requests.</p>
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1.5rem' }}>
+              {sentRequests.map((req) => (
+                <div key={req.user.id} className="card">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
+                    <div
+                      style={{
+                        width: '3rem',
+                        height: '3rem',
+                        borderRadius: '50%',
+                        background: 'var(--bg)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '1.5rem',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {req.user.profile_picture && req.user.profile_picture !== '👤' ? (
+                        <img
+                          src={req.user.profile_picture}
+                          alt={req.user.username}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).style.display = 'none';
+                            (e.target as HTMLImageElement).parentElement!.textContent = '👤';
+                          }}
+                        />
+                      ) : (
+                        '👤'
+                      )}
+                    </div>
+                    <div>
+                      <h3>{req.profile.first_name} {req.profile.last_name}</h3>
+                      {cleanUsername(req.user.username) && (
+                        <p style={{ color: 'var(--text-light)', fontSize: '0.875rem' }}>
+                          {formatUsername(req.user.username)}
+                        </p>
+                      )}
+                      {req.profile.about_me && (
+                        <p style={{ fontSize: '0.875rem', marginTop: '0.25rem', color: 'var(--text-light)' }}>
+                          {req.profile.about_me.length > 50 ? req.profile.about_me.substring(0, 50) + '...' : req.profile.about_me}
+                        </p>
+                      )}
+                      {req.bio && (
+                        <div style={{ marginTop: '0.5rem', display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
+                          {req.bio.interests && req.bio.interests.slice(0, 3).map((interest, idx) => (
+                            <span key={idx} style={{ fontSize: '0.75rem', background: 'var(--bg)', padding: '0.25rem 0.5rem', borderRadius: '0.25rem' }}>
+                              {interest}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                    <button
+                      onClick={() => handleCancelRequest(req.user.id)}
+                      className="btn btn-warning"
+                      style={{ flex: 1 }}
+                    >
+                      Cancel Request
+                    </button>
+                    <button
+                      onClick={() => navigate(`/users/${req.user.id}`)}
+                      className="btn btn-secondary"
+                      style={{ flex: 1 }}
+                    >
+                      View Profile
                     </button>
                   </div>
                 </div>

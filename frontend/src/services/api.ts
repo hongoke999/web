@@ -112,6 +112,12 @@ class ApiService {
     localStorage.removeItem('user');
   }
 
+  // NEW: Check if profile is complete
+  async isProfileComplete(): Promise<{ is_complete: boolean }> {
+    const response = await this.api.get('/me/profile/complete');
+    return response.data;
+  }
+
   // User endpoints
   async getMe(): Promise<User> {
     const response = await this.api.get('/me');
@@ -198,6 +204,17 @@ class ApiService {
     await this.api.put('/profile/location', data);
   }
 
+  // NEW: Set location from city list
+  async setLocationFromList(cityName: string): Promise<void> {
+    await this.api.post('/profile/location/list', { city_name: cityName });
+  }
+
+  // NEW: Get user's current location
+  async getMyLocation(): Promise<{ city_name?: string; latitude?: number; longitude?: number }> {
+    const response = await this.api.get('/me/location');
+    return response.data;
+  }
+
   async uploadProfilePicture(file: File): Promise<{ profile_picture: string }> {
     const formData = new FormData();
     formData.append('picture', file);
@@ -231,6 +248,17 @@ class ApiService {
 
   async requestConnection(userId: string): Promise<void> {
     await this.api.post(`/connections/request/${userId}`);
+  }
+
+  // NEW: Get sent connection requests
+  async getSentConnectionRequests(): Promise<any[]> {
+    const response = await this.api.get('/connections/requests/sent');
+    return response.data;
+  }
+
+  // NEW: Cancel sent connection request
+  async cancelConnectionRequest(userId: string): Promise<void> {
+    await this.api.delete(`/connections/request/${userId}/cancel`);
   }
 
   async acceptConnection(userId: string): Promise<void> {
@@ -280,6 +308,12 @@ class ApiService {
   // Online Status
   async getUserOnlineStatus(userId: string): Promise<{ user_id: string; is_online: boolean }> {
     const response = await this.api.get(`/users/${userId}/online`);
+    return response.data;
+  }
+
+  // NEW: Get available cities for location selection
+  async getCities(): Promise<{ cities: Array<{ name: string; latitude: number; longitude: number }> }> {
+    const response = await this.api.get('/locations');
     return response.data;
   }
 

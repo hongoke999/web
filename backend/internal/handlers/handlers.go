@@ -56,6 +56,83 @@ var Cities = []models.City{
 	{Name: "Washington DC", Latitude: 38.9072, Longitude: -77.0369},
 }
 
+// NEW: Check if user's profile is complete
+func (h *Handler) IsProfileComplete(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r)
+
+	var isComplete bool
+	err := h.db.QueryRow("SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1", userID).Scan(&isComplete)
+	if err != nil {
+		// If no profile exists, it's not complete
+		isComplete = false
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"is_complete": isComplete,
+	})
+}
+
+// NEW: Get sent connection requests
+func (h *Handler) GetSentConnectionRequests(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r)
+
+	rows, err := h.db.Query(`
+		SELECT id, requester_id, receiver_id, status, created_at
+		FROM connections
+		WHERE requester_id = $1 AND status = 'pending'
+		ORDER BY created_at DESC
+	`, userID)
+
+	if err != nil {
+		http.Error(w, "Error fetching sent connection requests", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	var requests []models.Connection
+	for rows.Next() {
+		var req models.Connection
+		if err := rows.Scan(&req.ID, &req.RequesterID, &req.ReceiverID, &req.Status, &req.CreatedAt); err != nil {
+			continue
+		}
+		requests = append(requests, req)
+	}
+
+	if requests == nil {
+		requests = []models.Connection{}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(requests)
+}
+
+// NEW: Cancel sent connection request
+func (h *Handler) CancelConnectionRequest(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.GetUserID(r)
+	vars := mux.Vars(r)
+	receiverID := vars["id"]
+
+	result, err := h.db.Exec(`
+		DELETE FROM connections
+		WHERE requester_id = $1 AND receiver_id = $2 AND status = 'pending'
+	`, userID, receiverID)
+
+	if err != nil {
+		http.Error(w, "Error canceling connection request", http.StatusInternalServerError)
+		return
+	}
+
+	rowsAffected, _ := result.RowsAffected()
+	if rowsAffected == 0 {
+		http.Error(w, "Connection request not found", http.StatusNotFound)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(map[string]string{"message": "Connection request canceled"})
+}
+
 // GetCities returns the list of available cities for location selection
 func (h *Handler) GetCities(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")

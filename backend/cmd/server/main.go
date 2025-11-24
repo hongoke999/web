@@ -1,4 +1,3 @@
-// backend/cmd/server/main.go
 package main
 
 import (
@@ -60,6 +59,7 @@ func main() {
 	auth.HandleFunc("/me/profile", h.GetMyProfile).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/me/bio", h.GetMyBio).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/me/location", h.GetMyLocation).Methods("GET", "OPTIONS") // Get user's location
+	auth.HandleFunc("/me/profile/complete", h.IsProfileComplete).Methods("GET", "OPTIONS") // NEW: Check profile completion
 	auth.HandleFunc("/profile", h.UpdateProfile).Methods("PUT", "OPTIONS")
 	auth.HandleFunc("/profile/location", h.UpdateLocation).Methods("PUT", "OPTIONS") // Existing coordinate-based
 	auth.HandleFunc("/profile/location/list", h.SetLocationFromList).Methods("POST", "OPTIONS") // Set location from city list
@@ -79,7 +79,9 @@ func main() {
 	// Connections
 	auth.HandleFunc("/connections", h.GetConnections).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/connections/requests", h.GetConnectionRequests).Methods("GET", "OPTIONS")
+	auth.HandleFunc("/connections/requests/sent", h.GetSentConnectionRequests).Methods("GET", "OPTIONS") // NEW: Get sent requests
 	auth.HandleFunc("/connections/request/{id}", h.SendConnectionRequest).Methods("POST", "OPTIONS")
+	auth.HandleFunc("/connections/request/{id}/cancel", h.CancelConnectionRequest).Methods("DELETE", "OPTIONS") // NEW: Cancel sent request
 	auth.HandleFunc("/connections/accept/{id}", h.AcceptConnectionRequest).Methods("POST", "OPTIONS")
 	auth.HandleFunc("/connections/reject/{id}", h.RejectConnectionRequest).Methods("POST", "OPTIONS")
 	auth.HandleFunc("/connections/disconnect/{id}", h.Disconnect).Methods("DELETE", "OPTIONS")
