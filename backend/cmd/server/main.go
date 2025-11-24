@@ -1,3 +1,4 @@
+// backend/cmd/server/main.go
 package main
 
 import (
@@ -45,29 +46,37 @@ func main() {
 	r.Use(middleware.CORS)
 	r.Use(middleware.CacheControl)
 
+	// Public endpoints
 	r.HandleFunc("/api/register", h.Register).Methods("POST", "OPTIONS")
 	r.HandleFunc("/api/login", h.Login).Methods("POST", "OPTIONS")
 	r.HandleFunc("/api/logout", h.Logout).Methods("POST", "OPTIONS")
+	r.HandleFunc("/api/locations", h.GetCities).Methods("GET", "OPTIONS") // Get cities list
 
 	auth := r.PathPrefix("/api").Subrouter()
 	auth.Use(middleware.JWTAuth)
 
+	// User profile endpoints
 	auth.HandleFunc("/me", h.GetMe).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/me/profile", h.GetMyProfile).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/me/bio", h.GetMyBio).Methods("GET", "OPTIONS")
+	auth.HandleFunc("/me/location", h.GetMyLocation).Methods("GET", "OPTIONS") // Get user's location
 	auth.HandleFunc("/profile", h.UpdateProfile).Methods("PUT", "OPTIONS")
-	auth.HandleFunc("/profile/location", h.UpdateLocation).Methods("PUT", "OPTIONS")
+	auth.HandleFunc("/profile/location", h.UpdateLocation).Methods("PUT", "OPTIONS") // Existing coordinate-based
+	auth.HandleFunc("/profile/location/list", h.SetLocationFromList).Methods("POST", "OPTIONS") // Set location from city list
 	auth.HandleFunc("/profile/picture", h.UploadProfilePicture).Methods("POST", "OPTIONS")
 	auth.HandleFunc("/profile/picture", h.DeleteProfilePicture).Methods("DELETE", "OPTIONS")
 
+	// User endpoints
 	auth.HandleFunc("/users/{id}", h.GetUser).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/users/{id}/profile", h.GetUserProfile).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/users/{id}/bio", h.GetUserBio).Methods("GET", "OPTIONS")
-	auth.HandleFunc("/users/{id}/online", h.GetUserOnlineStatus).Methods("GET", "OPTIONS") // New endpoint
+	auth.HandleFunc("/users/{id}/online", h.GetUserOnlineStatus).Methods("GET", "OPTIONS")
 
+	// Recommendations
 	auth.HandleFunc("/recommendations", h.GetRecommendations).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/recommendations/{id}/dismiss", h.DismissRecommendation).Methods("POST", "OPTIONS")
 
+	// Connections
 	auth.HandleFunc("/connections", h.GetConnections).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/connections/requests", h.GetConnectionRequests).Methods("GET", "OPTIONS")
 	auth.HandleFunc("/connections/request/{id}", h.SendConnectionRequest).Methods("POST", "OPTIONS")
@@ -75,6 +84,7 @@ func main() {
 	auth.HandleFunc("/connections/reject/{id}", h.RejectConnectionRequest).Methods("POST", "OPTIONS")
 	auth.HandleFunc("/connections/disconnect/{id}", h.Disconnect).Methods("DELETE", "OPTIONS")
 
+	// Chats
 	auth.HandleFunc("/chats", h.GetChats).Methods("GET", "OPTIONS")
     auth.HandleFunc("/chats/{id}/messages", h.GetChatMessages).Methods("GET", "OPTIONS")
     auth.HandleFunc("/chats/{id}/messages", h.SendChatMessage).Methods("POST", "OPTIONS")
