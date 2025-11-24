@@ -2,6 +2,13 @@ package models
 
 import "time"
 
+// City represents a selectable location
+type City struct {
+	Name      string  `json:"name"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+}
+
 type User struct {
 	ID             string    `json:"id"`
 	Email          string    `json:"email"`
@@ -120,7 +127,7 @@ type ChatPreview struct {
 	LastMessage    *string    `json:"last_message"`
 	LastMessageAt  *time.Time `json:"last_message_at"`
 	UnreadCount    int        `json:"unread_count"`
-	IsOnline       bool       `json:"is_online"` // Added online status
+	IsOnline       bool       `json:"is_online"`
 }
 
 type WebSocketMessage struct {
@@ -131,4 +138,8 @@ type WebSocketMessage struct {
 type LocationRequest struct {
 	Latitude  float64 `json:"latitude"`
 	Longitude float64 `json:"longitude"`
+}
+
+type CitySelectionRequest struct {
+	CityName string `json:"city_name"`
 }
