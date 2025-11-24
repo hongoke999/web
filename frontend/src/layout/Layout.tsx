@@ -1,4 +1,4 @@
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { cleanUsername } from '../utils/username';
@@ -11,6 +11,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { logout, user } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     await logout();
@@ -21,6 +22,56 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <style>{`
+        /* Mobile-first responsive rules */
+
+        .mobile-menu-toggle {
+          display: block;
+          color: white;
+          background: none;
+          border: none;
+          font-size: 1.75rem;
+          cursor: pointer;
+        }
+
+        .nav-links {
+          width: 100%;
+          display: none;
+          flex-direction: column;
+          gap: 0.75rem;
+          margin-top: 1rem;
+        }
+
+        .nav-user {
+          display: none;
+          flex-direction: column;
+          gap: 1rem;
+          margin-top: 1rem;
+        }
+
+        /* Desktop */
+        @media (min-width: 768px) {
+          .mobile-menu-toggle {
+            display: none;
+          }
+
+          .nav-links {
+            display: flex !important;
+            flex-direction: row !important;
+            gap: 1rem !important;
+            margin-top: 0 !important;
+            width: auto !important;
+          }
+
+          .nav-user {
+            display: flex !important;
+            flex-direction: row !important;
+            margin-top: 0 !important;
+            gap: 1rem !important;
+          }
+        }
+      `}</style>
+
       <nav
         className="glass"
         style={{
@@ -34,28 +85,34 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           boxShadow: '0 8px 32px rgba(0, 0, 0, 0.3)',
         }}
       >
-        <div className="container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ display: 'flex', gap: '2.5rem', alignItems: 'center' }}>
-            <h1 
+        <div
+          className="container"
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}
+        >
+          {/* Left Section */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+            <h1
               className="gradient-text"
-              style={{ 
-                fontSize: '1.75rem', 
-                fontWeight: '800',
+              style={{
+                fontSize: '1.75rem',
+                fontWeight: 800,
                 letterSpacing: '-0.5px',
                 cursor: 'pointer',
                 transition: 'all 0.3s ease',
               }}
               onClick={() => navigate('/')}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = 'scale(1.05)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'scale(1)';
-              }}
             >
               Match Me
             </h1>
-            <div style={{ display: 'flex', gap: '0.75rem' }}>
+
+            <button
+              className="mobile-menu-toggle"
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              ☰
+            </button>
+
+            <div className="nav-links" style={{ display: menuOpen ? 'flex' : 'none' }}>
               {[
                 { path: '/', label: 'Dashboard', icon: '🏠' },
                 { path: '/recommendations', label: 'Discover', icon: '✨' },
@@ -64,36 +121,24 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
               ].map(({ path, label, icon }) => (
                 <button
                   key={path}
-                  onClick={() => navigate(path)}
+                  onClick={() => {
+                    navigate(path);
+                    setMenuOpen(false);
+                  }}
                   style={{
-                    padding: '0.75rem 1.5rem',
-                    background: isActive(path) 
-                      ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' 
+                    padding: '0.6rem 1rem',
+                    background: isActive(path)
+                      ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'
                       : 'transparent',
                     color: isActive(path) ? 'white' : 'var(--text-light)',
                     border: isActive(path) ? 'none' : '1px solid var(--border)',
                     borderRadius: '1rem',
-                    cursor: 'pointer',
-                    fontWeight: isActive(path) ? '600' : '500',
-                    transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                    position: 'relative',
-                    overflow: 'hidden',
+                    fontWeight: isActive(path) ? 600 : 500,
                     display: 'flex',
                     alignItems: 'center',
                     gap: '0.5rem',
-                    boxShadow: isActive(path) ? '0 4px 15px rgba(99, 102, 241, 0.4)' : 'none',
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!isActive(path)) {
-                      e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
-                      e.currentTarget.style.transform = 'translateY(-2px)';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isActive(path)) {
-                      e.currentTarget.style.background = 'transparent';
-                      e.currentTarget.style.transform = 'translateY(0)';
-                    }
+                    flexShrink: 1,
+                    whiteSpace: 'nowrap',
                   }}
                 >
                   <span style={{ fontSize: '1.1rem' }}>{icon}</span>
@@ -102,12 +147,14 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
               ))}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+
+          {/* Right Section */}
+          <div className="nav-user" style={{ display: menuOpen ? 'flex' : undefined }}>
             {user && (
-              <div 
-                style={{ 
-                  display: 'flex', 
-                  alignItems: 'center', 
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
                   gap: '0.75rem',
                   padding: '0.5rem 1rem',
                   background: 'rgba(255, 255, 255, 0.05)',
@@ -116,14 +163,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   cursor: 'pointer',
                   transition: 'all 0.3s ease',
                 }}
-                onClick={() => navigate('/profile-setup')}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.1)';
-                  e.currentTarget.style.transform = 'scale(1.05)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
-                  e.currentTarget.style.transform = 'scale(1)';
+                onClick={() => {
+                  navigate('/profile-setup');
+                  setMenuOpen(false);
                 }}
               >
                 <div
@@ -137,7 +179,6 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     justifyContent: 'center',
                     fontSize: '1.25rem',
                     border: '2px solid rgba(255, 255, 255, 0.2)',
-                    boxShadow: '0 4px 15px rgba(99, 102, 241, 0.3)',
                     overflow: 'hidden',
                   }}
                 >
@@ -145,11 +186,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                     <img
                       src={user.profile_picture}
                       alt={user.username}
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                      }}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       onError={(e) => {
                         (e.target as HTMLImageElement).style.display = 'none';
                       }}
@@ -159,19 +196,21 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                   )}
                 </div>
                 {cleanUsername(user.username) && (
-                  <span style={{ fontWeight: '600' }}>{cleanUsername(user.username)}</span>
+                  <span style={{ fontWeight: 600 }}>{cleanUsername(user.username)}</span>
                 )}
               </div>
             )}
-            <button 
-              onClick={handleLogout} 
+
+            <button
+              onClick={handleLogout}
               className="btn btn-secondary"
               style={{
-                padding: '0.75rem 1.5rem',
+                padding: '0.6rem 1rem',
                 fontSize: '0.9rem',
                 background: 'rgba(239, 68, 68, 0.1)',
                 borderColor: 'rgba(239, 68, 68, 0.3)',
                 color: '#ef4444',
+                whiteSpace: 'nowrap',
               }}
             >
               Logout
@@ -179,6 +218,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           </div>
         </div>
       </nav>
+
       <main style={{ flex: 1, padding: '2.5rem 0', position: 'relative' }}>
         <div className="container fade-in">{children}</div>
       </main>

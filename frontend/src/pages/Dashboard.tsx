@@ -138,18 +138,19 @@ const Dashboard: React.FC = () => {
   return (
     <div className="fade-in">
       <div style={{ marginBottom: '2.5rem' }}>
-        <h1 
+        <h1
           className="gradient-text"
-          style={{ 
-            fontSize: '3rem', 
-            fontWeight: '800',
+          style={{
+            fontSize: 'clamp(1.8rem, 5vw, 3rem)',
+            fontWeight: 800,
             marginBottom: '0.5rem',
-            letterSpacing: '-2px',
+            letterSpacing: '-1px',
           }}
         >
           Dashboard
         </h1>
-        <p style={{ color: 'var(--text-light)', fontSize: '1.1rem' }}>
+
+        <p style={{ color: 'var(--text-light)', fontSize: 'clamp(0.95rem, 3vw, 1.1rem)' }}>
           Welcome back! Here's your profile overview.
         </p>
       </div>
