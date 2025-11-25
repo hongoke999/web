@@ -304,7 +304,7 @@ const Messages: React.FC = () => {
     }
   };
 
-  // Connection status for mobile (simpler)
+  // Connection status with full text for desktop, icon only for mobile
   const ConnectionStatus = () => (
     <div style={{ 
       position: 'fixed', 
@@ -317,7 +317,7 @@ const Messages: React.FC = () => {
       fontSize: isMobile ? '10px' : '12px',
       zIndex: 1000
     }}>
-      {isConnected ? '🟢' : '🔴'}
+      {isConnected ? (isMobile ? '🟢' : '🟢 Connected') : (isMobile ? '🔴' : '🔴 Disconnected')}
     </div>
   );
 
