@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { Message, User, Profile, Bio } from '../types';
+import { Message, User, Profile } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 
 const Messages: React.FC = () => {
@@ -15,7 +15,6 @@ const Messages: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null);
-  const [selectedBio, setSelectedBio] = useState<Bio | null>(null);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -25,15 +24,36 @@ const Messages: React.FC = () => {
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const [typing, setTyping] = useState(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [isChatListVisible, setIsChatListVisible] = useState(true);
+  const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
 
   const token = localStorage.getItem('token') ?? '';
   const wsUrl = token ? `ws://localhost:8080/ws?token=${encodeURIComponent(token)}` : null;
   const { isConnected, lastMessage, sendMessage: sendWS } = useWebSocket(wsUrl);
 
+  // Detect mobile screen size
+  useEffect(() => {
+    const handleResize = () => {
+      const mobile = window.innerWidth < 768;
+      setIsMobile(mobile);
+      if (mobile && selectedUserId) {
+        setIsChatListVisible(false);
+      } else {
+        setIsChatListVisible(true);
+      }
+    };
+
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [selectedUserId]);
+
   useEffect(() => {
     loadChats();
     if (selectedUserId) {
       loadUserAndMessages(selectedUserId);
+      if (isMobile) {
+        setIsChatListVisible(false);
+      }
     }
   }, [selectedUserId]);
 
@@ -63,15 +83,13 @@ const Messages: React.FC = () => {
   const loadUserAndMessages = async (userId: string) => {
     setLoading(true);
     try {
-      const [userData, profileData, bioData, messagesData] = await Promise.all([
+      const [userData, profileData, messagesData] = await Promise.all([
         api.getUser(userId),
         api.getUserProfile(userId).catch(() => null),
-        api.getUserBio(userId).catch(() => null),
         api.getMessages(userId, 1, 50),
       ]);
       setSelectedUser(userData);
       setSelectedProfile(profileData);
-      setSelectedBio(bioData);
       // Keep messages in chronological order (oldest first, newest last)
       setMessages(messagesData);
       setPage(1);
@@ -272,308 +290,477 @@ const Messages: React.FC = () => {
     return date.toLocaleDateString();
   };
 
-  return (
-    <div style={{ display: 'flex', height: 'calc(100vh - 200px)', gap: '1rem' }}>
-      {/* Connection Status Indicator */}
+  const handleBackToChats = () => {
+    if (isMobile) {
+      setIsChatListVisible(true);
+      navigate('/messages');
+    }
+  };
+
+  const handleSelectChat = (userId: string) => {
+    navigate(`/messages?user=${userId}`);
+    if (isMobile) {
+      setIsChatListVisible(false);
+    }
+  };
+
+  // Connection status for mobile (simpler)
+  const ConnectionStatus = () => (
+    <div style={{ 
+      position: 'fixed', 
+      top: isMobile ? '70px' : '105px', 
+      right: '10px', 
+      padding: '5px 10px', 
+      borderRadius: '5px', 
+      background: isConnected ? 'var(--success)' : 'var(--accent)',
+      color: 'white',
+      fontSize: isMobile ? '10px' : '12px',
+      zIndex: 1000
+    }}>
+      {isConnected ? '🟢' : '🔴'}
+    </div>
+  );
+
+  // Chat List Component
+  const ChatList = () => (
+    <div style={{ 
+      width: isMobile ? '100%' : '300px', 
+      height: '100%',
+      borderRight: isMobile ? 'none' : '1px solid var(--border)', 
+      overflowY: 'auto',
+      background: isMobile ? 'var(--bg)' : 'transparent',
+      position: isMobile ? 'absolute' : 'relative',
+      top: 0,
+      left: 0,
+      zIndex: 10,
+      display: isChatListVisible ? 'block' : 'none'
+    }}>
       <div style={{ 
-        position: 'fixed', 
-        top: '105px', 
-        right: '10px', 
-        padding: '5px 10px', 
-        borderRadius: '5px', 
-        background: isConnected ? 'var(--success)' : 'var(--accent)',
-        color: 'white',
-        fontSize: '12px',
-        zIndex: 1000
+        padding: isMobile ? '0.75rem 1rem' : '1rem', 
+        borderBottom: '1px solid var(--border)',
+        background: 'var(--bg)',
+        position: isMobile ? 'sticky' : 'static',
+        top: 0,
+        zIndex: 2
       }}>
-        {isConnected ? '🟢 Connected' : '🔴 Disconnected'}
+        <h3 style={{ margin: 0, fontSize: isMobile ? '1.1rem' : '1.2rem' }}>Chats</h3>
       </div>
-
-      {/* Chat List */}
-      <div style={{ width: '300px', borderRight: '1px solid var(--border)', overflowY: 'auto' }}>
-        <h3 style={{ padding: '1rem', borderBottom: '1px solid var(--border)' }}>Chats</h3>
-        {chats.length === 0 ? (
-          <p style={{ padding: '1rem', color: 'var(--text-light)', textAlign: 'center' }}>
-            No chats yet
-          </p>
-        ) : (
-          <div>
-            {chats.map((chat) => (
-              <div
-                key={chat.user_id}
-                onClick={() => navigate(`/messages?user=${chat.user_id}`)}
-                style={{
-                  padding: '1rem',
-                  borderBottom: '1px solid var(--border)',
-                  cursor: 'pointer',
-                  background: selectedUserId === chat.user_id ? 'var(--bg)' : 'transparent',
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <strong>{chat.username || 'User'}</strong>
-                    {chat.is_online !== undefined && (
-                      <span
-                        style={{
-                          width: '0.5rem',
-                          height: '0.5rem',
-                          borderRadius: '50%',
-                          background: chat.is_online ? 'var(--success)' : 'var(--text-light)',
-                          display: 'inline-block',
-                        }}
-                        title={chat.is_online ? 'Online' : 'Offline'}
-                      />
-                    )}
-                  </div>
-                  {chat.unread_count > 0 && (
-                    <span
-                      style={{
-                        background: 'var(--primary)',
-                        color: 'white',
-                        borderRadius: '50%',
-                        width: '1.5rem',
-                        height: '1.5rem',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '0.75rem',
-                      }}
-                    >
-                      {chat.unread_count}
-                    </span>
-                  )}
-                </div>
-                {chat.last_message && (
-                  <p style={{ fontSize: '0.875rem', color: 'var(--text-light)', marginTop: '0.25rem' }}>
-                    {chat.last_message.length > 30 ? chat.last_message.substring(0, 30) + '...' : chat.last_message}
-                  </p>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Chat View */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-        {!selectedUserId ? (
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <p style={{ color: 'var(--text-light)' }}>Select a chat to start messaging</p>
-          </div>
-        ) : loading ? (
-          <div className="loading">Loading messages...</div>
-        ) : (
-          <>
-            <div style={{ 
-              padding: '1.5rem', 
-              borderBottom: '1px solid var(--border)', 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: '1rem',
-              background: 'rgba(255, 255, 255, 0.03)',
-            }}>
-              {selectedUser && (
-                <div
-                  style={{
-                    width: '3rem',
-                    height: '3rem',
-                    borderRadius: '50%',
-                    background: selectedUser.profile_picture && selectedUser.profile_picture !== '👤'
-                      ? 'transparent'
-                      : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      {chats.length === 0 ? (
+        <p style={{ padding: '2rem 1rem', color: 'var(--text-light)', textAlign: 'center' }}>
+          No chats yet
+        </p>
+      ) : (
+        <div>
+          {chats.map((chat) => (
+            <div
+              key={chat.user_id}
+              onClick={() => handleSelectChat(chat.user_id)}
+              style={{
+                padding: '1rem',
+                borderBottom: '1px solid var(--border)',
+                cursor: 'pointer',
+                background: selectedUserId === chat.user_id ? 'var(--bg-hover)' : 'transparent',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: 1, minWidth: 0 }}>
+                  <div style={{ 
+                    width: '3rem', 
+                    height: '3rem', 
+                    borderRadius: '50%', 
+                    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: '1.5rem',
-                    overflow: 'hidden',
-                    border: '2px solid rgba(255, 255, 255, 0.2)',
-                    boxShadow: '0 4px 15px rgba(99, 102, 241, 0.3)',
-                    flexShrink: 0,
-                  }}
-                >
-                  {selectedUser.profile_picture && selectedUser.profile_picture !== '👤' ? (
-                    <img
-                      src={selectedUser.profile_picture}
-                      alt={selectedUser.username}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = 'none';
-                        (e.target as HTMLImageElement).parentElement!.textContent = '👤';
-                      }}
-                    />
-                  ) : (
-                    '👤'
-                  )}
-                </div>
-              )}
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
-                  <h3 style={{ 
-                    margin: 0,
-                    fontSize: '1.25rem',
-                    fontWeight: '700',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
+                    fontSize: '1.2rem',
+                    flexShrink: 0
                   }}>
-                    {selectedProfile?.first_name && selectedProfile?.last_name
-                      ? `${selectedProfile.first_name} ${selectedProfile.last_name}`
-                      : selectedUser?.username || 'User'}
-                  </h3>
-                  {selectedUser && chats.find(c => c.user_id === selectedUser.id)?.is_online !== undefined && (
-                    <span
-                      style={{
-                        width: '0.75rem',
-                        height: '0.75rem',
-                        borderRadius: '50%',
-                        background: chats.find(c => c.user_id === selectedUser.id)?.is_online ? 'var(--success)' : 'var(--text-light)',
-                        display: 'inline-block',
-                        boxShadow: chats.find(c => c.user_id === selectedUser.id)?.is_online 
-                          ? '0 0 10px rgba(16, 185, 129, 0.5)' 
-                          : 'none',
-                      }}
-                      title={chats.find(c => c.user_id === selectedUser.id)?.is_online ? 'Online' : 'Offline'}
-                    />
-                  )}
-                </div>
-                {selectedProfile?.about_me && (
-                  <p style={{ 
-                    margin: 0,
-                    color: 'var(--text-light)',
-                    fontSize: '0.875rem',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}>
-                    {selectedProfile.about_me}
-                  </p>
-                )}
-                {selectedBio?.interests && selectedBio.interests.length > 0 && (
-                  <div style={{ 
-                    display: 'flex', 
-                    gap: '0.5rem', 
-                    marginTop: '0.5rem',
-                    flexWrap: 'wrap',
-                  }}>
-                    {selectedBio.interests.slice(0, 3).map((interest, idx) => (
-                      <span
-                        key={idx}
-                        className="badge"
-                        style={{
-                          background: 'rgba(99, 102, 241, 0.15)',
-                          borderColor: 'rgba(99, 102, 241, 0.3)',
-                          color: 'var(--primary-light)',
-                          fontSize: '0.75rem',
-                          padding: '0.25rem 0.5rem',
-                        }}
-                      >
-                        {interest}
-                      </span>
-                    ))}
+                    👤
                   </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+                      <strong style={{ 
+                        fontSize: '1rem',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        {chat.username || 'User'}
+                      </strong>
+                      {chat.is_online !== undefined && (
+                        <span
+                          style={{
+                            width: '0.5rem',
+                            height: '0.5rem',
+                            borderRadius: '50%',
+                            background: chat.is_online ? 'var(--success)' : 'var(--text-light)',
+                            display: 'inline-block',
+                            flexShrink: 0
+                          }}
+                          title={chat.is_online ? 'Online' : 'Offline'}
+                        />
+                      )}
+                    </div>
+                    {chat.last_message && (
+                      <p style={{ 
+                        fontSize: '0.875rem', 
+                        color: 'var(--text-light)', 
+                        margin: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap'
+                      }}>
+                        {chat.last_message}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {chat.unread_count > 0 && (
+                  <span
+                    style={{
+                      background: 'var(--primary)',
+                      color: 'white',
+                      borderRadius: '50%',
+                      width: '1.5rem',
+                      height: '1.5rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '0.75rem',
+                      flexShrink: 0
+                    }}
+                  >
+                    {chat.unread_count}
+                  </span>
                 )}
               </div>
             </div>
-            
-            {/* Messages Container */}
-            <div
-              ref={messagesContainerRef}
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  // Chat Header Component
+  const ChatHeader = () => (
+    <div style={{ 
+      padding: isMobile ? '0.75rem 1rem' : '1.5rem', 
+      borderBottom: '1px solid var(--border)', 
+      display: 'flex', 
+      alignItems: 'center', 
+      gap: '1rem',
+      background: 'var(--bg)',
+      position: 'sticky',
+      top: 0,
+      zIndex: 2
+    }}>
+      {isMobile && (
+        <button 
+          onClick={handleBackToChats}
+          style={{
+            background: 'none',
+            border: 'none',
+            fontSize: '1.2rem',
+            cursor: 'pointer',
+            padding: '0.25rem',
+            color: 'var(--text)'
+          }}
+        >
+          ←
+        </button>
+      )}
+      {selectedUser && (
+        <div
+          style={{
+            width: isMobile ? '2.5rem' : '3rem',
+            height: isMobile ? '2.5rem' : '3rem',
+            borderRadius: '50%',
+            background: selectedUser.profile_picture && selectedUser.profile_picture !== '👤'
+              ? 'transparent'
+              : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: isMobile ? '1.2rem' : '1.5rem',
+            overflow: 'hidden',
+            border: '2px solid rgba(255, 255, 255, 0.2)',
+            flexShrink: 0,
+          }}
+        >
+          {selectedUser.profile_picture && selectedUser.profile_picture !== '👤' ? (
+            <img
+              src={selectedUser.profile_picture}
+              alt={selectedUser.username}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              onError={(e) => {
+                (e.target as HTMLImageElement).style.display = 'none';
+                (e.target as HTMLImageElement).parentElement!.textContent = '👤';
+              }}
+            />
+          ) : (
+            '👤'
+          )}
+        </div>
+      )}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
+          <h3 style={{ 
+            margin: 0,
+            fontSize: isMobile ? '1.1rem' : '1.25rem',
+            fontWeight: '700',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}>
+            {selectedProfile?.first_name && selectedProfile?.last_name
+              ? `${selectedProfile.first_name} ${selectedProfile.last_name}`
+              : selectedUser?.username || 'User'}
+          </h3>
+          {selectedUser && chats.find(c => c.user_id === selectedUser.id)?.is_online !== undefined && (
+            <span
               style={{
-                flex: 1,
-                overflowY: 'auto',
-                padding: '1rem',
-                display: 'flex',
-                flexDirection: 'column',
+                width: '0.75rem',
+                height: '0.75rem',
+                borderRadius: '50%',
+                background: chats.find(c => c.user_id === selectedUser.id)?.is_online ? 'var(--success)' : 'var(--text-light)',
+                display: 'inline-block',
+                boxShadow: chats.find(c => c.user_id === selectedUser.id)?.is_online 
+                  ? '0 0 10px rgba(16, 185, 129, 0.5)' 
+                  : 'none',
+              }}
+              title={chats.find(c => c.user_id === selectedUser.id)?.is_online ? 'Online' : 'Offline'}
+            />
+          )}
+        </div>
+        {selectedProfile?.about_me && !isMobile && (
+          <p style={{ 
+            margin: 0,
+            color: 'var(--text-light)',
+            fontSize: '0.875rem',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}>
+            {selectedProfile.about_me}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+
+  // Messages Container Component
+  const MessagesContainer = () => (
+    <div
+      ref={messagesContainerRef}
+      style={{
+        flex: 1,
+        overflowY: 'auto',
+        padding: isMobile ? '0.5rem' : '1rem',
+        display: 'flex',
+        flexDirection: 'column',
+        background: 'var(--bg-messages)',
+      }}
+    >
+      {hasMore && (
+        <button 
+          onClick={loadMoreMessages} 
+          className="btn btn-secondary" 
+          style={{ 
+            alignSelf: 'center', 
+            marginBottom: '1rem',
+            fontSize: isMobile ? '0.875rem' : '1rem',
+            padding: isMobile ? '0.5rem 1rem' : '0.75rem 1.5rem'
+          }}
+        >
+          Load More
+        </button>
+      )}
+      
+      <div style={{ 
+        flex: 1, 
+        display: 'flex', 
+        flexDirection: 'column',
+        minHeight: 0
+      }}>
+        <div style={{ 
+          flex: 1,
+          display: 'flex', 
+          flexDirection: 'column',
+          gap: '0.5rem',
+          overflowY: 'auto',
+          paddingBottom: '0.5rem'
+        }}>
+          {messages.map((msg) => (
+            <div
+              key={msg.id}
+              style={{
+                alignSelf: msg.sender_id === currentUser?.id ? 'flex-end' : 'flex-start',
+                maxWidth: isMobile ? '85%' : '70%',
+                opacity: msg.id.startsWith('temp-') ? 0.7 : 1,
               }}
             >
-              {hasMore && (
-                <button onClick={loadMoreMessages} className="btn btn-secondary" style={{ alignSelf: 'center', marginBottom: '1rem' }}>
-                  Load More
-                </button>
-              )}
-              
-              {/* Messages area with proper scrolling */}
-              <div style={{ 
-                flex: 1, 
-                display: 'flex', 
-                flexDirection: 'column',
-                minHeight: 0
-              }}>
-                {/* Messages list - this will scroll */}
-                <div style={{ 
-                  flex: 1,
-                  display: 'flex', 
-                  flexDirection: 'column',
-                  gap: '0.5rem',
-                  overflowY: 'auto',
-                  paddingBottom: '0.5rem'
+              <div
+                style={{
+                  background: msg.sender_id === currentUser?.id ? 'var(--primary)' : 'var(--bg)',
+                  color: msg.sender_id === currentUser?.id ? 'white' : 'var(--text)',
+                  padding: isMobile ? '0.5rem 0.75rem' : '0.75rem',
+                  borderRadius: '1rem',
+                  borderBottomRightRadius: msg.sender_id === currentUser?.id ? '0.5rem' : '1rem',
+                  borderBottomLeftRadius: msg.sender_id === currentUser?.id ? '1rem' : '0.5rem',
+                }}
+              >
+                <p style={{ 
+                  margin: 0, 
+                  fontSize: isMobile ? '0.9rem' : '1rem',
+                  lineHeight: 1.4 
                 }}>
-                  {messages.map((msg) => (
-                    <div
-                      key={msg.id}
-                      style={{
-                        alignSelf: msg.sender_id === currentUser?.id ? 'flex-end' : 'flex-start',
-                        maxWidth: '70%',
-                        opacity: msg.id.startsWith('temp-') ? 0.7 : 1,
-                      }}
-                    >
-                      <div
-                        style={{
-                          background: msg.sender_id === currentUser?.id ? 'var(--primary)' : 'var(--bg)',
-                          color: msg.sender_id === currentUser?.id ? 'white' : 'var(--text)',
-                          padding: '0.75rem',
-                          borderRadius: '0.75rem',
-                        }}
-                      >
-                        <p style={{ margin: 0 }}>{msg.content}</p>
-                        <p style={{ fontSize: '0.75rem', opacity: 0.8, marginTop: '0.25rem', margin: 0 }}>
-                          {msg.id.startsWith('temp-') ? 'Sending...' : formatTime(msg.created_at)}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                  
-                  {/* Typing indicator inside scrollable area but always at bottom */}
-                  {typing && (
-                    <div style={{ 
-                      alignSelf: 'flex-start',
-                      marginTop: 'auto' // This pushes it to the bottom of the scrollable container
-                    }}>
-                      <div
-                        style={{
-                          background: 'var(--bg)',
-                          padding: '0.75rem',
-                          borderRadius: '0.75rem',
-                        }}
-                      >
-                        <span>💬 Typing...</span>
-                      </div>
-                    </div>
-                  )}
-                  
-                  {/* Invisible element to scroll to */}
-                  <div ref={messagesEndRef} />
-                </div>
+                  {msg.content}
+                </p>
+                <p style={{ 
+                  fontSize: '0.75rem', 
+                  opacity: 0.8, 
+                  marginTop: '0.25rem', 
+                  margin: 0,
+                  textAlign: msg.sender_id === currentUser?.id ? 'right' : 'left'
+                }}>
+                  {msg.id.startsWith('temp-') ? 'Sending...' : formatTime(msg.created_at)}
+                </p>
               </div>
             </div>
-            
-            {/* Message Input */}
-            <form onSubmit={handleSendMessage} style={{ padding: '1rem', borderTop: '1px solid var(--border)', display: 'flex', gap: '0.5rem' }}>
-              <input
-                type="text"
-                className="input"
-                value={message}
-                onChange={(e) => {
-                  setMessage(e.target.value);
-                  handleTyping();
+          ))}
+          
+          {typing && (
+            <div style={{ 
+              alignSelf: 'flex-start',
+            }}>
+              <div
+                style={{
+                  background: 'var(--bg)',
+                  padding: isMobile ? '0.5rem 0.75rem' : '0.75rem',
+                  borderRadius: '1rem',
+                  borderBottomLeftRadius: '0.5rem',
                 }}
-                placeholder="Type a message..."
-                style={{ flex: 1 }}
-              />
-              <button type="submit" className="btn btn-primary" disabled={sending || !message.trim()}>
-                {sending ? 'Sending...' : 'Send'}
-              </button>
-            </form>
+              >
+                <span style={{ fontSize: isMobile ? '0.9rem' : '1rem' }}>💬 Typing...</span>
+              </div>
+            </div>
+          )}
+          
+          <div ref={messagesEndRef} />
+        </div>
+      </div>
+    </div>
+  );
+
+  // Message Input Component
+  const MessageInput = () => (
+    <form 
+      onSubmit={handleSendMessage} 
+      style={{ 
+        padding: isMobile ? '0.75rem' : '1rem', 
+        borderTop: '1px solid var(--border)', 
+        display: 'flex', 
+        gap: '0.5rem',
+        background: 'var(--bg)',
+        position: 'sticky',
+        bottom: 0
+      }}
+    >
+      <input
+        type="text"
+        className="input"
+        value={message}
+        onChange={(e) => {
+          setMessage(e.target.value);
+          handleTyping();
+        }}
+        placeholder="Type a message..."
+        style={{ 
+          flex: 1,
+          fontSize: isMobile ? '1rem' : '1rem',
+          padding: isMobile ? '0.75rem' : '1rem'
+        }}
+      />
+      <button 
+        type="submit" 
+        className="btn btn-primary" 
+        disabled={sending || !message.trim()}
+        style={{
+          fontSize: isMobile ? '0.9rem' : '1rem',
+          padding: isMobile ? '0.75rem 1rem' : '1rem 1.5rem'
+        }}
+      >
+        {sending ? '⏳' : '➤'}
+      </button>
+    </form>
+  );
+
+  return (
+    <div style={{ 
+      display: 'flex', 
+      height: isMobile ? '100vh' : 'calc(100vh - 200px)',
+      position: 'relative',
+      overflow: 'hidden'
+    }}>
+      <ConnectionStatus />
+
+      {/* Chat List - Always visible on desktop, conditionally on mobile */}
+      <ChatList />
+
+      {/* Chat View */}
+      <div style={{ 
+        flex: 1, 
+        display: 'flex', 
+        flexDirection: 'column',
+        width: '100%',
+        position: isMobile && isChatListVisible ? 'absolute' : 'relative',
+        left: isMobile && isChatListVisible ? '100%' : 0,
+        transition: 'left 0.3s ease'
+      }}>
+        {!selectedUserId ? (
+          <div style={{ 
+            flex: 1, 
+            display: 'flex', 
+            alignItems: 'center', 
+            justifyContent: 'center',
+            background: 'var(--bg)'
+          }}>
+            <div style={{ textAlign: 'center', padding: '2rem' }}>
+              <div style={{ 
+                fontSize: '3rem', 
+                marginBottom: '1rem',
+                opacity: 0.5
+              }}>
+                💬
+              </div>
+              <p style={{ 
+                color: 'var(--text-light)',
+                fontSize: isMobile ? '1rem' : '1.1rem',
+                margin: 0
+              }}>
+                {isMobile ? 'Select a chat to start messaging' : 'Select a chat from the list to start messaging'}
+              </p>
+            </div>
+          </div>
+        ) : loading ? (
+          <div style={{ 
+            flex: 1, 
+            display: 'flex', 
+            alignItems: 'center', 
+            justifyContent: 'center',
+            background: 'var(--bg)'
+          }}>
+            <div className="loading" style={{ 
+              fontSize: isMobile ? '0.9rem' : '1rem'
+            }}>
+              Loading messages...
+            </div>
+          </div>
+        ) : (
+          <>
+            <ChatHeader />
+            <MessagesContainer />
+            <MessageInput />
           </>
         )}
       </div>
