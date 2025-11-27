@@ -34,29 +34,29 @@ func New(db *sql.DB, hub *websocket.Hub) *Handler {
 
 // City coordinates for location selection
 var Cities = []models.City{
-	{Name: "New York", Latitude: 40.7128, Longitude: -74.0060},
-	{Name: "Los Angeles", Latitude: 34.0522, Longitude: -118.2437},
-	{Name: "Chicago", Latitude: 41.8781, Longitude: -87.6298},
-	{Name: "Houston", Latitude: 29.7604, Longitude: -95.3698},
-	{Name: "Phoenix", Latitude: 33.4484, Longitude: -112.0740},
-	{Name: "Philadelphia", Latitude: 39.9526, Longitude: -75.1652},
-	{Name: "San Antonio", Latitude: 29.4241, Longitude: -98.4936},
-	{Name: "San Diego", Latitude: 32.7157, Longitude: -117.1611},
-	{Name: "Dallas", Latitude: 32.7767, Longitude: -96.7970},
-	{Name: "San Jose", Latitude: 37.3382, Longitude: -121.8863},
-	{Name: "Austin", Latitude: 30.2672, Longitude: -97.7431},
-	{Name: "Jacksonville", Latitude: 30.3322, Longitude: -81.6557},
-	{Name: "Fort Worth", Latitude: 32.7555, Longitude: -97.3308},
-	{Name: "Columbus", Latitude: 39.9612, Longitude: -82.9988},
-	{Name: "Charlotte", Latitude: 35.2271, Longitude: -80.8431},
-	{Name: "San Francisco", Latitude: 37.7749, Longitude: -122.4194},
-	{Name: "Indianapolis", Latitude: 39.7684, Longitude: -86.1581},
-	{Name: "Seattle", Latitude: 47.6062, Longitude: -122.3321},
-	{Name: "Denver", Latitude: 39.7392, Longitude: -104.9903},
-	{Name: "Washington DC", Latitude: 38.9072, Longitude: -77.0369},
+	{Name: "Helsinki", Latitude: 60.1699, Longitude: 24.9384},
+	{Name: "Espoo", Latitude: 60.2055, Longitude: 24.6559},
+	{Name: "Tampere", Latitude: 61.4978, Longitude: 23.7610},
+	{Name: "Vantaa", Latitude: 60.2934, Longitude: 25.0378},
+	{Name: "Oulu", Latitude: 65.0121, Longitude: 25.4651},
+	{Name: "Turku", Latitude: 60.4518, Longitude: 22.2666},
+	{Name: "Jyväskylä", Latitude: 62.2426, Longitude: 25.7473},
+	{Name: "Lahti", Latitude: 60.9827, Longitude: 25.6612},
+	{Name: "Kuopio", Latitude: 62.8924, Longitude: 27.6770},
+	{Name: "Pori", Latitude: 61.4851, Longitude: 21.7974},
+	{Name: "Kouvola", Latitude: 60.8681, Longitude: 26.7042},
+	{Name: "Joensuu", Latitude: 62.6010, Longitude: 29.7636},
+	{Name: "Lappeenranta", Latitude: 61.0586, Longitude: 28.1887},
+	{Name: "Hämeenlinna", Latitude: 61.0027, Longitude: 24.4647},
+	{Name: "Vaasa", Latitude: 63.0960, Longitude: 21.6158},
+	{Name: "Seinäjoki", Latitude: 62.7907, Longitude: 22.8403},
+	{Name: "Rovaniemi", Latitude: 66.5039, Longitude: 25.7294},
+	{Name: "Mikkeli", Latitude: 61.6886, Longitude: 27.2723},
+	{Name: "Kotka", Latitude: 60.4664, Longitude: 26.9458},
+	{Name: "Salo", Latitude: 60.3831, Longitude: 23.1338},
 }
 
-// NEW: Check if user's profile is complete
+// Check if user's profile is complete
 func (h *Handler) IsProfileComplete(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r)
 

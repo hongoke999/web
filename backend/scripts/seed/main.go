@@ -14,32 +14,32 @@ import (
 )
 
 var (
-        // Major city coordinates for realistic location data
+        // Finnish city coordinates for realistic location data
         cityCoordinates = []struct {
                 name      string
                 latitude  float64
                 longitude float64
         }{
-                {"New York", 40.7128, -74.0060},
-                {"Los Angeles", 34.0522, -118.2437},
-                {"Chicago", 41.8781, -87.6298},
-                {"Houston", 29.7604, -95.3698},
-                {"Phoenix", 33.4484, -112.0740},
-                {"Philadelphia", 39.9526, -75.1652},
-                {"San Antonio", 29.4241, -98.4936},
-                {"San Diego", 32.7157, -117.1611},
-                {"Dallas", 32.7767, -96.7970},
-                {"San Jose", 37.3382, -121.8863},
-                {"Austin", 30.2672, -97.7431},
-                {"Jacksonville", 30.3322, -81.6557},
-                {"Fort Worth", 32.7555, -97.3308},
-                {"Columbus", 39.9612, -82.9988},
-                {"Charlotte", 35.2271, -80.8431},
-                {"San Francisco", 37.7749, -122.4194},
-                {"Indianapolis", 39.7684, -86.1581},
-                {"Seattle", 47.6062, -122.3321},
-                {"Denver", 39.7392, -104.9903},
-                {"Washington DC", 38.9072, -77.0369},
+                {"Helsinki", 60.1699, 24.9384},
+                {"Espoo", 60.2055, 24.6559},
+                {"Tampere", 61.4978, 23.7610},
+                {"Vantaa", 60.2934, 25.0378},
+                {"Oulu", 65.0121, 25.4651},
+                {"Turku", 60.4518, 22.2666},
+                {"Jyväskylä", 62.2426, 25.7473},
+                {"Lahti", 60.9827, 25.6612},
+                {"Kuopio", 62.8924, 27.6770},
+                {"Pori", 61.4851, 21.7974},
+                {"Kouvola", 60.8681, 26.7042},
+                {"Joensuu", 62.6010, 29.7636},
+                {"Lappeenranta", 61.0586, 28.1887},
+                {"Hämeenlinna", 61.0027, 24.4647},
+                {"Vaasa", 63.0960, 21.6158},
+                {"Seinäjoki", 62.7907, 22.8403},
+                {"Rovaniemi", 66.5039, 25.7294},
+                {"Mikkeli", 61.6886, 27.2723},
+                {"Kotka", 60.4664, 26.9458},
+                {"Salo", 60.3831, 23.1338},
         }
 
         interests = []string{

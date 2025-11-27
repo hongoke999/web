@@ -5,26 +5,26 @@ import { useAuth } from '../contexts/AuthContext';
 import { cleanUsername, formatUsername } from '../utils/username';
 
 const seedCities = [
-  { name: 'New York', latitude: 40.7128, longitude: -74.006 },
-  { name: 'Los Angeles', latitude: 34.0522, longitude: -118.2437 },
-  { name: 'Chicago', latitude: 41.8781, longitude: -87.6298 },
-  { name: 'Houston', latitude: 29.7604, longitude: -95.3698 },
-  { name: 'Phoenix', latitude: 33.4484, longitude: -112.074 },
-  { name: 'Philadelphia', latitude: 39.9526, longitude: -75.1652 },
-  { name: 'San Antonio', latitude: 29.4241, longitude: -98.4936 },
-  { name: 'San Diego', latitude: 32.7157, longitude: -117.1611 },
-  { name: 'Dallas', latitude: 32.7767, longitude: -96.797 },
-  { name: 'San Jose', latitude: 37.3382, longitude: -121.8863 },
-  { name: 'Austin', latitude: 30.2672, longitude: -97.7431 },
-  { name: 'Jacksonville', latitude: 30.3322, longitude: -81.6557 },
-  { name: 'Fort Worth', latitude: 32.7555, longitude: -97.3308 },
-  { name: 'Columbus', latitude: 39.9612, longitude: -82.9988 },
-  { name: 'Charlotte', latitude: 35.2271, longitude: -80.8431 },
-  { name: 'San Francisco', latitude: 37.7749, longitude: -122.4194 },
-  { name: 'Indianapolis', latitude: 39.7684, longitude: -86.1581 },
-  { name: 'Seattle', latitude: 47.6062, longitude: -122.3321 },
-  { name: 'Denver', latitude: 39.7392, longitude: -104.9903 },
-  { name: 'Washington DC', latitude: 38.9072, longitude: -77.0369 },
+  { name: 'Helsinki', latitude: 60.1699, longitude: 24.9384 },
+  { name: 'Espoo', latitude: 60.2055, longitude: 24.6559 },
+  { name: 'Tampere', latitude: 61.4978, longitude: 23.7610 },
+  { name: 'Vantaa', latitude: 60.2934, longitude: 25.0378 },
+  { name: 'Oulu', latitude: 65.0121, longitude: 25.4651 },
+  { name: 'Turku', latitude: 60.4518, longitude: 22.2666 },
+  { name: 'Jyväskylä', latitude: 62.2426, longitude: 25.7473 },
+  { name: 'Lahti', latitude: 60.9827, longitude: 25.6612 },
+  { name: 'Kuopio', latitude: 62.8924, longitude: 27.6770 },
+  { name: 'Pori', latitude: 61.4851, longitude: 21.7974 },
+  { name: 'Kouvola', latitude: 60.8681, longitude: 26.7042 },
+  { name: 'Joensuu', latitude: 62.6010, longitude: 29.7636 },
+  { name: 'Lappeenranta', latitude: 61.0586, longitude: 28.1887 },
+  { name: 'Hämeenlinna', latitude: 61.0027, longitude: 24.4647 },
+  { name: 'Vaasa', latitude: 63.0960, longitude: 21.6158 },
+  { name: 'Seinäjoki', latitude: 62.7907, longitude: 22.8403 },
+  { name: 'Rovaniemi', latitude: 66.5039, longitude: 25.7294 },
+  { name: 'Mikkeli', latitude: 61.6886, longitude: 27.2723 },
+  { name: 'Kotka', latitude: 60.4664, longitude: 26.9458 },
+  { name: 'Salo', latitude: 60.3831, longitude: 23.1338 },
 ];
 
 const toRadians = (value: number) => (value * Math.PI) / 180;
@@ -771,4 +771,3 @@ const ProfileSetup: React.FC = () => {
 };
 
 export default ProfileSetup;
-
