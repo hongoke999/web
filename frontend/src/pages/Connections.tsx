@@ -403,18 +403,18 @@ const Connections: React.FC = () => {
                       )}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', gap: '0.5rem',}}>
                     <button
                       onClick={() => handleAccept(req.user.id)}
                       className="btn btn-success"
-                      style={{ flex: 1 }}
+                      style={{ flex: 1, justifyContent: 'center' }}
                     >
                       Accept
                     </button>
                     <button
                       onClick={() => handleReject(req.user.id)}
                       className="btn btn-danger"
-                      style={{ flex: 1 }}
+                      style={{ flex: 1, justifyContent: 'center' }}
                     >
                       Reject
                     </button>
