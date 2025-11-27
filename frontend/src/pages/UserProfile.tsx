@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { User, Profile, Bio } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { useWebSocket } from '../hooks/useWebSocket';
 import { cleanUsername, formatUsername } from '../utils/username';
 
 const UserProfile: React.FC = () => {
@@ -13,15 +14,25 @@ const UserProfile: React.FC = () => {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [bio, setBio] = useState<Bio | null>(null);
   const [isOnline, setIsOnline] = useState<boolean | null>(null);
-  const [connectionStatus, setConnectionStatus] = useState<'none' | 'pending' | 'connected'>('none');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+   const [connectionStatus, setConnectionStatus] = useState<'none' | 'pending' | 'connected'>('none');
+   const [loading, setLoading] = useState(true);
+   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (id) {
-      loadProfile(id);
-    }
-  }, [id]);
+   const token = localStorage.getItem('token') ?? '';
+   const wsUrl = token ? `ws://localhost:8080/ws?token=${encodeURIComponent(token)}` : null;
+   const { lastMessage } = useWebSocket(wsUrl);
+
+   useEffect(() => {
+     if (id) {
+       loadProfile(id);
+     }
+   }, [id]);
+
+   useEffect(() => {
+     if (lastMessage && lastMessage.type === 'user_status' && lastMessage.payload.user_id === id) {
+       setIsOnline(lastMessage.payload.is_online);
+     }
+   }, [lastMessage, id]);
 
   const loadProfile = async (userId: string) => {
     setLoading(true);
