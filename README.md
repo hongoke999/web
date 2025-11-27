@@ -127,6 +127,7 @@ The script logs colored ticks for each requirement so reviewers immediately see 
 
 - `go run backend/scripts/reset/main.go` &mdash; drops all tables (handy before smoke tests; requires `DATABASE_URL`).
 - `go run backend/scripts/seed/main.go 150` &mdash; populates seeded users (all `password123`) for demo scenarios.
+- After resetting the database, restart the server to ensure the seed data is applied correctly.
 
 ---
 
@@ -146,12 +147,4 @@ The script logs colored ticks for each requirement so reviewers immediately see 
 - Add push notifications on new connection requests/messages.
 - Expand matching weights via admin panel or user-adjustable sliders.
 
----
-
-## Support for Reviewers
-
-- The automated script output plus this README should give reviewers quick confidence in requirement coverage.
-- See `REQUIREMENTS_VERIFICATION.md` for a box-by-box checklist mapped to implementation details.
-- Reach out (or open an issue) if you need screenshots, API traces, or specific data captures.
-
-Enjoy exploring MatchMe! 💫
+Enjoy exploring MatchMe! 

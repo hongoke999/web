@@ -73,7 +73,7 @@ func (h *Handler) IsProfileComplete(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// NEW: Get sent connection requests
+// Get sent connection requests
 func (h *Handler) GetSentConnectionRequests(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r)
 
@@ -107,7 +107,7 @@ func (h *Handler) GetSentConnectionRequests(w http.ResponseWriter, r *http.Reque
 	json.NewEncoder(w).Encode(requests)
 }
 
-// NEW: Cancel sent connection request
+// Cancel sent connection request
 func (h *Handler) CancelConnectionRequest(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r)
 	vars := mux.Vars(r)
