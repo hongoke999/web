@@ -195,7 +195,7 @@ func (h *Handler) GetMyLocation(w http.ResponseWriter, r *http.Request) {
 
 	var latitude, longitude *float64
 	var cityName *string
-	
+
 	err := h.db.QueryRow(`
 		SELECT latitude, longitude
 		FROM profiles 
@@ -418,18 +418,18 @@ func (h *Handler) getUserByID(w http.ResponseWriter, r *http.Request, targetUser
 
 func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetUserID, currentUserID string) {
 	isOwnProfile := currentUserID == targetUserID
-	
+
 	if !isOwnProfile && !h.canViewProfile(currentUserID, targetUserID) {
 		http.NotFound(w, r)
 		return
 	}
 
 	var profile models.ProfileResponse
-	
+
 	if isOwnProfile {
 		var username, firstName, lastName, aboutMe sql.NullString
 		var latitude, longitude sql.NullFloat64
-		
+
 		err := h.db.QueryRow(`
 			SELECT COALESCE(p.user_id::text, u.id::text), 
 			       COALESCE(p.username, u.id::text), 
@@ -437,7 +437,7 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 			FROM users u
 			LEFT JOIN profiles p ON u.id = p.user_id
 			WHERE u.id = $1
-		`, targetUserID).Scan(&profile.ID, &username, &firstName, 
+		`, targetUserID).Scan(&profile.ID, &username, &firstName,
 			&lastName, &aboutMe, &latitude, &longitude)
 
 		if err != nil {
@@ -470,12 +470,12 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 	} else {
 		var firstName, lastName, aboutMe sql.NullString
 		var latitude, longitude sql.NullFloat64
-		
+
 		err := h.db.QueryRow(`
 			SELECT p.user_id, p.username, p.first_name, p.last_name, p.about_me, p.latitude, p.longitude
 			FROM profiles p
 			WHERE p.user_id = $1 AND p.is_complete = true
-		`, targetUserID).Scan(&profile.ID, &profile.Username, &firstName, 
+		`, targetUserID).Scan(&profile.ID, &profile.Username, &firstName,
 			&lastName, &aboutMe, &latitude, &longitude)
 
 		if err != nil {
@@ -487,7 +487,7 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 			http.NotFound(w, r)
 			return
 		}
-		
+
 		if firstName.Valid {
 			profile.FirstName = &firstName.String
 		}
@@ -511,7 +511,7 @@ func (h *Handler) getUserProfile(w http.ResponseWriter, r *http.Request, targetU
 
 func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserID, currentUserID string) {
 	isOwnBio := currentUserID == targetUserID
-	
+
 	if !isOwnBio && !h.canViewProfile(currentUserID, targetUserID) {
 		http.NotFound(w, r)
 		return
@@ -534,8 +534,8 @@ func (h *Handler) getUserBio(w http.ResponseWriter, r *http.Request, targetUserI
 			WHERE p.user_id = $1 AND p.is_complete = true
 		`
 	}
-	
-	err := h.db.QueryRow(query, targetUserID).Scan(&bio.ID, pq.Array(&bio.Interests), pq.Array(&bio.Hobbies), 
+
+	err := h.db.QueryRow(query, targetUserID).Scan(&bio.ID, pq.Array(&bio.Interests), pq.Array(&bio.Hobbies),
 		pq.Array(&bio.MusicGenres), pq.Array(&bio.FoodTypes), &bio.Latitude, &bio.Longitude, &bio.MaxRadiusKm, pq.Array(&bio.LookingFor))
 
 	if err != nil {
@@ -570,7 +570,7 @@ func (h *Handler) canViewProfile(viewerID, targetID string) bool {
 			  AND status IN ('pending', 'accepted')
 		)
 	`, viewerID, targetID).Scan(&hasConnection)
-	
+
 	if err == nil && hasConnection {
 		return true
 	}
@@ -578,7 +578,7 @@ func (h *Handler) canViewProfile(viewerID, targetID string) bool {
 	var viewerComplete, targetComplete bool
 	h.db.QueryRow("SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1", viewerID).Scan(&viewerComplete)
 	h.db.QueryRow("SELECT COALESCE(is_complete, false) FROM profiles WHERE user_id = $1", targetID).Scan(&targetComplete)
-	
+
 	if !viewerComplete || !targetComplete {
 		return false
 	}
@@ -614,7 +614,7 @@ func (h *Handler) isRecommendedUser(viewerID, targetID string) bool {
 	}
 
 	distance := haversineDistance(*myProfile.Latitude, *myProfile.Longitude, *targetProfile.Latitude, *targetProfile.Longitude)
-	
+
 	if distance > float64(myProfile.MaxRadiusKm) || distance > float64(targetProfile.MaxRadiusKm) {
 		return false
 	}
@@ -674,13 +674,13 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		countNonEmptyStrings(req.FoodTypes),
 		countNonEmptyStrings(req.LookingFor),
 	}
-	
+
 	for _, count := range biographicalFields {
 		if count > 0 {
 			points++
 		}
 	}
-	
+
 	if req.FirstName != nil && *req.FirstName != "" {
 		points++
 	}
@@ -693,7 +693,7 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	if req.Latitude != nil && req.Longitude != nil {
 		points++
 	}
-	
+
 	isComplete := points >= 5
 
 	var profileExists bool
@@ -719,16 +719,16 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 				updated_at = CURRENT_TIMESTAMP
 			WHERE user_id = $14
 		`, req.Username, req.FirstName, req.LastName, req.AboutMe,
-			pq.Array(req.Interests), pq.Array(req.Hobbies), pq.Array(req.MusicGenres), 
-			pq.Array(req.FoodTypes), req.Latitude, req.Longitude, maxRadiusKm, 
+			pq.Array(req.Interests), pq.Array(req.Hobbies), pq.Array(req.MusicGenres),
+			pq.Array(req.FoodTypes), req.Latitude, req.Longitude, maxRadiusKm,
 			pq.Array(req.LookingFor), isComplete, userID)
 	} else {
 		_, err = h.db.Exec(`
 			INSERT INTO profiles (user_id, username, first_name, last_name, about_me, interests, hobbies, music_genres, food_types, latitude, longitude, max_radius_km, looking_for, is_complete)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		`, userID, req.Username, req.FirstName, req.LastName, req.AboutMe,
-			pq.Array(req.Interests), pq.Array(req.Hobbies), pq.Array(req.MusicGenres), 
-			pq.Array(req.FoodTypes), req.Latitude, req.Longitude, maxRadiusKm, 
+			pq.Array(req.Interests), pq.Array(req.Hobbies), pq.Array(req.MusicGenres),
+			pq.Array(req.FoodTypes), req.Latitude, req.Longitude, maxRadiusKm,
 			pq.Array(req.LookingFor), isComplete)
 	}
 
@@ -864,7 +864,7 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		isComplete = false
 	}
-	
+
 	if !isComplete {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(models.RecommendationsResponse{IDs: []string{}})
@@ -912,8 +912,8 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	type scoredUser struct {
-		userID string
-		score  float64
+		userID   string
+		score    float64
 		distance float64
 	}
 
@@ -927,11 +927,11 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 
 		score := h.calculateMatchScore(myProfile, profile)
 		distance := haversineDistance(*myProfile.Latitude, *myProfile.Longitude, *profile.Latitude, *profile.Longitude)
-		
+
 		if score >= 0.1 {
 			candidates = append(candidates, scoredUser{
-				userID: profile.UserID, 
-				score: score,
+				userID:   profile.UserID,
+				score:    score,
 				distance: distance,
 			})
 		}
@@ -939,8 +939,8 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 
 	for i := 0; i < len(candidates); i++ {
 		for j := i + 1; j < len(candidates); j++ {
-			if candidates[i].score < candidates[j].score || 
-			   (candidates[i].score == candidates[j].score && candidates[i].distance > candidates[j].distance) {
+			if candidates[i].score < candidates[j].score ||
+				(candidates[i].score == candidates[j].score && candidates[i].distance > candidates[j].distance) {
 				candidates[i], candidates[j] = candidates[j], candidates[i]
 			}
 		}
@@ -1217,11 +1217,11 @@ func (h *Handler) Disconnect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetChats(w http.ResponseWriter, r *http.Request) {
-    userID := middleware.GetUserID(r)
-    
-    log.Printf("[GetChats] Fetching chats for user: %s", userID)
+	userID := middleware.GetUserID(r)
 
-    rows, err := h.db.Query(`
+	log.Printf("[GetChats] Fetching chats for user: %s", userID)
+
+	rows, err := h.db.Query(`
         WITH user_connections AS (
             SELECT CASE
                 WHEN requester_id = $1 THEN receiver_id
@@ -1267,58 +1267,58 @@ func (h *Handler) GetChats(w http.ResponseWriter, r *http.Request) {
         ORDER BY lm.last_message_at DESC NULLS LAST, u.id
     `, userID)
 
-    if err != nil {
-        log.Printf("[GetChats] Database query error: %v", err)
-        http.Error(w, "Error fetching chats", http.StatusInternalServerError)
-        return
-    }
-    defer rows.Close()
+	if err != nil {
+		log.Printf("[GetChats] Database query error: %v", err)
+		http.Error(w, "Error fetching chats", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
 
-    type ChatPreview struct {
-        UserID       string  `json:"user_id"`
-        Username     string  `json:"username"`
-        ProfilePicture string `json:"profile_picture"`
-        LastMessage  *string `json:"last_message"`
-        LastMessageAt *string `json:"last_message_at"`
-        UnreadCount  int     `json:"unread_count"`
-        IsOnline     bool    `json:"is_online"`
-    }
+	type ChatPreview struct {
+		UserID         string  `json:"user_id"`
+		Username       string  `json:"username"`
+		ProfilePicture string  `json:"profile_picture"`
+		LastMessage    *string `json:"last_message"`
+		LastMessageAt  *string `json:"last_message_at"`
+		UnreadCount    int     `json:"unread_count"`
+		IsOnline       bool    `json:"is_online"`
+	}
 
-    var chats []ChatPreview
-    for rows.Next() {
-        var chat ChatPreview
-        var lastMessage *string
-        var lastMessageAt *string
-        
-        if err := rows.Scan(&chat.UserID, &chat.Username, &chat.ProfilePicture,
-            &lastMessage, &lastMessageAt, &chat.UnreadCount); err != nil {
-            log.Printf("[GetChats] Row scan error: %v", err)
-            continue
-        }
-        
-        chat.LastMessage = lastMessage
-        chat.LastMessageAt = lastMessageAt
-        chat.IsOnline = h.hub.IsUserOnline(chat.UserID)
-        
-        chats = append(chats, chat)
-    }
+	var chats []ChatPreview
+	for rows.Next() {
+		var chat ChatPreview
+		var lastMessage *string
+		var lastMessageAt *string
 
-    if err = rows.Err(); err != nil {
-        log.Printf("[GetChats] Rows iteration error: %v", err)
-        http.Error(w, "Error reading chat data", http.StatusInternalServerError)
-        return
-    }
+		if err := rows.Scan(&chat.UserID, &chat.Username, &chat.ProfilePicture,
+			&lastMessage, &lastMessageAt, &chat.UnreadCount); err != nil {
+			log.Printf("[GetChats] Row scan error: %v", err)
+			continue
+		}
 
-    if chats == nil {
-        chats = []ChatPreview{}
-    }
+		chat.LastMessage = lastMessage
+		chat.LastMessageAt = lastMessageAt
+		chat.IsOnline = h.hub.IsUserOnline(chat.UserID)
 
-    log.Printf("[GetChats] Successfully fetched %d chats for user: %s", len(chats), userID)
+		chats = append(chats, chat)
+	}
 
-    w.Header().Set("Content-Type", "application/json")
-    json.NewEncoder(w).Encode(map[string]interface{}{
-        "chats": chats,
-    })
+	if err = rows.Err(); err != nil {
+		log.Printf("[GetChats] Rows iteration error: %v", err)
+		http.Error(w, "Error reading chat data", http.StatusInternalServerError)
+		return
+	}
+
+	if chats == nil {
+		chats = []ChatPreview{}
+	}
+
+	log.Printf("[GetChats] Successfully fetched %d chats for user: %s", len(chats), userID)
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"chats": chats,
+	})
 }
 
 func (h *Handler) GetChatMessages(w http.ResponseWriter, r *http.Request) {
@@ -1395,55 +1395,55 @@ func (h *Handler) GetChatMessages(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SendChatMessage(w http.ResponseWriter, r *http.Request) {
-    userID := middleware.GetUserID(r)
-    vars := mux.Vars(r)
-    receiverID := vars["id"]
+	userID := middleware.GetUserID(r)
+	vars := mux.Vars(r)
+	receiverID := vars["id"]
 
-    if receiverID == "" {
-        http.Error(w, "Missing receiver ID", http.StatusBadRequest)
-        return
-    }
+	if receiverID == "" {
+		http.Error(w, "Missing receiver ID", http.StatusBadRequest)
+		return
+	}
 
-    var req struct {
-        Content string `json:"content"`
-    }
-    if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-        http.Error(w, "Invalid request body", http.StatusBadRequest)
-        return
-    }
+	var req struct {
+		Content string `json:"content"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
 
-    if req.Content == "" {
-        http.Error(w, "Message content cannot be empty", http.StatusBadRequest)
-        return
-    }
+	if req.Content == "" {
+		http.Error(w, "Message content cannot be empty", http.StatusBadRequest)
+		return
+	}
 
-    log.Printf("[SendChatMessage] User %s sending message to %s", userID, receiverID)
+	log.Printf("[SendChatMessage] User %s sending message to %s", userID, receiverID)
 
-    var messageID string
-    var createdAt time.Time
-    err := h.db.QueryRow(`
+	var messageID string
+	var createdAt time.Time
+	err := h.db.QueryRow(`
         INSERT INTO messages (id, sender_id, receiver_id, content, created_at, read)
         VALUES ($1, $2, $3, $4, NOW(), false)
         RETURNING id, created_at
     `, uuid.New().String(), userID, receiverID, req.Content).Scan(&messageID, &createdAt)
 
-    if err != nil {
-        log.Printf("[SendChatMessage] Database error: %v", err)
-        http.Error(w, "Failed to save message", http.StatusInternalServerError)
-        return
-    }
+	if err != nil {
+		log.Printf("[SendChatMessage] Database error: %v", err)
+		http.Error(w, "Failed to save message", http.StatusInternalServerError)
+		return
+	}
 
-    message := models.Message{
-        ID:         messageID,
-        SenderID:   userID,
-        ReceiverID: receiverID,
-        Content:    req.Content,
-        CreatedAt:  createdAt,
-        Read:       false,
-    }
+	message := models.Message{
+		ID:         messageID,
+		SenderID:   userID,
+		ReceiverID: receiverID,
+		Content:    req.Content,
+		CreatedAt:  createdAt,
+		Read:       false,
+	}
 
-    w.Header().Set("Content-Type", "application/json")
-    json.NewEncoder(w).Encode(message)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(message)
 }
 
 func (h *Handler) MarkMessagesAsRead(w http.ResponseWriter, r *http.Request) {
@@ -1467,15 +1467,11 @@ func (h *Handler) MarkMessagesAsRead(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetUserOnlineStatus(w http.ResponseWriter, r *http.Request) {
-	userID := middleware.GetUserID(r)
 	vars := mux.Vars(r)
 	targetUserID := vars["id"]
 
-	if !h.hub.AreUsersConnected(userID, targetUserID) {
-		http.Error(w, "Not connected with this user", http.StatusForbidden)
-		return
-	}
-
+	// Allow getting online status for any user, not just connected ones
+	// This enables showing online indicators on profile views
 	isOnline := h.hub.IsUserOnline(targetUserID)
 
 	w.Header().Set("Content-Type", "application/json")
