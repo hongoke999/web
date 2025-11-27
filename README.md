@@ -102,4 +102,12 @@ If you have questions or need support:
 - Contact our support team
 - Explore the app's features through the interface
 
-Welcome to MatchMe! Start building meaningful connections today. 💫
+Start building meaningful connections today. 💫
+
+For more details, feel free to contact us on Discord:
+
+1.chaka_13264
+
+2.valte0
+
+3.collotz
