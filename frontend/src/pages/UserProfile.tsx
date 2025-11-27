@@ -37,13 +37,15 @@ const UserProfile: React.FC = () => {
       setProfile(profileData);
       setBio(bioData);
       
-      // Load online status if not own profile
-      if (!isOwn) {
+      if (isOwn) {
+        setIsOnline(true);
+      } else {
+        // Load online status for other users
         try {
           const statusResponse = await api.getUserOnlineStatus(userId);
           setIsOnline(statusResponse.is_online);
         } catch {
-          setIsOnline(null);
+          setIsOnline(false);
         }
 
         // Check if already connected by fetching connections
