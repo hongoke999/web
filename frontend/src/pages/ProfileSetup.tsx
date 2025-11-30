@@ -626,12 +626,13 @@ const ProfileSetup: React.FC = () => {
         <form onSubmit={handleSubmit}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
           <div>
-            <label className="label">Username</label>
+            <label className="label">Username *</label>
             <input
               type="text"
               className="input"
               value={formData.username}
               onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+              required
             />
           </div>
           <div>
@@ -663,6 +664,42 @@ const ProfileSetup: React.FC = () => {
             onChange={(e) => setFormData({ ...formData, about_me: e.target.value })}
             placeholder="Tell us about yourself..."
           />
+        </div>
+
+        {/* Distance Selector */}
+        <div style={{ 
+          marginBottom: '1.5rem', 
+          padding: '1rem', 
+          borderRadius: '1rem', 
+          border: '1px solid var(--border)', 
+          background: 'rgba(99, 102, 241, 0.05)'
+        }}>
+          <label className="label" style={{ fontSize: '1.1rem', fontWeight: '600', marginBottom: '1rem' }}>
+            📍 Search Distance
+          </label>
+          <div style={{ marginBottom: '0.5rem' }}>
+            <select
+              className="input"
+              value={formData.max_radius_km}
+              onChange={(e) => setFormData({ ...formData, max_radius_km: e.target.value })}
+              style={{ 
+                background: 'rgba(83, 83, 83, 1)',
+                fontSize: '1rem',
+                padding: '0.75rem'
+              }}
+            >
+              <option value="5">5 km - Very close</option>
+              <option value="10">10 km - Neighborhood</option>
+              <option value="25">25 km - City area</option>
+              <option value="50">50 km - Metropolitan</option>
+              <option value="100">100 km - Regional</option>
+              <option value="200">200 km - Long distance</option>
+            </select>
+          </div>
+          <p style={{ fontSize: '0.875rem', color: 'var(--text-light)', margin: 0 }}>
+            We'll show you matches within {formData.max_radius_km} kilometers of your location.
+            {formData.max_radius_km === '200' && ' (Maximum distance)'}
+          </p>
         </div>
 
         <div style={{ marginBottom: '1rem' }}>
@@ -720,14 +757,32 @@ const ProfileSetup: React.FC = () => {
           />
         </div>
 
-        <div style={{ marginTop: '1rem', padding: '1rem', borderRadius: '1rem', border: '1px solid var(--border)', background: 'rgba(255,255,255,0.02)' }}>
+        {/* Location Section */}
+        <div style={{ 
+          marginTop: '1rem', 
+          padding: '1rem', 
+          borderRadius: '1rem', 
+          border: '1px solid var(--border)', 
+          background: 'rgba(255,255,255,0.02)' 
+        }}>
           <label className="label" style={{ display: 'block', marginBottom: '0.5rem' }}>
-            Set Location Manually
+            Set Your Location
           </label>
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap'}}>
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1rem' }}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={getLocation}
+              style={{ flex: '0 0 auto' }}
+            >
+              📍 Use Current Location
+            </button>
+            <span style={{ color: 'var(--text-light)', fontSize: '0.875rem', alignSelf: 'center' }}>
+              OR
+            </span>
             <select
               className="input"
-              style={{ flex: '1 1 240px', minWidth: '200px', background: 'rgba(83, 83, 83, 1)'}}
+              style={{ flex: '1 1 240px', minWidth: '200px', background: 'rgba(83, 83, 83, 1)' }}
               value={manualCity}
               onChange={(e) => {
                 const selected = seedCities.find((city) => city.name === e.target.value);
@@ -738,7 +793,7 @@ const ProfileSetup: React.FC = () => {
                 }
               }}
             >
-              <option value="">Choose a city</option>
+              <option value="">Choose a city manually</option>
               {seedCities.map((city) => (
                 <option key={city.name} value={city.name}>
                   {city.name}
@@ -746,43 +801,49 @@ const ProfileSetup: React.FC = () => {
               ))}
             </select>
           </div>
-        </div>
-        <div style={{ marginTop: '1rem', textAlign: 'center' }}>
-          {latitude && longitude ? (
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.75rem',
-                padding: '0.9rem 1.2rem',
-                borderRadius: '1rem',
-                background: 'rgba(99, 102, 241, 0.12)',
-                border: '1px solid rgba(99, 102, 241, 0.3)',
-              }}
-            >
-              <span style={{ fontSize: '1.5rem' }}>📍</span>
-              <div style={{ textAlign: 'left'}}>
-                <p style={{ fontSize: '0.9rem', color: 'var(--text-light)', margin: 0}}>
-                  Based near
-                </p>
-                <p style={{ fontSize: '1.2rem', fontWeight: '700', margin: 0 }}>
-                  {getNearestSeedCity(latitude, longitude) || 'your seeded city'}
-                </p>
+          
+          {/* Location Display */}
+          <div style={{ textAlign: 'center' }}>
+            {latitude && longitude ? (
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.75rem',
+                  padding: '0.9rem 1.2rem',
+                  borderRadius: '1rem',
+                  background: 'rgba(16, 185, 129, 0.12)',
+                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                }}
+              >
+                <span style={{ fontSize: '1.5rem' }}>📍</span>
+                <div style={{ textAlign: 'left' }}>
+                  <p style={{ fontSize: '0.9rem', color: 'var(--text-light)', margin: 0 }}>
+                    Location set to
+                  </p>
+                  <p style={{ fontSize: '1.1rem', fontWeight: '700', margin: 0 }}>
+                    {getNearestSeedCity(latitude, longitude) || 'your selected city'}
+                  </p>
+                  <p style={{ fontSize: '0.8rem', color: 'var(--text-light)', margin: '0.25rem 0 0 0' }}>
+                    Searching within {formData.max_radius_km} km radius
+                  </p>
+                </div>
               </div>
-            </div>
-          ) : (
-            <p style={{ fontSize: '0.875rem', color: 'var(--text-light)', margin: 0 }}>
-              Add your location to show nearby matches.
-            </p>
-          )}
+            ) : (
+              <p style={{ fontSize: '0.875rem', color: 'var(--text-light)', margin: 0 }}>
+                Add your location to find matches nearby.
+              </p>
+            )}
+          </div>
         </div>
 
         {error && <div className="error" style={{ marginBottom: '1rem' }}>{error}</div>}
-        <div style={{ marginBottom: '1.5rem', marginTop: '2rem'}}>{
-        <button type="submit" className="btn btn-primary" disabled={saving} style={{ width: '100%'}}>
-          {saving ? 'Saving...' : 'Save Profile'}
-        </button>
-        }</div>
+        
+        <div style={{ marginBottom: '1.5rem', marginTop: '2rem' }}>
+          <button type="submit" className="btn btn-primary" disabled={saving} style={{ width: '100%' }}>
+            {saving ? 'Saving...' : 'Save Profile'}
+          </button>
+        </div>
       </form>
       )}
       </div>

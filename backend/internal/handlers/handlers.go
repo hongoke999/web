@@ -663,9 +663,15 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	maxRadiusKm := 50
+	// Validate and set max radius with proper validation
+	maxRadiusKm := 50 // Default value
 	if req.MaxRadiusKm != nil {
-		maxRadiusKm = *req.MaxRadiusKm
+		maxRadius := *req.MaxRadiusKm
+		if maxRadius < 1 || maxRadius > 500 {
+			http.Error(w, "Search radius must be between 1 and 500 km", http.StatusBadRequest)
+			return
+		}
+		maxRadiusKm = maxRadius
 	}
 
 	points := 0
