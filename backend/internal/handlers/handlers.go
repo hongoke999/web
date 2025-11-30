@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
@@ -382,6 +383,7 @@ func (h *Handler) GetUserBio(w http.ResponseWriter, r *http.Request) {
 	h.getUserBio(w, r, targetUserID, currentUserID)
 }
 
+// TODO: Profile picture handling
 func (h *Handler) getUserByID(w http.ResponseWriter, r *http.Request, targetUserID, currentUserID string) {
 	if !h.canViewProfile(currentUserID, targetUserID) {
 		http.NotFound(w, r)
@@ -782,6 +784,7 @@ func (h *Handler) UpdateLocation(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"message": "Location updated successfully"})
 }
 
+// Fix profile picture upload and deletion
 func (h *Handler) UploadProfilePicture(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r)
 
@@ -808,18 +811,10 @@ func (h *Handler) UploadProfilePicture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	defaultAvatarPath := "uploads/default-avatar.png"
-	if _, err := os.Stat(defaultAvatarPath); os.IsNotExist(err) {
-		defaultFile, err := os.Create(defaultAvatarPath)
-		if err == nil {
-			defaultFile.Close()
-		}
-	}
-
 	filename := uuid.New().String() + ext
-	filepath := filepath.Join("uploads", filename)
+	savePath := filepath.Join("uploads", filename)
 
-	dst, err := os.Create(filepath)
+	dst, err := os.Create(savePath)
 	if err != nil {
 		http.Error(w, "Error saving file", http.StatusInternalServerError)
 		return
@@ -831,17 +826,35 @@ func (h *Handler) UploadProfilePicture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pictureURL := "/uploads/" + filename
+	defaultAvatarPath := "http://localhost:8080/uploads/default-avatar.png"
+	if _, err := os.Stat(defaultAvatarPath); os.IsNotExist(err) {
+		defaultFile, err := os.Create(defaultAvatarPath)
+		if err == nil {
+			defaultFile.Close()
+		}
+	}
 
-	_, err = h.db.Exec("UPDATE users SET profile_picture = $1 WHERE id = $2", pictureURL, userID)
+	pictureURL := fmt.Sprintf("http://localhost:8080/uploads/%s", filename)
+
+	// Update DB
+	_, err = h.db.Exec(`
+		UPDATE users SET profile_picture = $1 
+		WHERE id = $2
+	`, pictureURL, userID)
 	if err != nil {
 		http.Error(w, "Error updating profile picture", http.StatusInternalServerError)
 		return
 	}
 
+	// Return JSON response
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"profile_picture": pictureURL})
+	json.NewEncoder(w).Encode(map[string]string{
+		"profile_picture": pictureURL,
+	})
 }
+
+
+// DeleteProfilePicture removes the user's profile picture
 
 func (h *Handler) DeleteProfilePicture(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r)
@@ -1255,7 +1268,7 @@ func (h *Handler) GetChats(w http.ResponseWriter, r *http.Request) {
         SELECT
             uc.connected_user_id,
             COALESCE(p.username, u.id::text),
-            COALESCE(u.profile_picture, '/uploads/default-avatar.png'),
+            COALESCE(u.profile_picture, '/uploads/'),
             lm.last_message,
             lm.last_message_at,
             COALESCE(uc_unread.unread_count, 0)
