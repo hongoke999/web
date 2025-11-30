@@ -74,10 +74,10 @@ const ProfileSetup: React.FC = () => {
   const [manualCity, setManualCity] = useState<string>('');
   const [pictureStatus, setPictureStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [uploadingPicture, setUploadingPicture] = useState(false);
-  const [selectedFileName, setSelectedFileName] = useState('');
+  const [selectedFileName] = useState('');
   const [showEditor, setShowEditor] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewUrl] = useState<string | null>(null);
   const [currentProfile, setCurrentProfile] = useState<Profile | null>(null);
 
   
@@ -184,9 +184,12 @@ const ProfileSetup: React.FC = () => {
         (position) => {
           setLatitude(position.coords.latitude);
           setLongitude(position.coords.longitude);
-          setManualCity('');
+          // Only clear manualCity if successful
+          // setManualCity(''); 
         },
-        () => {}
+        () => {
+          // Geolocation denied or failed, don't update location states
+        }
       );
     } else {
       // Geolocation not supported; user can still choose city manually
@@ -279,6 +282,11 @@ const ProfileSetup: React.FC = () => {
   }
 };
 
+  // Helper to determine the best latitude/longitude for display
+  const displayLatitude = currentProfile?.latitude ?? currentBio?.latitude ?? latitude;
+  const displayLongitude = currentProfile?.longitude ?? currentBio?.longitude ?? longitude;
+  const displayLocationName = getNearestSeedCity(displayLatitude, displayLongitude);
+
   if (loading) {
     return <div className="loading">Loading profile...</div>;
   }
@@ -299,148 +307,149 @@ const ProfileSetup: React.FC = () => {
           >
             Your Profile
           </h2>
-          <div style={{ display: 'flex', gap: '2rem', alignItems: 'flex-start' }}>
-        <div
-          style={{
-            width: '100px',
-            height: '100px',
-            borderRadius: '50%',
-            background: (currentUser?.profile_picture && currentUser.profile_picture !== '👤') || (currentProfile?.profile_picture && currentProfile.profile_picture !== '👤')
-              ? 'transparent'
-              : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '2.5rem',
-            border: '3px solid rgba(255, 255, 255, 0.2)',
-            boxShadow: '0 10px 30px rgba(99, 102, 241, 0.3)',
-            overflow: 'hidden',
-            flexShrink: 0,
-          }}
-        >
-          {previewUrl || currentProfile?.profile_picture || currentUser?.profile_picture ? (
-            <img
-              key={previewUrl || currentProfile?.profile_picture || currentUser?.profile_picture}
-              src={previewUrl || currentProfile?.profile_picture || currentUser?.profile_picture}
-              alt="Profile preview"
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              onError={(img) => {
-                (img.target as HTMLImageElement).style.display = 'none';
+          
+          <div style={{ display: 'flex', gap: '2rem', alignItems: 'flex-start', marginBottom: '2rem' }}>
+            <div
+              style={{
+                width: '100px',
+                height: '100px',
+                borderRadius: '50%',
+                background: (currentUser?.profile_picture && currentUser.profile_picture !== '👤') || (currentProfile?.profile_picture && currentProfile.profile_picture !== '👤')
+                  ? 'transparent'
+                  : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '2.5rem',
+                border: '3px solid rgba(255, 255, 255, 0.2)',
+                boxShadow: '0 10px 30px rgba(99, 102, 241, 0.3)',
+                overflow: 'hidden',
+                flexShrink: 0,
               }}
+            >
+              {previewUrl || currentProfile?.profile_picture || currentUser?.profile_picture ? (
+                <img
+                  key={previewUrl || currentProfile?.profile_picture || currentUser?.profile_picture}
+                  src={previewUrl || currentProfile?.profile_picture || currentUser?.profile_picture}
+                  alt="Profile preview"
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  onError={(img) => {
+                    (img.target as HTMLImageElement).style.display = 'none';
+                  }}
+                />
+              ) : (
+                '👤'
+              )}
+            </div>
+
+          {/* File Upload/Remove Controls */}
+          <div
+            style={{
+              flex: '1 1 220px',
+              position: 'relative',
+              zIndex: 10,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.5rem',
+            }}
+          >
+            {/* Hidden file input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileUpload}
+              disabled={uploadingPicture}
+              style={{ display: 'none' }}
             />
-          ) : (
-            '👤'
-          )}
-        </div>
 
-       {/* File Upload */}
-<div
-  style={{
-    flex: '1 1 220px',
-    position: 'relative',
-    zIndex: 10,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '0.5rem',
-  }}
->
-  {/* Hidden file input */}
-  <input
-    ref={fileInputRef}
-    type="file"
-    accept="image/*"
-    onChange={handleFileUpload}
-    disabled={uploadingPicture}
-    style={{ display: 'none' }}
-  />
+              {/* Button row */}
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {/* Change profile picture */}
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingPicture}
+                  style={{ padding: '0.5rem 1rem', fontSize: '1rem', opacity: uploadingPicture ? 0.6 : 1 }}
+                >
+                  {uploadingPicture ? 'Uploading...' : 'Change Profile Picture'}
+                </button>
 
-    {/* Button row */}
-    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-      {/* Change profile picture */}
-      <button
-        type="button"
-        className="btn btn-secondary"
-        onClick={() => fileInputRef.current?.click()}
-        disabled={uploadingPicture}
-        style={{ padding: '0.5rem 1rem', fontSize: '1rem', opacity: uploadingPicture ? 0.6 : 1 }}
-      >
-        {uploadingPicture ? 'Uploading...' : 'Change Profile Picture'}
-      </button>
-
-      {/* Remove profile picture */}
-      <button
-        type="button"
-        className="btn btn-danger"
-        onClick={handleRemoveProfilePicture}
-        disabled={uploadingPicture || !currentProfile?.profile_picture}
-        style={{ padding: '0.5rem 1rem', fontSize: '1rem' }}
-      >
-        Remove
-      </button>
-    </div>
-
-    {/* File selected info */}
-    <p style={{ fontSize: '0.875rem', color: 'var(--text-light)', marginTop: '0.35rem' }}>
-      {selectedFileName ? `File selected: ${selectedFileName}` : 'No file selected.'}
-    </p>
-
-    {/* Status message */}
-    {pictureStatus && (
-      <p
-        style={{
-          fontSize: '0.85rem',
-          color: pictureStatus.type === 'success' ? 'var(--success)' : 'var(--accent)',
-          marginTop: '0.2rem',
-        }}
-      >
-        {pictureStatus.message}
-      </p>
-    )}
-  </div>
-
-            <div style={{ flex: 1 }}>
-              <div style={{ marginBottom: '1rem' }}>
-                {currentProfile?.first_name && currentProfile?.last_name ? (
-                  <h3 style={{ fontSize: '1.5rem', fontWeight: '700', marginBottom: '0.5rem' }}>
-                    {currentProfile.first_name} {currentProfile.last_name}
-                  </h3>
-                ) : (
-                  <h3 style={{ fontSize: '1.5rem', fontWeight: '700', marginBottom: '0.5rem' }}>
-                    {currentUser?.username || 'User'}
-                  </h3>
-                )}
-                {cleanUsername(currentUser?.username || currentProfile?.username) && (
-                  <p style={{ color: 'var(--text-light)', fontSize: '1rem', marginBottom: '0.5rem' }}>
-                    {formatUsername(currentUser?.username || currentProfile?.username)}
-                  </p>
-                )}
-                {currentUser && (
-                  <p style={{ color: 'var(--text-light)', fontSize: '0.9rem' }}>
-                    User ID: {currentUser.id}
-                  </p>
-                )}
+                {/* Remove profile picture */}
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={handleRemoveProfilePicture}
+                  disabled={uploadingPicture || !currentProfile?.profile_picture}
+                  style={{ padding: '0.5rem 1rem', fontSize: '1rem' }}
+                >
+                  Remove
+                </button>
               </div>
-              {currentUser && currentUser.email && (
-                <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
-                  Email: {currentUser.email}
-                </p>
-              )}
-              {currentProfile?.about_me && (
-                <p style={{ color: 'var(--text)', lineHeight: '1.6', marginTop: '1rem' }}>
-                  {currentProfile.about_me}
-                </p>
-              )}
-              {currentProfile?.latitude && currentProfile?.longitude && (
-                <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
-                  Location: {currentProfile.latitude.toFixed(4)}, {currentProfile.longitude.toFixed(4)}
-                </p>
-              )}
-              {currentBio?.max_radius_km && (
-                <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
-                  Search Radius: {currentBio.max_radius_km} km
+
+              {/* File selected info */}
+              <p style={{ fontSize: '0.875rem', color: 'var(--text-light)', marginTop: '0.35rem' }}>
+                {selectedFileName ? `File selected: ${selectedFileName}` : 'No file selected.'}
+              </p>
+
+              {/* Status message */}
+              {pictureStatus && (
+                <p
+                  style={{
+                    fontSize: '0.85rem',
+                    color: pictureStatus.type === 'success' ? 'var(--success)' : 'var(--accent)',
+                    marginTop: '0.2rem',
+                  }}
+                >
+                  {pictureStatus.message}
                 </p>
               )}
             </div>
+          </div>
+
+          <div style={{ paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
+            <div style={{ marginBottom: '1rem' }}>
+              {currentProfile?.first_name && currentProfile?.last_name ? (
+                <h3 style={{ fontSize: '1.5rem', fontWeight: '700', marginBottom: '0.5rem' }}>
+                  {currentProfile.first_name} {currentProfile.last_name}
+                </h3>
+              ) : (
+                <h3 style={{ fontSize: '1.5rem', fontWeight: '700', marginBottom: '0.5rem' }}>
+                  {currentUser?.username || 'User'}
+                </h3>
+              )}
+              {cleanUsername(currentUser?.username || currentProfile?.username) && (
+                <p style={{ color: 'var(--text-light)', fontSize: '1rem', marginBottom: '0.5rem' }}>
+                  {formatUsername(currentUser?.username || currentProfile?.username)}
+                </p>
+              )}
+              {currentUser && (
+                <p style={{ color: 'var(--text-light)', fontSize: '0.9rem' }}>
+                  User ID: {currentUser.id}
+                </p>
+              )}
+            </div>
+            {currentUser && currentUser.email && (
+              <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
+                Email: {currentUser.email}
+              </p>
+            )}
+            {currentProfile?.about_me && (
+              <p style={{ color: 'var(--text)', lineHeight: '1.6', marginTop: '1rem' }}>
+                {currentProfile.about_me}
+              </p>
+            )}
+            {displayLocationName && (
+              <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
+                📍 Location: {displayLocationName}
+              </p>
+            )}
+            {currentBio?.max_radius_km && (
+              <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginTop: '0.5rem' }}>
+                🔍 Search Radius: {currentBio.max_radius_km} km
+              </p>
+            )}
           </div>
           
           {/* Bio Information Display */}
@@ -802,7 +811,7 @@ const ProfileSetup: React.FC = () => {
             </select>
           </div>
           
-          {/* Location Display */}
+          {/* Location Display - Use local state for edit view */}
           <div style={{ textAlign: 'center' }}>
             {latitude && longitude ? (
               <div

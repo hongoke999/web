@@ -5,6 +5,58 @@ import { User, Profile, Bio } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { cleanUsername, formatUsername } from '../utils/username';
 
+const seedCities = [
+  { name: 'Helsinki', latitude: 60.1699, longitude: 24.9384 },
+  { name: 'Espoo', latitude: 60.2055, longitude: 24.6559 },
+  { name: 'Tampere', latitude: 61.4978, longitude: 23.7610 },
+  { name: 'Vantaa', latitude: 60.2934, longitude: 25.0378 },
+  { name: 'Oulu', latitude: 65.0121, longitude: 25.4651 },
+  { name: 'Turku', latitude: 60.4518, longitude: 22.2666 },
+  { name: 'Jyväskylä', latitude: 62.2426, longitude: 25.7473 },
+  { name: 'Lahti', latitude: 60.9827, longitude: 25.6612 },
+  { name: 'Kuopio', latitude: 62.8924, longitude: 27.6770 },
+  { name: 'Pori', latitude: 61.4851, longitude: 21.7974 },
+  { name: 'Kouvola', latitude: 60.8681, longitude: 26.7042 },
+  { name: 'Joensuu', latitude: 62.6010, longitude: 29.7636 },
+  { name: 'Lappeenranta', latitude: 61.0586, longitude: 28.1887 },
+  { name: 'Hämeenlinna', latitude: 61.0027, longitude: 24.4647 },
+  { name: 'Vaasa', latitude: 63.0960, longitude: 21.6158 },
+  { name: 'Seinäjoki', latitude: 62.7907, longitude: 22.8403 },
+  { name: 'Rovaniemi', latitude: 66.5039, longitude: 25.7294 },
+  { name: 'Mikkeli', latitude: 61.6886, longitude: 27.2723 },
+  { name: 'Kotka', latitude: 60.4664, longitude: 26.9458 },
+  { name: 'Salo', latitude: 60.3831, longitude: 23.1338 },
+];
+
+const toRadians = (value: number) => (value * Math.PI) / 180;
+
+const haversineKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const R = 6371;
+  const dLat = toRadians(lat2 - lat1);
+  const dLon = toRadians(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+};
+
+const getNearestSeedCity = (lat: number | null, lon: number | null) => {
+  if (lat === null || lon === null) return null;
+  let closestCity = null;
+  let bestDistance = Infinity;
+
+  seedCities.forEach((city) => {
+    const distance = haversineKm(lat, lon, city.latitude, city.longitude);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      closestCity = city.name;
+    }
+  });
+
+  return closestCity;
+};
+
 const UserProfile: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -112,6 +164,7 @@ const UserProfile: React.FC = () => {
   }
 
   const isOwnProfile = currentUser?.id === id;
+  const displayLocationName = getNearestSeedCity(profile.latitude ?? null, profile.longitude ?? null);
 
   return (
     <div className="fade-in">
@@ -181,19 +234,24 @@ const UserProfile: React.FC = () => {
                 {formatUsername(user.username)}
               </p>
             )}
+
+            {/* --- START: City Location (Always visible if data exists) --- */}
+            {displayLocationName && (
+              <p style={{ color: 'var(--text)', fontSize: '1rem', marginTop: '0.5rem', marginBottom: '0.5rem', fontWeight: '500' }}>
+                📍 {displayLocationName}
+              </p>
+            )}
+            {/* --- END: City Location --- */}
+
+
             {isOwnProfile && (
               <div style={{ marginTop: '1rem', padding: '1rem', background: 'rgba(255, 255, 255, 0.05)', borderRadius: '1rem', border: '1px solid var(--border)' }}>
                 <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
                   <strong>User ID:</strong> {user.id}
                 </p>
-                {profile.latitude && profile.longitude && (
-                  <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginBottom: '0.25rem' }}>
-                    <strong>Location:</strong> {profile.latitude.toFixed(4)}, {profile.longitude.toFixed(4)}
-                  </p>
-                )}
                 {bio && bio.max_radius_km && (
                   <p style={{ color: 'var(--text-light)', fontSize: '0.9rem' }}>
-                    <strong>Search Radius:</strong> {bio.max_radius_km} km
+                    🔍 <strong>Search Radius:</strong> {bio.max_radius_km} km
                   </p>
                 )}
               </div>
