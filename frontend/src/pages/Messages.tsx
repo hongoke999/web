@@ -26,6 +26,7 @@ const Messages: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const markReadTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const [isMobile, setIsMobile] = useState(false);
   const [showChatView, setShowChatView] = useState(false);
@@ -55,11 +56,36 @@ const Messages: React.FC = () => {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, typing]);
+    
+    // Mark messages as read when chat is opened/active
+    if (selectedUserId && messages.length > 0) {
+      markAsReadImmediately(selectedUserId);
+    }
+    
+    return () => {
+      if (markReadTimeoutRef.current) {
+        clearTimeout(markReadTimeoutRef.current);
+      }
+    };
+  }, [messages, selectedUserId]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
+
+  // Mark messages as read immediately when chat opens
+  const markAsReadImmediately = useCallback((senderId: string) => {
+    const unreadMessages = messages.filter(msg => 
+      msg.sender_id === senderId && 
+      msg.receiver_id === currentUser?.id && 
+      !msg.read
+    );
+    
+    if (unreadMessages.length > 0) {
+      console.log(`Marking ${unreadMessages.length} messages as read from ${senderId}`);
+      markAsRead(senderId);
+    }
+  }, [messages, currentUser?.id]);
 
   const loadChats = async () => {
     try {
@@ -86,6 +112,24 @@ const Messages: React.FC = () => {
       setMessages(messagesData);
       setPage(1);
       setHasMore(messagesData.length === 50);
+      
+      // Mark messages as read immediately when loading the chat
+      const unreadMessages = messagesData.filter((msg: Message) => 
+        msg.sender_id === userId && !msg.read
+      );
+      
+      if (unreadMessages.length > 0) {
+        console.log(`Found ${unreadMessages.length} unread messages, marking as read...`);
+        await markAsRead(userId);
+        // Update local state to show messages as read
+        setMessages(prev => 
+          prev.map(msg => 
+            msg.sender_id === userId && !msg.read 
+              ? { ...msg, read: true } 
+              : msg
+          )
+        );
+      }
     } catch (err) {
       console.error('Error loading messages:', err);
     } finally {
@@ -114,6 +158,7 @@ const Messages: React.FC = () => {
       const messageData = data.payload;
       if (
         messageData &&
+        selectedUserId &&
         ((messageData.sender_id === selectedUserId && messageData.receiver_id === currentUser?.id) ||
           (messageData.receiver_id === selectedUserId && messageData.sender_id === currentUser?.id))
       ) {
@@ -146,14 +191,14 @@ const Messages: React.FC = () => {
           }
         } else {
           setMessages((prev) => [...prev, newMessage]);
+          
+          // Mark as read when receiving new message in active chat
+          if (selectedUserId === messageData.sender_id) {
+            markAsReadImmediately(selectedUserId);
+          }
         }
 
         loadChats();
-        if (!selectedUserId) return;
-        
-        if (messageData.sender_id === selectedUserId) {
-          markAsRead(selectedUserId);
-        }
       }
     } else if (data.type === 'typing' && data.payload.user_id === selectedUserId) {
       setTyping(true);
@@ -162,13 +207,51 @@ const Messages: React.FC = () => {
     } else if (data.type === 'user_status') {
       const statusData = data.payload;
       setChats((prev) => prev.map((chat) => (chat.user_id === statusData.user_id ? { ...chat, is_online: statusData.is_online } : chat)));
+    } else if (data.type === 'message_read') {
+      // Handle read receipts from other users
+      const readData = data.payload;
+      if (readData.sender_id === currentUser?.id && readData.receiver_id === selectedUserId) {
+        setMessages((prev) => 
+          prev.map((msg) => 
+            msg.sender_id === currentUser?.id && msg.receiver_id === selectedUserId 
+              ? { ...msg, read: true } 
+              : msg
+          )
+        );
+      }
     }
   };
 
   const markAsRead = async (senderId: string) => {
     try {
+      console.log(`API: Marking messages from ${senderId} as read`);
       await api.markMessagesAsRead(senderId);
-      setMessages((prev) => prev.map((msg) => (msg.sender_id === senderId && !msg.read ? { ...msg, read: true } : msg)));
+      
+      // Update local state immediately
+      setMessages((prev) => 
+        prev.map((msg) => 
+          msg.sender_id === senderId && !msg.read 
+            ? { ...msg, read: true } 
+            : msg
+        )
+      );
+      
+      // Notify via WebSocket that messages were read
+      if (isConnected && currentUser?.id) {
+        sendWS({
+          type: 'messages_read',
+          payload: {
+            sender_id: senderId,
+            receiver_id: currentUser.id,
+          },
+        });
+      }
+      
+      // Refresh chats to update unread counts
+      setTimeout(() => {
+        loadChats();
+      }, 100);
+      
     } catch (err) {
       console.error('Error marking messages as read:', err);
     }
@@ -237,6 +320,38 @@ const Messages: React.FC = () => {
     if (minutes < 1440) return `${Math.floor(minutes / 60)}h ago`;
     return date.toLocaleDateString();
   };
+
+  // Handle scroll events to mark messages as read when viewing
+  const handleScroll = useCallback(() => {
+    if (selectedUserId) {
+      if (markReadTimeoutRef.current) {
+        clearTimeout(markReadTimeoutRef.current);
+      }
+      markReadTimeoutRef.current = setTimeout(() => {
+        markAsReadImmediately(selectedUserId);
+      }, 300);
+    }
+  }, [selectedUserId, markAsReadImmediately]);
+
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+    if (container) {
+      container.addEventListener('scroll', handleScroll);
+      return () => container.removeEventListener('scroll', handleScroll);
+    }
+  }, [handleScroll]);
+
+  // Mark as read when component mounts with selected user
+  useEffect(() => {
+    if (selectedUserId) {
+      // Small delay to ensure messages are loaded
+      const timer = setTimeout(() => {
+        markAsReadImmediately(selectedUserId);
+      }, 500);
+      
+      return () => clearTimeout(timer);
+    }
+  }, [selectedUserId, markAsReadImmediately]);
 
   return (
     <div style={{ display: 'flex', height: 'calc(100vh - 200px)' }}>
@@ -636,6 +751,11 @@ const Messages: React.FC = () => {
                           <p style={{ margin: 0 }}>{msg.content}</p>
                           <p style={{ fontSize: '0.75rem', opacity: 0.8, marginTop: '0.25rem', margin: 0 }}>
                             {msg.id.startsWith('temp-') ? 'Sending...' : formatTime(msg.created_at)}
+                            {msg.sender_id === currentUser?.id && (
+                              <span style={{ marginLeft: '0.5rem' }}>
+                                {msg.read ? '✓✓' : '✓'}
+                              </span>
+                            )}
                           </p>
                         </div>
                       </div>

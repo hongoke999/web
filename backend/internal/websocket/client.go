@@ -152,6 +152,8 @@ func (c *Client) readPump() {
 			c.handleTyping(payload)
 		case "ping":
 			c.handlePing()
+		case "messages_read":
+			c.handleMessagesRead(payload)
 		}
 	}
 }
@@ -295,4 +297,48 @@ func (c *Client) handlePing() {
 	}
 	msgBytes, _ := json.Marshal(pongMsg)
 	c.send <- msgBytes
+}
+
+func (c *Client) handleMessagesRead(payload map[string]interface{}) {
+	senderID, ok := payload["sender_id"].(string)
+	if !ok {
+		return
+	}
+
+	receiverID, ok := payload["receiver_id"].(string)
+	if !ok {
+		return
+	}
+
+	// Verify the client has permission to mark these messages as read
+	if receiverID != c.userID {
+		return
+	}
+
+	// Update messages as read in database
+	_, err := c.db.Exec(`
+		UPDATE messages
+		SET read = true
+		WHERE sender_id = $1 AND receiver_id = $2 AND read = false
+	`, senderID, receiverID)
+
+	if err != nil {
+		log.Printf("Error updating message read status: %v", err)
+		return
+	}
+
+	// Notify the sender that their messages were read
+	readMsg := map[string]interface{}{
+		"type": "message_read",
+		"payload": map[string]interface{}{
+			"sender_id":   senderID,
+			"receiver_id": receiverID,
+			"timestamp":   time.Now().Unix(),
+		},
+	}
+
+	msgBytes, _ := json.Marshal(readMsg)
+	c.hub.SendToUser(senderID, msgBytes)
+	
+	log.Printf("Messages from %s marked as read by %s", senderID, receiverID)
 }
