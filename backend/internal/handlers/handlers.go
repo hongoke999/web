@@ -903,6 +903,34 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Get optional search parameters from query string
+	searchLat := myProfile.Latitude
+	searchLon := myProfile.Longitude
+	searchRadius := myProfile.MaxRadiusKm
+
+	if latStr := r.URL.Query().Get("latitude"); latStr != "" {
+		if lat, err := strconv.ParseFloat(latStr, 64); err == nil {
+			searchLat = &lat
+		}
+	}
+	if lonStr := r.URL.Query().Get("longitude"); lonStr != "" {
+		if lon, err := strconv.ParseFloat(lonStr, 64); err == nil {
+			searchLon = &lon
+		}
+	}
+	if radiusStr := r.URL.Query().Get("max_radius_km"); radiusStr != "" {
+		if radius, err := strconv.Atoi(radiusStr); err == nil && radius >= 1 && radius <= 500 {
+			searchRadius = radius
+		}
+	}
+
+	// Validate that we have valid coordinates
+	if searchLat == nil || searchLon == nil {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(models.RecommendationsResponse{IDs: []string{}})
+		return
+	}
+
 	rows, err := h.db.Query(`
 		SELECT p.user_id, p.interests, p.hobbies, p.music_genres, p.food_types, p.latitude, p.longitude, p.max_radius_km, p.looking_for
 		FROM profiles p
@@ -920,7 +948,7 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 				SELECT 1 FROM dismissals d
 				WHERE d.user_id = $1 AND d.dismissed_id = p.user_id
 		  )
-	`, userID, myProfile.Latitude, myProfile.Longitude, myProfile.MaxRadiusKm)
+	`, userID, *searchLat, *searchLon, searchRadius)
 
 	if err != nil {
 		log.Printf("Error fetching recommendations: %v", err)
@@ -945,7 +973,7 @@ func (h *Handler) GetRecommendations(w http.ResponseWriter, r *http.Request) {
 		}
 
 		score := h.calculateMatchScore(myProfile, profile)
-		distance := haversineDistance(*myProfile.Latitude, *myProfile.Longitude, *profile.Latitude, *profile.Longitude)
+		distance := haversineDistance(*searchLat, *searchLon, *profile.Latitude, *profile.Longitude)
 
 		if score >= 0.1 {
 			candidates = append(candidates, scoredUser{

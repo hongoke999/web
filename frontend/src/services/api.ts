@@ -231,8 +231,9 @@ class ApiService {
   }
 
   // Recommendations
-  async getRecommendations(): Promise<string[]> {
-    const response = await this.api.get('/recommendations');
+  async getRecommendations(params?: { latitude?: number; longitude?: number; max_radius_km?: number }): Promise<string[]> {
+    const config = params ? { params } : {};
+    const response = await this.api.get('/recommendations', config);
     return response.data.ids || [];
   }
 
