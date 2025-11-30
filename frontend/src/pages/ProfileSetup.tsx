@@ -1,8 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { cleanUsername, formatUsername } from '../utils/username';
+import { Profile } from '../types';
+
 
 const seedCities = [
   { name: 'Helsinki', latitude: 60.1699, longitude: 24.9384 },
@@ -68,14 +70,17 @@ const ProfileSetup: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [currentProfile, setCurrentProfile] = useState<any>(null);
   const [currentBio, setCurrentBio] = useState<any>(null);
   const [manualCity, setManualCity] = useState<string>('');
   const [pictureStatus, setPictureStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [uploadingPicture, setUploadingPicture] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState('');
   const [showEditor, setShowEditor] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [currentProfile, setCurrentProfile] = useState<Profile | null>(null);
 
+  
   const [formData, setFormData] = useState({
     username: '',
     first_name: '',
@@ -105,7 +110,14 @@ const ProfileSetup: React.FC = () => {
       const resolvedBio = bioResponse || authBio || null;
 
       if (userData || resolvedProfile) {
-        setCurrentProfile({ ...userData, ...resolvedProfile });
+          setCurrentProfile({
+            id: userData?.id || resolvedProfile?.id || '', // fallback to empty string if undefined
+            username: resolvedProfile?.username || userData?.username || '',
+            first_name: resolvedProfile?.first_name || '',
+            last_name: resolvedProfile?.last_name || '',
+            about_me: resolvedProfile?.about_me || '',
+            profile_picture: resolvedProfile?.profile_picture || userData?.profile_picture || '',
+          });
       }
       
       if (resolvedBio) {
@@ -229,36 +241,43 @@ const ProfileSetup: React.FC = () => {
     }
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
 
-    try {
-      setSelectedFileName(file.name);
-      setPictureStatus(null);
-      setUploadingPicture(true);
-      const { profile_picture } = await api.uploadProfilePicture(file);
-      const updatedUser = await refreshUser();
-      setCurrentProfile((prev: any) => {
-        const nextPicture = profile_picture || updatedUser?.profile_picture || prev?.profile_picture;
-        if (prev) {
-          return { ...prev, profile_picture: nextPicture };
-        }
-        if (updatedUser) {
-          return { ...updatedUser, profile_picture: nextPicture };
-        }
-        return { profile_picture: nextPicture };
-      });
-      setPictureStatus({ type: 'success', message: 'Profile picture updated!' });
-    } catch (err) {
-      setPictureStatus({ type: 'error', message: 'Failed to upload picture. Please try again.' });
-    } finally {
-      setUploadingPicture(false);
-      if (e.target) {
-        e.target.value = '';
-      }
-    }
-  };
+  setUploadingPicture(true);
+  setPictureStatus(null);
+
+  try {
+    await api.uploadProfilePicture(file);
+
+    // Hard reload the page to reflect changes
+    window.location.reload();
+  } catch (err) {
+    setPictureStatus({ type: 'error', message: 'Failed to upload picture. Please try again.' });
+  } finally {
+    setUploadingPicture(false);
+    if (e.target) e.target.value = '';
+  }
+};
+
+  const handleRemoveProfilePicture = async () => {
+  if (!currentProfile) return;
+
+  setUploadingPicture(true);
+  setPictureStatus(null);
+
+  try {
+    await api.deleteProfilePicture();
+
+    // Hard reload the page to reflect changes
+    window.location.reload();
+  } catch (err) {
+    setPictureStatus({ type: 'error', message: 'Failed to remove picture. Please try again.' });
+  } finally {
+    setUploadingPicture(false);
+  }
+};
 
   if (loading) {
     return <div className="loading">Loading profile...</div>;
@@ -281,38 +300,104 @@ const ProfileSetup: React.FC = () => {
             Your Profile
           </h2>
           <div style={{ display: 'flex', gap: '2rem', alignItems: 'flex-start' }}>
-            <div
-              style={{
-                width: '100px',
-                height: '100px',
-                borderRadius: '50%',
-                background: (currentUser?.profile_picture && currentUser.profile_picture !== '👤') || (currentProfile?.profile_picture && currentProfile.profile_picture !== '👤')
-                  ? 'transparent'
-                  : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '2.5rem',
-                border: '3px solid rgba(255, 255, 255, 0.2)',
-                boxShadow: '0 10px 30px rgba(99, 102, 241, 0.3)',
-                overflow: 'hidden',
-                flexShrink: 0,
+        <div
+          style={{
+            width: '100px',
+            height: '100px',
+            borderRadius: '50%',
+            background: (currentUser?.profile_picture && currentUser.profile_picture !== '👤') || (currentProfile?.profile_picture && currentProfile.profile_picture !== '👤')
+              ? 'transparent'
+              : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: '2.5rem',
+            border: '3px solid rgba(255, 255, 255, 0.2)',
+            boxShadow: '0 10px 30px rgba(99, 102, 241, 0.3)',
+            overflow: 'hidden',
+            flexShrink: 0,
+          }}
+        >
+          {previewUrl || currentProfile?.profile_picture || currentUser?.profile_picture ? (
+            <img
+              key={previewUrl || currentProfile?.profile_picture || currentUser?.profile_picture}
+              src={previewUrl || currentProfile?.profile_picture || currentUser?.profile_picture}
+              alt="Profile preview"
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              onError={(img) => {
+                (img.target as HTMLImageElement).style.display = 'none';
               }}
-            >
-              {(currentUser?.profile_picture && currentUser.profile_picture !== '👤') || (currentProfile?.profile_picture && currentProfile.profile_picture !== '👤') ? (
-                <img
-                  src={currentUser?.profile_picture || currentProfile?.profile_picture}
-                  alt={currentUser?.username || 'User'}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).style.display = 'none';
-                    (e.target as HTMLImageElement).parentElement!.textContent = '👤';
-                  }}
-                />
-              ) : (
-                '👤'
-              )}
-            </div>
+            />
+          ) : (
+            '👤'
+          )}
+        </div>
+
+       {/* File Upload */}
+<div
+  style={{
+    flex: '1 1 220px',
+    position: 'relative',
+    zIndex: 10,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.5rem',
+  }}
+>
+  {/* Hidden file input */}
+  <input
+    ref={fileInputRef}
+    type="file"
+    accept="image/*"
+    onChange={handleFileUpload}
+    disabled={uploadingPicture}
+    style={{ display: 'none' }}
+  />
+
+    {/* Button row */}
+    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+      {/* Change profile picture */}
+      <button
+        type="button"
+        className="btn btn-secondary"
+        onClick={() => fileInputRef.current?.click()}
+        disabled={uploadingPicture}
+        style={{ padding: '0.5rem 1rem', fontSize: '1rem', opacity: uploadingPicture ? 0.6 : 1 }}
+      >
+        {uploadingPicture ? 'Uploading...' : 'Change Profile Picture'}
+      </button>
+
+      {/* Remove profile picture */}
+      <button
+        type="button"
+        className="btn btn-danger"
+        onClick={handleRemoveProfilePicture}
+        disabled={uploadingPicture || !currentProfile?.profile_picture}
+        style={{ padding: '0.5rem 1rem', fontSize: '1rem' }}
+      >
+        Remove
+      </button>
+    </div>
+
+    {/* File selected info */}
+    <p style={{ fontSize: '0.875rem', color: 'var(--text-light)', marginTop: '0.35rem' }}>
+      {selectedFileName ? `File selected: ${selectedFileName}` : 'No file selected.'}
+    </p>
+
+    {/* Status message */}
+    {pictureStatus && (
+      <p
+        style={{
+          fontSize: '0.85rem',
+          color: pictureStatus.type === 'success' ? 'var(--success)' : 'var(--accent)',
+          marginTop: '0.2rem',
+        }}
+      >
+        {pictureStatus.message}
+      </p>
+    )}
+  </div>
+
             <div style={{ flex: 1 }}>
               <div style={{ marginBottom: '1rem' }}>
                 {currentProfile?.first_name && currentProfile?.last_name ? (
@@ -539,71 +624,6 @@ const ProfileSetup: React.FC = () => {
 
         {showEditor && (
         <form onSubmit={handleSubmit}>
-        <div style={{ marginBottom: '1.5rem' }}>
-          <label className="label">Profile Picture</label>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-            <div
-              style={{
-                width: '100px',
-                height: '100px',
-                borderRadius: '50%',
-                background:
-                  (currentProfile?.profile_picture && currentProfile.profile_picture !== '👤') ||
-                  (currentUser?.profile_picture && currentUser.profile_picture !== '👤')
-                    ? 'transparent'
-                    : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '2.5rem',
-                border: '3px solid rgba(255, 255, 255, 0.2)',
-                overflow: 'hidden',
-              }}
-            >
-              {(currentProfile?.profile_picture && currentProfile.profile_picture !== '👤') ||
-              (currentUser?.profile_picture && currentUser.profile_picture !== '👤') ? (
-                <img
-                  key={currentProfile?.profile_picture || currentUser?.profile_picture}
-                  src={currentProfile?.profile_picture || currentUser?.profile_picture}
-                  alt="Profile preview"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  onError={(img) => {
-                    (img.target as HTMLImageElement).style.display = 'none';
-                  }}
-                />
-              ) : (
-                '👤'
-              )}
-            </div>
-            <div style={{ flex: '1 1 220px' }}>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleFileUpload}
-                disabled={uploadingPicture}
-                style={{ opacity: uploadingPicture ? 0.6 : 1 }}
-              />
-              <p style={{ fontSize: '0.875rem', color: 'var(--text-light)', marginTop: '0.35rem' }}>
-                Upload a profile picture (optional)
-              </p>
-              {selectedFileName && (
-                <p style={{ fontSize: '0.85rem', color: 'var(--text)' }}>Selected: {selectedFileName}</p>
-              )}
-              {pictureStatus && (
-                <p
-                  style={{
-                    fontSize: '0.85rem',
-                    color: pictureStatus.type === 'success' ? 'var(--success)' : 'var(--accent)',
-                    marginTop: '0.2rem',
-                  }}
-                >
-                  {pictureStatus.message}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
           <div>
             <label className="label">Username</label>
