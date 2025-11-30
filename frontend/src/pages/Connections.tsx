@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { api } from '../services/api';
 import { User, Profile, Bio } from '../types';
 import { cleanUsername, formatUsername } from '../utils/username';
@@ -20,11 +20,16 @@ interface ConnectionData {
 
 const Connections: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [connections, setConnections] = useState<ConnectionData[]>([]);
   const [requests, setRequests] = useState<ConnectionData[]>([]);
   const [sentRequests, setSentRequests] = useState<ConnectionData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'connections' | 'requests' | 'sent'>('connections');
+  
+  // Set active tab based on navigation state or default to 'connections'
+  const [activeTab, setActiveTab] = useState<'connections' | 'requests' | 'sent'>(
+    location.state?.activeTab || 'connections'
+  );
 
   useEffect(() => {
     loadData();

@@ -194,7 +194,13 @@ const Dashboard: React.FC = () => {
           </div>
         </div>
         <button
-          onClick={() => navigate(type === 'messages' ? '/messages' : '/connections')}
+          onClick={() => {
+            if (type === 'messages') {
+              navigate('/messages');
+            } else {
+              navigate('/connections', { state: { activeTab: 'requests' } });
+            }
+          }}
           className="btn btn-primary"
           style={{ 
             minWidth: '100px',
