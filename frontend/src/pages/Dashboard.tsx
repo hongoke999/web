@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../services/api';
-import { Bio } from '../types';
+import { Bio, NotificationCounts } from '../types';
 
 type RecommendationPreviewItem = { id: string; name: string; about?: string };
 
@@ -23,11 +23,35 @@ const Dashboard: React.FC = () => {
   >([]);
   const [recommendationLoading, setRecommendationLoading] = useState(true);
   const [recommendationError, setRecommendationError] = useState('');
+  const [notificationCounts, setNotificationCounts] = useState<NotificationCounts>({
+    unreadMessages: 0,
+    pendingRequests: 0,
+  });
+  const [notificationsLoading, setNotificationsLoading] = useState(true);
 
   useEffect(() => {
     loadProfile();
     loadRecommendationCount();
+    loadNotificationCounts();
   }, []);
+
+  const loadNotificationCounts = async () => {
+    setNotificationsLoading(true);
+    try {
+      const counts = await api.getNotificationCounts();
+      setNotificationCounts(counts);
+    } catch (err) {
+      console.error('[Dashboard] Error loading notifications:', err);
+      // Set default values on error
+      setNotificationCounts({
+        unreadMessages: 0,
+        pendingRequests: 0,
+      });
+    } finally {
+      setNotificationsLoading(false);
+    }
+  };
+
   const loadRecommendationCount = async () => {
     setRecommendationLoading(true);
     setRecommendationError('');
@@ -68,7 +92,6 @@ const Dashboard: React.FC = () => {
     }
   };
 
-
   const loadProfile = async () => {
     try {
       const [profileData, bioData] = await Promise.allSettled([
@@ -78,7 +101,6 @@ const Dashboard: React.FC = () => {
         }),
         api.getMyBio().catch((err) => {
           console.warn('[Dashboard] Bio fetch failed:', err.response?.status);
-          // Return empty bio object instead of null
           return {
             id: '',
             interests: [],
@@ -131,6 +153,64 @@ const Dashboard: React.FC = () => {
     }
   };
 
+  const NotificationBadge = ({ count, type }: { count: number; type: 'messages' | 'requests' }) => {
+    if (count === 0) return null;
+
+    const colors = {
+      messages: {
+        background: 'rgba(59, 130, 246, 0.15)',
+        border: 'rgba(59, 130, 246, 0.3)',
+        color: 'var(--primary-light)',
+      },
+      requests: {
+        background: 'rgba(16, 185, 129, 0.15)',
+        border: 'rgba(16, 185, 129, 0.3)',
+        color: 'var(--success)',
+      },
+    };
+
+    const config = colors[type];
+    const label = type === 'messages' ? 'Unread Messages' : 'Pending Requests';
+
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.75rem',
+          padding: '0.75rem 1rem',
+          borderRadius: '0.75rem',
+          background: config.background,
+          border: `1px solid ${config.border}`,
+          marginBottom: '0.75rem',
+        }}
+      >
+        <div style={{ flex: 1 }}>
+          <div style={{ fontSize: '0.9rem', fontWeight: '600', color: config.color }}>
+            {label}
+          </div>
+          <div style={{ fontSize: '0.8rem', color: 'var(--text-light)', marginTop: '0.25rem' }}>
+            {count} {count === 1 ? 'item' : 'items'} waiting
+          </div>
+        </div>
+        <button
+          onClick={() => navigate(type === 'messages' ? '/messages' : '/connections')}
+          className="btn btn-primary"
+          style={{ 
+            minWidth: '100px',
+            padding: '0.5rem 1rem',
+            fontSize: '0.85rem',
+            background: config.background,
+            border: `1px solid ${config.border}`,
+            color: config.color,
+          }}
+        >
+          View {type === 'messages' ? 'Messages' : 'Requests'}
+        </button>
+      </div>
+    );
+  };
+
   if (loading) {
     return <div className="loading">Loading...</div>;
   }
@@ -154,6 +234,31 @@ const Dashboard: React.FC = () => {
           Welcome back! Here's your profile overview.
         </p>
       </div>
+
+      {/* Notifications Section */}
+      {(notificationCounts.unreadMessages > 0 || notificationCounts.pendingRequests > 0) && (
+        <div className="card hover-lift" style={{ marginBottom: '2rem' }}>
+          <h2 style={{ fontSize: '1.5rem', fontWeight: '700', marginBottom: '1.5rem' }}>
+            Notifications
+          </h2>
+          {notificationsLoading ? (
+            <div style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-light)' }}>
+              Loading notifications...
+            </div>
+          ) : (
+            <>
+              <NotificationBadge 
+                count={notificationCounts.unreadMessages} 
+                type="messages" 
+              />
+              <NotificationBadge 
+                count={notificationCounts.pendingRequests} 
+                type="requests" 
+              />
+            </>
+          )}
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '2rem', marginBottom: '2rem' }}>
         {/* Profile Completion Card */}

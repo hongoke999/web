@@ -8,7 +8,9 @@ import {
   RegisterRequest,
   ProfileUpdateRequest,
   Message,
-  LocationRequest
+  LocationRequest,
+  ConnectionRequest,
+  NotificationCounts
 } from '../types';
 
 class ApiService {
@@ -252,7 +254,7 @@ class ApiService {
   }
 
   // NEW: Get sent connection requests
-  async getSentConnectionRequests(): Promise<any[]> {
+  async getSentConnectionRequests(): Promise<ConnectionRequest[]> {
     const response = await this.api.get('/connections/requests/sent');
     return response.data;
   }
@@ -274,7 +276,7 @@ class ApiService {
     await this.api.delete(`/connections/disconnect/${userId}`);
   }
 
-  async getConnectionRequests(): Promise<any[]> {
+  async getConnectionRequests(): Promise<ConnectionRequest[]> {
     const response = await this.api.get('/connections/requests');
     return response.data;
   }
@@ -316,6 +318,30 @@ class ApiService {
   async getCities(): Promise<{ cities: Array<{ name: string; latitude: number; longitude: number }> }> {
     const response = await this.api.get('/locations');
     return response.data;
+  }
+
+  // NEW: Get notification counts for dashboard
+  async getNotificationCounts(): Promise<NotificationCounts> {
+    try {
+      // Load unread messages count
+      const chats = await this.getChats();
+      const unreadMessages = chats.reduce((total, chat) => total + (chat.unread_count || 0), 0);
+      
+      // Load pending connection requests count
+      const pendingRequests = await this.getConnectionRequests();
+      
+      return {
+        unreadMessages,
+        pendingRequests: pendingRequests.length,
+      };
+    } catch (error) {
+      console.error('[API] Error loading notification counts:', error);
+      // Return default values on error
+      return {
+        unreadMessages: 0,
+        pendingRequests: 0,
+      };
+    }
   }
 
   // Debug method to check API connectivity

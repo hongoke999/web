@@ -91,3 +91,17 @@ export interface LocationRequest {
   longitude: number;
 }
 
+// Notification types
+export interface NotificationCounts {
+  unreadMessages: number;
+  pendingRequests: number;
+}
+
+export interface ConnectionRequest {
+  id: string;
+  requester_id: string;
+  receiver_id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
