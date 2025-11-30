@@ -235,14 +235,11 @@ const UserProfile: React.FC = () => {
               </p>
             )}
 
-            {/* --- START: City Location (Always visible if data exists) --- */}
             {displayLocationName && (
               <p style={{ color: 'var(--text)', fontSize: '1rem', marginTop: '0.5rem', marginBottom: '0.5rem', fontWeight: '500' }}>
                 📍 {displayLocationName}
               </p>
             )}
-            {/* --- END: City Location --- */}
-
 
             {isOwnProfile && (
               <div style={{ marginTop: '1rem', padding: '1rem', background: 'rgba(255, 255, 255, 0.05)', borderRadius: '1rem', border: '1px solid var(--border)' }}>
